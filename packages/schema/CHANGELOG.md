@@ -7,6 +7,8 @@ This is not the changelog of the `@quarto-wizard/schema` npm package, whose vers
 
 ## Unreleased
 
+## 2.5.0
+
 ### Features
 
 - feat: Add `validate_element`, which checks an element's attributes under the groups of its classes, its identifier prefix, its element type and `_any`, most specific first.
