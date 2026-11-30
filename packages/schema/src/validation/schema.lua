@@ -2564,6 +2564,29 @@ function M.validate_shortcode(name, args, kwargs, entry, options)
   return _finish(context, merged)
 end
 
+--- Tell whether an earlier attribute group owns a field, under its name or
+--- under one of its aliases.
+--- @param claimed table|nil Set of the spellings that earlier groups accept
+--- @param field string Declared name of the field
+--- @param descriptor any Field descriptor
+--- @return boolean
+local function _is_claimed(claimed, field, descriptor)
+  if claimed == nil then
+    return false
+  end
+  if _lookup(claimed, field) ~= nil then
+    return true
+  end
+  if type(descriptor) == 'table' and type(descriptor.aliases) == 'table' then
+    for _, alias in ipairs(descriptor.aliases) do
+      if _lookup(claimed, alias) ~= nil then
+        return true
+      end
+    end
+  end
+  return false
+end
+
 --- Validate Pandoc element attributes against one or more groups of the
 --- `attributes` section. Group keys match without regard to case. The groups
 --- apply in the order given, and a group named twice applies once. The first
@@ -2600,7 +2623,7 @@ function M.validate_attributes(attributes, group, schema, options)
       applied[descriptors] = true
       local unowned = {}
       for field, descriptor in pairs(descriptors) do
-        if not (claimed and _lookup(claimed, field)) then
+        if not _is_claimed(claimed, field, descriptor) then
           unowned[field] = descriptor
         end
       end

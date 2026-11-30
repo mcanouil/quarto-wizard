@@ -1613,6 +1613,26 @@ attributes:
   assert_contains(bad_errors, 'Div.width')
 end)
 
+test('E14: a later group\'s alias does not take a field an earlier group owns', function()
+  local loaded = load_schema([[
+attributes:
+  _any:
+    colour:
+      type: string
+      enum: [blue]
+      aliases:
+        - color
+  panel:
+    color:
+      type: string
+]])
+  local valid, errors, warnings, merged = schema.validate_element('Div', { 'panel' }, nil, { color = 'red' }, loaded)
+  assert_valid(valid, errors)
+  assert_eq(#warnings, 0, 'no warnings')
+  assert_eq(merged.color, 'red', 'the owning group keeps the value under its name')
+  assert_eq(merged.colour, nil, 'the later group does not move the value')
+end)
+
 test('E12: the identifier prefix selects a group before the element type', function()
   local loaded = load_schema([[
 attributes:
