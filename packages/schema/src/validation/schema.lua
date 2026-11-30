@@ -2563,6 +2563,70 @@ function M.validate_attributes(attributes, group, schema, options)
   return _finish(context, merged)
 end
 
+--- Validate the attributes of one Pandoc element against every group of the
+--- `attributes` section that applies to it. The groups apply in this order:
+--- `_any`, then the group named after the element type, then the group of
+--- each class of the element, in the order the element carries them. A class
+--- with no group, declared in `classes` or not, adds nothing. Each group reads
+--- the values the earlier groups merged, so a default never replaces a value
+--- that the element or an earlier group set. Undeclared attributes are ignored
+--- by default, because a Pandoc element legitimately carries attributes from
+--- Quarto and other filters.
+--- @param element_type string|nil Pandoc element type, such as 'Div' or 'CodeBlock'
+--- @param classes table|nil Array of the element's classes
+--- @param attributes table Map of attribute values
+--- @param schema table Loaded schema
+--- @param options table|nil {unknown = 'warn'|'error'|'ignore'}
+--- @return boolean valid
+--- @return table errors
+--- @return table warnings
+--- @return table merged
+--- @return table findings
+--- @usage local valid, errors, warnings, merged = M.validate_element(el.t, el.classes, el.attributes, schema)
+function M.validate_element(element_type, classes, attributes, schema, options)
+  options = options or {}
+  local groups = schema and schema.attributes
+
+  local names = { '_any' }
+  if type(element_type) == 'string' then
+    names[#names + 1] = element_type
+  end
+  for _, class in ipairs(classes or {}) do
+    names[#names + 1] = class
+  end
+
+  local context = _new_context()
+  local merged = attributes or {}
+  local applied = {}
+  local claimed = {}
+  for _, name in ipairs(names) do
+    local descriptors = _lookup(groups, name)
+    if type(descriptors) == 'table' and not applied[descriptors] then
+      applied[descriptors] = true
+      local group_merged, _, sources = _validate_map(merged, descriptors, name, context, { unknown = 'ignore' })
+      merged = group_merged
+      for spelling in pairs(sources) do
+        claimed[spelling] = true
+      end
+    end
+  end
+
+  local unknown_policy = options.unknown or 'ignore'
+  if unknown_policy ~= 'ignore' then
+    for key in pairs(attributes or {}) do
+      if not claimed[key] then
+        if unknown_policy == 'error' then
+          _report(context, 'error', tostring(key), 'additionalProperties', 'is not a recognised key.')
+        else
+          _report(context, 'warning', tostring(key), 'additionalProperties', 'is not a recognised key and was ignored.')
+        end
+      end
+    end
+  end
+
+  return _finish(context, merged)
+end
+
 --- Validate the comment-pipe options of one code cell against the `cells`
 --- section. The language is matched case-insensitively, because Quarto treats
 --- `{Typst}` and `{typst}` as the same cell language. Undeclared options are

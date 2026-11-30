@@ -1449,6 +1449,107 @@ attributes:
   assert_valid(valid, errors)
 end)
 
+local element_schema_yaml = [[
+attributes:
+  _any:
+    shared:
+      type: boolean
+      default: false
+  Div:
+    kind:
+      type: string
+      default: div
+  panel-tabset:
+    tab-active:
+      type: integer
+      default: 0
+  other:
+    size:
+      type: integer
+classes:
+  panel-tabset: {}
+  other: {}
+  bare: {}
+]]
+
+test('E1: validate_element checks _any, the element type and each declared class', function()
+  local loaded = load_schema(element_schema_yaml)
+  local valid, errors, warnings, merged = schema.validate_element(
+    'Div', { 'panel-tabset' }, { ['tab-active'] = '2' }, loaded)
+  assert_valid(valid, errors)
+  assert_eq(#warnings, 0, 'no warnings')
+  assert_eq(merged['tab-active'], 2, 'the class group coerces its attribute')
+  assert_eq(merged.kind, 'div', 'the element type group applies its default')
+  assert_eq(merged.shared, false, 'the _any group applies its default')
+end)
+
+test('E2: a wrongly typed attribute under a class group is an error', function()
+  local loaded = load_schema(element_schema_yaml)
+  local valid, errors = schema.validate_element(
+    'Div', { 'panel-tabset' }, { ['tab-active'] = 'x' }, loaded)
+  assert_false(valid)
+  assert_eq(#errors, 1, 'one error')
+  assert_contains(errors, 'tab-active')
+end)
+
+test('E3: two declared classes apply in the element\'s order', function()
+  local loaded = load_schema(element_schema_yaml)
+  local valid, errors, _, merged = schema.validate_element(
+    'Div', { 'other', 'panel-tabset' }, { size = '3', ['tab-active'] = '1' }, loaded)
+  assert_valid(valid, errors)
+  assert_eq(merged.size, 3, 'the first class group applies')
+  assert_eq(merged['tab-active'], 1, 'the second class group applies')
+end)
+
+test('E4: a later group\'s default does not overwrite a set value', function()
+  local loaded = load_schema([[
+attributes:
+  Div:
+    mode:
+      type: string
+      default: a
+  panel-tabset:
+    mode:
+      type: string
+      default: b
+classes:
+  panel-tabset: {}
+]])
+  local valid, errors, _, merged = schema.validate_element(
+    'Div', { 'panel-tabset' }, { mode = 'z' }, loaded)
+  assert_valid(valid, errors)
+  assert_eq(merged.mode, 'z', 'the value the element set is kept')
+end)
+
+test('E5: a declared class with no group, and an undeclared class, check _any and the type only', function()
+  local loaded = load_schema(element_schema_yaml)
+  local valid, errors, warnings, merged = schema.validate_element(
+    'Div', { 'bare', 'unknown-class' }, {}, loaded)
+  assert_valid(valid, errors)
+  assert_eq(#warnings, 0, 'no warnings')
+  assert_eq(merged.kind, 'div', 'the element type group applies')
+  assert_eq(merged['tab-active'], nil, 'no class group applies')
+end)
+
+test('E6: an unknown attribute is ignored', function()
+  local loaded = load_schema(element_schema_yaml)
+  local valid, errors, warnings, merged = schema.validate_element(
+    'Div', { 'panel-tabset' }, { ['data-x'] = '1' }, loaded)
+  assert_valid(valid, errors)
+  assert_eq(#warnings, 0, 'an undeclared attribute is not reported')
+  assert_eq(merged['data-x'], '1', 'an undeclared attribute is kept as written')
+end)
+
+test('E7: unknown = warn reports only a key that no applied group declares', function()
+  local loaded = load_schema(element_schema_yaml)
+  local valid, errors, warnings = schema.validate_element(
+    'Div', { 'panel-tabset' }, { kind = 'x', ['tab-active'] = '1', ['data-x'] = '1' }, loaded,
+    { unknown = 'warn' })
+  assert_valid(valid, errors)
+  assert_eq(#warnings, 1, 'one warning')
+  assert_contains(warnings, 'data-x')
+end)
+
 test('validate_cells coerces and checks the options of one cell language', function()
   local loaded = load_schema([[
 cells:
