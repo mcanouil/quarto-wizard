@@ -1676,6 +1676,17 @@ attributes:
   assert_eq(merged['old-color'], 'red', 'the written value stays where the author put it')
 end)
 
+test('E17: findings name the schema group key, not the document casing', function()
+  local loaded = load_schema(element_schema_yaml)
+  local valid, errors, warnings = schema.validate_element(
+    'Div', { 'Panel-Tabset' }, nil, { ['tab-active'] = 'x', ['data-x'] = '1' }, loaded, { unknown = 'warn' })
+  assert_false(valid)
+  assert_contains(errors, 'panel-tabset.tab-active')
+  assert_eq(#warnings, 1, 'one warning')
+  assert_eq(warnings[1], 'panel-tabset.data-x: is not a recognised key and was ignored.',
+    'the unknown key is prefixed with the schema key')
+end)
+
 test('E12: the identifier prefix selects a group before the element type', function()
   local loaded = load_schema([[
 attributes:

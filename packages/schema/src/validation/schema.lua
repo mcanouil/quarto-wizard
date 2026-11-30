@@ -214,18 +214,19 @@ end
 --- @param map table|nil Map to read
 --- @param key string|nil Key to read
 --- @return any value The stored value, or nil
+--- @return string|nil found_key The key of the map that matched
 local function _lookup_any_case(map, key)
-  local value = _lookup(map, key)
+  local value, found_key = _lookup(map, key)
   if value ~= nil or type(map) ~= 'table' or type(key) ~= 'string' then
-    return value
+    return value, found_key
   end
   local wanted = key:lower()
   for candidate, stored in pairs(map) do
     if type(candidate) == 'string' and candidate:lower() == wanted then
-      return stored
+      return stored, candidate
     end
   end
-  return nil
+  return nil, nil
 end
 
 --- Render any value for an error message, including mixed-type arrays.
@@ -2632,7 +2633,7 @@ function M.validate_attributes(attributes, group, schema, options)
   local claimed
   local first_group
   for _, name in ipairs(names) do
-    local descriptors = _lookup_any_case(groups, name)
+    local descriptors, group_key = _lookup_any_case(groups, name)
     if type(descriptors) == 'table' and not applied[descriptors] then
       applied[descriptors] = true
       local unowned = {}
@@ -2646,10 +2647,10 @@ function M.validate_attributes(attributes, group, schema, options)
           unowned[field] = descriptor
         end
       end
-      local group_merged, _, sources = _validate_map(merged, unowned, name, context, { unknown = 'ignore' })
+      local group_merged, _, sources = _validate_map(merged, unowned, group_key, context, { unknown = 'ignore' })
       merged = group_merged
       claimed = claimed or {}
-      first_group = first_group or name
+      first_group = first_group or group_key
       for spelling in pairs(sources) do
         claimed[spelling] = true
       end
