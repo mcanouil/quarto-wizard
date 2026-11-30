@@ -1581,6 +1581,27 @@ test('E9: validate_attributes takes a list of groups and applies each once', fun
   assert_eq(merged.kind, 'div', 'the second group applies')
 end)
 
+test('E11: a later group does not check a value an earlier group\'s default filled', function()
+  local loaded = load_schema([[
+attributes:
+  _any:
+    width:
+      type: integer
+      default: 0
+  Div:
+    width:
+      type: integer
+      minimum: 1
+]])
+  local valid, errors, _, merged = schema.validate_element('Div', {}, {}, loaded)
+  assert_valid(valid, errors)
+  assert_eq(merged.width, 0, 'the earlier default stays')
+
+  local bad_valid, bad_errors = schema.validate_element('Div', {}, { width = '0' }, loaded)
+  assert_false(bad_valid, 'a written value is checked by every group that declares it')
+  assert_contains(bad_errors, 'Div.width')
+end)
+
 test('E10: unknown = error reports nothing when no group applies', function()
   local loaded = load_schema(element_schema_yaml)
   local valid, errors = schema.validate_element(
