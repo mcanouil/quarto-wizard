@@ -2595,7 +2595,8 @@ end
 --- finding. Undeclared attributes are ignored by default, because a Pandoc
 --- element legitimately carries attributes from Quarto and other filters.
 --- With `unknown = 'warn'` or `'error'`, a key is reported only when no
---- applied group declares it, and nothing is reported when no group applies.
+--- applied group declares it, under the path of the first group that applied,
+--- and nothing is reported when no group applies.
 --- @param attributes table Map of attribute values
 --- @param group string|table Group key, such as a class, identifier or
 ---   element name, or an array of group keys, most specific first
@@ -2617,6 +2618,7 @@ function M.validate_attributes(attributes, group, schema, options)
   local merged = attributes
   local applied = {}
   local claimed
+  local first_group
   for _, name in ipairs(names) do
     local descriptors = _lookup_any_case(groups, name)
     if type(descriptors) == 'table' and not applied[descriptors] then
@@ -2630,6 +2632,7 @@ function M.validate_attributes(attributes, group, schema, options)
       local group_merged, _, sources = _validate_map(merged, unowned, name, context, { unknown = 'ignore' })
       merged = group_merged
       claimed = claimed or {}
+      first_group = first_group or name
       for spelling in pairs(sources) do
         claimed[spelling] = true
       end
@@ -2638,10 +2641,9 @@ function M.validate_attributes(attributes, group, schema, options)
 
   local unknown_policy = options.unknown or 'ignore'
   if claimed and unknown_policy ~= 'ignore' then
-    local base_path = type(group) == 'string' and group or nil
     for key in pairs(attributes) do
       if not claimed[key] then
-        _report_unknown(context, base_path and (base_path .. '.' .. tostring(key)) or tostring(key), unknown_policy)
+        _report_unknown(context, first_group .. '.' .. tostring(key), unknown_policy)
       end
     end
   end

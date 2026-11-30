@@ -1547,7 +1547,8 @@ test('E7: unknown = warn reports only a key that no applied group declares', fun
     { unknown = 'warn' })
   assert_valid(valid, errors)
   assert_eq(#warnings, 1, 'one warning')
-  assert_contains(warnings, 'data-x')
+  assert_eq(warnings[1], 'panel-tabset.data-x: is not a recognised key and was ignored.',
+    'the most specific applied group prefixes the key')
 end)
 
 test('E8: an alias that a later group declares is not reported as unknown', function()
