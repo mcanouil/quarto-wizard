@@ -7,6 +7,15 @@ This is not the changelog of the `@quarto-wizard/schema` npm package, whose vers
 
 ## Unreleased
 
+### Features
+
+- feat: Add `validate_element`, which checks an element's attributes under the groups of its classes, its identifier prefix, its element type and `_any`, most specific first.
+  `validate_attributes` also takes a list of groups, and the first group that declares an attribute owns it.
+
+### Bug Fixes
+
+- fix: Match attribute group names without regard to case, as the specification states.
+
 ## 2.4.0
 
 ### Features

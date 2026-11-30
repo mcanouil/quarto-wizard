@@ -113,6 +113,7 @@ local valid, errors, warnings, merged = schema.validate(values, definition.optio
 local valid, errors, warnings, merged = schema.validate_arguments(args, entry.arguments)
 local valid, errors, warnings, merged = schema.validate_shortcode('iconify', args, kwargs, definition.shortcodes.iconify)
 local valid, errors, warnings, merged = schema.validate_attributes(el.attributes, 'callout-note', definition)
+local valid, errors, warnings, merged = schema.validate_element(el.t, el.classes, el.identifier, el.attributes, definition)
 local valid, errors, warnings, merged = schema.validate_format(meta, 'typst', definition)
 local valid, errors, warnings, merged = schema.validate_cells(cell_options, 'typst', definition)
 ```
@@ -125,6 +126,18 @@ A descriptor with no `name` is keyed by its position, written as a string, such 
 It also enforces the parent-level `required` array of that entry.
 It is the one exception for `merged`, which holds `{arguments = ..., attributes = ...}`, because a shortcode call carries two sets of values.
 `validate_attributes` takes the attributes of an element, the group that they belong to, and the loaded schema.
+The group can also be an array of group names, with the most specific group first.
+The groups then apply in the order of the array, and a group that is named twice applies once.
+The first group that declares an attribute owns it: its default and its constraints apply, and a later group skips that attribute.
+A later attribute whose deprecation forwards its value to an owned attribute is skipped too.
+A skipped attribute is still a declared key, so it is never reported as unknown.
+With `warn` or `error`, a key is reported only when no applied group declares it.
+Its path starts with the name of the first group that applied.
+Group names match without regard to case.
+`validate_element` takes the type of an element, such as `Div` or `CodeBlock`, its classes, its identifier, its attributes, and the loaded schema.
+It calls `validate_attributes` with the groups in the order of the [specification](schema-specification.qmd): each class in the order of the element, then the identifier prefix, then the element type, then `_any`.
+The identifier prefix is the text before the first hyphen, so `modal` for `modal-example`.
+A class that has no group in `attributes` adds nothing.
 `validate_format` takes the metadata, a format name, and the loaded schema.
 `validate_cells` takes the comment-pipe options of a code cell, the cell language, and the loaded schema.
 It reads the descriptors from `definition.cells[language].options`, and it matches the language without regard to case.
@@ -140,18 +153,21 @@ It says what to do with a key that the schema does not declare.
 | `validate_arguments`  | `warn` or `ignore`          | `warn`    |
 | `validate_shortcode`  | `warn`, `error` or `ignore` | `warn`    |
 | `validate_attributes` | `warn`, `error` or `ignore` | `ignore`  |
+| `validate_element`    | `warn`, `error` or `ignore` | `ignore`  |
 | `validate_format`     | `warn`, `error` or `ignore` | no effect |
 | `validate_cells`      | `warn`, `error` or `ignore` | `ignore`  |
 
 `validate_arguments` has no `error` value, because a surplus positional argument is never an error.
-`validate_attributes` and `validate_cells` default to `ignore`, because a Pandoc element or a code cell carries keys from Quarto and from other filters.
+`validate_attributes`, `validate_element` and `validate_cells` default to `ignore`, because a Pandoc element or a code cell carries keys from Quarto and from other filters.
 `validate_format` reads a value only when a descriptor declares its name, under that name, its other spelling, or one of its aliases.
 No undeclared key ever reaches the check, so the setting has no effect.
 It is accepted so that the entry points keep one signature.
 A name that the document wrote in two spellings is still reported as a warning, because the setting cannot report it.
 
 A group, a format or a cell language that the schema does not declare is not an error.
-`validate_attributes` and `validate_cells` then return the supplied values unchanged, and `validate_format` returns an empty table.
+If no group applies, `validate_attributes` and `validate_element` return the supplied values unchanged.
+An undeclared group in an array of groups is skipped, and the other groups still apply.
+`validate_cells` returns the supplied values unchanged, and `validate_format` returns an empty table.
 
 ## Read the Options of an Extension
 

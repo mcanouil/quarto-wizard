@@ -1449,6 +1449,289 @@ attributes:
   assert_valid(valid, errors)
 end)
 
+local element_schema_yaml = [[
+attributes:
+  _any:
+    shared:
+      type: boolean
+      default: false
+  Div:
+    kind:
+      type: string
+      default: div
+  panel-tabset:
+    tab-active:
+      type: integer
+      default: 0
+  other:
+    size:
+      type: integer
+classes:
+  panel-tabset: {}
+  other: {}
+  bare: {}
+]]
+
+test('E1: validate_element checks _any, the element type and each declared class', function()
+  local loaded = load_schema(element_schema_yaml)
+  local valid, errors, warnings, merged = schema.validate_element(
+    'Div', { 'panel-tabset' }, nil, { ['tab-active'] = '2' }, loaded)
+  assert_valid(valid, errors)
+  assert_eq(#warnings, 0, 'no warnings')
+  assert_eq(merged['tab-active'], 2, 'the class group coerces its attribute')
+  assert_eq(merged.kind, 'div', 'the element type group applies its default')
+  assert_eq(merged.shared, false, 'the _any group applies its default')
+end)
+
+test('E2: a wrongly typed attribute under a class group is an error', function()
+  local loaded = load_schema(element_schema_yaml)
+  local valid, errors = schema.validate_element(
+    'Div', { 'panel-tabset' }, nil, { ['tab-active'] = 'x' }, loaded)
+  assert_false(valid)
+  assert_eq(#errors, 1, 'one error')
+  assert_contains(errors, 'tab-active')
+end)
+
+test('E3: two declared classes apply in the element\'s order', function()
+  local loaded = load_schema(element_schema_yaml)
+  local valid, errors, _, merged = schema.validate_element(
+    'Div', { 'other', 'panel-tabset' }, nil, { size = '3', ['tab-active'] = '1' }, loaded)
+  assert_valid(valid, errors)
+  assert_eq(merged.size, 3, 'the first class group applies')
+  assert_eq(merged['tab-active'], 1, 'the second class group applies')
+end)
+
+test('E4: a later group\'s default does not overwrite a set value', function()
+  local loaded = load_schema([[
+attributes:
+  Div:
+    mode:
+      type: string
+      default: a
+  panel-tabset:
+    mode:
+      type: string
+      default: b
+classes:
+  panel-tabset: {}
+]])
+  local valid, errors, _, merged = schema.validate_element(
+    'Div', { 'panel-tabset' }, nil, { mode = 'z' }, loaded)
+  assert_valid(valid, errors)
+  assert_eq(merged.mode, 'z', 'the value the element set is kept')
+end)
+
+test('E5: a declared class with no group, and an undeclared class, check _any and the type only', function()
+  local loaded = load_schema(element_schema_yaml)
+  local valid, errors, warnings, merged = schema.validate_element(
+    'Div', { 'bare', 'unknown-class' }, nil, {}, loaded)
+  assert_valid(valid, errors)
+  assert_eq(#warnings, 0, 'no warnings')
+  assert_eq(merged.kind, 'div', 'the element type group applies')
+  assert_eq(merged['tab-active'], nil, 'no class group applies')
+end)
+
+test('E6: an unknown attribute is ignored', function()
+  local loaded = load_schema(element_schema_yaml)
+  local valid, errors, warnings, merged = schema.validate_element(
+    'Div', { 'panel-tabset' }, nil, { ['data-x'] = '1' }, loaded)
+  assert_valid(valid, errors)
+  assert_eq(#warnings, 0, 'an undeclared attribute is not reported')
+  assert_eq(merged['data-x'], '1', 'an undeclared attribute is kept as written')
+end)
+
+test('E7: unknown = warn reports only a key that no applied group declares', function()
+  local loaded = load_schema(element_schema_yaml)
+  local valid, errors, warnings = schema.validate_element(
+    'Div', { 'panel-tabset' }, nil, { kind = 'x', ['tab-active'] = '1', ['data-x'] = '1' }, loaded,
+    { unknown = 'warn' })
+  assert_valid(valid, errors)
+  assert_eq(#warnings, 1, 'one warning')
+  assert_eq(warnings[1], 'panel-tabset.data-x: is not a recognised key and was ignored.',
+    'the most specific applied group prefixes the key')
+end)
+
+test('E8: an alias that a later group declares is not reported as unknown', function()
+  local loaded = load_schema([[
+attributes:
+  _any:
+    shared:
+      type: boolean
+  panel-tabset:
+    tab-active:
+      type: integer
+      aliases:
+        - active
+classes:
+  panel-tabset: {}
+]])
+  local valid, errors, warnings, merged = schema.validate_element(
+    'Div', { 'panel-tabset' }, nil, { active = '2' }, loaded, { unknown = 'warn' })
+  assert_valid(valid, errors)
+  assert_eq(#warnings, 0, 'the alias is claimed by the class group')
+  assert_eq(merged['tab-active'], 2, 'the alias moves to the declared name')
+  assert_eq(merged.active, nil, 'the alias spelling is cleared')
+end)
+
+test('E9: validate_attributes takes a list of groups and applies each once', function()
+  local loaded = load_schema(element_schema_yaml)
+  local valid, errors, _, merged = schema.validate_attributes(
+    { size = '3' }, { 'other', 'Div', 'other' }, loaded)
+  assert_valid(valid, errors)
+  assert_eq(merged.size, 3, 'the first group applies')
+  assert_eq(merged.kind, 'div', 'the second group applies')
+end)
+
+test('E11: the most specific group owns a field it shares with _any', function()
+  local loaded = load_schema([[
+attributes:
+  _any:
+    width:
+      type: integer
+      default: 0
+    mode:
+      type: string
+      default: a
+      deprecated: true
+  Div:
+    width:
+      type: integer
+      minimum: 1
+  panel-tabset:
+    mode:
+      type: string
+      default: b
+]])
+  local valid, errors, warnings, merged = schema.validate_element('Div', { 'panel-tabset' }, nil, {}, loaded)
+  assert_valid(valid, errors)
+  assert_eq(#warnings, 0, 'a field owned by a specific group is not checked again by _any')
+  assert_eq(merged.width, nil, 'the default of _any does not fill a field the element type owns')
+  assert_eq(merged.mode, 'b', 'the class group default wins over the _any default')
+
+  local bad_valid, bad_errors = schema.validate_element('Div', {}, nil, { width = '0' }, loaded)
+  assert_false(bad_valid)
+  assert_eq(#bad_errors, 1, 'one finding for one attribute')
+  assert_contains(bad_errors, 'Div.width')
+end)
+
+test('E14: a later group\'s alias does not take a field an earlier group owns', function()
+  local loaded = load_schema([[
+attributes:
+  _any:
+    colour:
+      type: string
+      enum: [blue]
+      aliases:
+        - color
+  panel:
+    color:
+      type: string
+]])
+  local valid, errors, warnings, merged = schema.validate_element('Div', { 'panel' }, nil, { color = 'red' }, loaded)
+  assert_valid(valid, errors)
+  assert_eq(#warnings, 0, 'no warnings')
+  assert_eq(merged.color, 'red', 'the owning group keeps the value under its name')
+  assert_eq(merged.colour, nil, 'the later group does not move the value')
+end)
+
+test('E15: a field skipped for a shared alias is still a known key', function()
+  local loaded = load_schema([[
+attributes:
+  panel:
+    f1:
+      type: string
+      aliases:
+        - shared
+  Div:
+    f2:
+      type: integer
+      aliases:
+        - shared
+]])
+  local valid, errors, warnings, merged = schema.validate_element(
+    'Div', { 'panel' }, nil, { f2 = 'x' }, loaded, { unknown = 'warn' })
+  assert_valid(valid, errors)
+  assert_eq(#warnings, 0, 'the skipped field is not reported as unknown')
+  assert_eq(merged.f2, 'x', 'the skipped field keeps the written value')
+end)
+
+test('E16: a later deprecated field does not forward to a field an earlier group owns', function()
+  local loaded = load_schema([[
+attributes:
+  panel:
+    color:
+      type: string
+      enum: [blue]
+  _any:
+    old-color:
+      type: string
+      deprecated:
+        replaceWith: color
+]])
+  local valid, errors, warnings, merged = schema.validate_element(
+    'Div', { 'panel' }, nil, { ['old-color'] = 'red' }, loaded, { unknown = 'warn' })
+  assert_valid(valid, errors)
+  assert_eq(#warnings, 0, 'the later group skips the deprecated field entirely')
+  assert_eq(merged.color, nil, 'the owned field is not filled without its checks')
+  assert_eq(merged['old-color'], 'red', 'the written value stays where the author put it')
+end)
+
+test('E17: findings name the schema group key, not the document casing', function()
+  local loaded = load_schema(element_schema_yaml)
+  local valid, errors, warnings = schema.validate_element(
+    'Div', { 'Panel-Tabset' }, nil, { ['tab-active'] = 'x', ['data-x'] = '1' }, loaded, { unknown = 'warn' })
+  assert_false(valid)
+  assert_contains(errors, 'panel-tabset.tab-active')
+  assert_eq(#warnings, 1, 'one warning')
+  assert_eq(warnings[1], 'panel-tabset.data-x: is not a recognised key and was ignored.',
+    'the unknown key is prefixed with the schema key')
+end)
+
+test('E12: the identifier prefix selects a group before the element type', function()
+  local loaded = load_schema([[
+attributes:
+  Div:
+    size:
+      type: string
+  modal:
+    size:
+      type: integer
+      default: 1
+]])
+  local valid, errors, _, merged = schema.validate_element('Div', {}, 'modal-example', { size = '3' }, loaded)
+  assert_valid(valid, errors)
+  assert_eq(merged.size, 3, 'the identifier prefix group owns the field')
+
+  local _, _, _, plain = schema.validate_element('Div', {}, 'modal', {}, loaded)
+  assert_eq(plain.size, nil, 'an identifier with no hyphen has no prefix')
+end)
+
+test('E13: group keys match without regard to case', function()
+  local loaded = load_schema([[
+attributes:
+  codeblock:
+    lines:
+      type: integer
+      default: 5
+]])
+  local _, _, _, merged = schema.validate_element('CodeBlock', {}, nil, {}, loaded)
+  assert_eq(merged.lines, 5, 'the lower-case group applies to CodeBlock')
+  local valid, errors = schema.validate_element('CodeBlock', {}, nil, { lines = 'x' }, loaded)
+  assert_false(valid)
+  assert_contains(errors, 'lines')
+end)
+
+test('E10: unknown = error reports nothing when no group applies', function()
+  local loaded = load_schema(element_schema_yaml)
+  local valid, errors = schema.validate_element(
+    nil, { 'bare' }, nil, { ['data-x'] = '1' }, load_schema('attributes: {}\n'), { unknown = 'error' })
+  assert_valid(valid, errors)
+  local _, any_errors = schema.validate_element(
+    nil, {}, nil, { ['data-x'] = '1' }, loaded, { unknown = 'error' })
+  assert_eq(#any_errors, 1, 'the _any group applies, so the key is reported')
+  assert_contains(any_errors, 'data-x')
+end)
+
 test('validate_cells coerces and checks the options of one cell language', function()
   local loaded = load_schema([[
 cells:
