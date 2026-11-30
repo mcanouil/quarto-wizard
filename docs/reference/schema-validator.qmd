@@ -113,7 +113,7 @@ local valid, errors, warnings, merged = schema.validate(values, definition.optio
 local valid, errors, warnings, merged = schema.validate_arguments(args, entry.arguments)
 local valid, errors, warnings, merged = schema.validate_shortcode('iconify', args, kwargs, definition.shortcodes.iconify)
 local valid, errors, warnings, merged = schema.validate_attributes(el.attributes, 'callout-note', definition)
-local valid, errors, warnings, merged = schema.validate_element(el.t, el.classes, el.attributes, definition)
+local valid, errors, warnings, merged = schema.validate_element(el.t, el.classes, el.identifier, el.attributes, definition)
 local valid, errors, warnings, merged = schema.validate_format(meta, 'typst', definition)
 local valid, errors, warnings, merged = schema.validate_cells(cell_options, 'typst', definition)
 ```
@@ -126,13 +126,14 @@ A descriptor with no `name` is keyed by its position, written as a string, such 
 It also enforces the parent-level `required` array of that entry.
 It is the one exception for `merged`, which holds `{arguments = ..., attributes = ...}`, because a shortcode call carries two sets of values.
 `validate_attributes` takes the attributes of an element, the group that they belong to, and the loaded schema.
-The group can also be an array of group names.
+The group can also be an array of group names, with the most specific group first.
 The groups then apply in the order of the array, and a group that is named twice applies once.
-Each group reads the values that the earlier groups merged, so a default does not replace a value that is already set.
-A value that an earlier default supplied is not checked again by a later group.
+The first group that declares an attribute owns it: its default and its constraints apply, and a later group skips that attribute.
 With `warn` or `error`, a key is reported only when no applied group declares it.
-`validate_element` takes the type of an element, such as `Div` or `CodeBlock`, its classes, its attributes, and the loaded schema.
-It calls `validate_attributes` with the group `_any`, then the group of the element type, then the group of each class, in the order of the classes.
+Group names match without regard to case.
+`validate_element` takes the type of an element, such as `Div` or `CodeBlock`, its classes, its identifier, its attributes, and the loaded schema.
+It calls `validate_attributes` with the groups in the order of the [specification](schema-specification.qmd): each class in the order of the element, then the identifier prefix, then the element type, then `_any`.
+The identifier prefix is the text before the first hyphen, so `modal` for `modal-example`.
 A class that has no group in `attributes` adds nothing.
 `validate_format` takes the metadata, a format name, and the loaded schema.
 `validate_cells` takes the comment-pipe options of a code cell, the cell language, and the loaded schema.

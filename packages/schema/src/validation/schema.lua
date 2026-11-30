@@ -210,6 +210,24 @@ local function _lookup(map, key)
   return nil, nil
 end
 
+--- Read a key from a map as `_lookup` does, then without regard to case.
+--- @param map table|nil Map to read
+--- @param key string|nil Key to read
+--- @return any value The stored value, or nil
+local function _lookup_any_case(map, key)
+  local value = _lookup(map, key)
+  if value ~= nil or type(map) ~= 'table' or type(key) ~= 'string' then
+    return value
+  end
+  local wanted = key:lower()
+  for candidate, stored in pairs(map) do
+    if type(candidate) == 'string' and candidate:lower() == wanted then
+      return stored
+    end
+  end
+  return nil
+end
+
 --- Render any value for an error message, including mixed-type arrays.
 --- Replaces `table.concat`, which throws on a boolean entry.
 --- @param value any Value to render
@@ -2158,9 +2176,7 @@ end
 --- @param descriptors table Field descriptor map
 --- @param base_path string|nil Path prefix for findings
 --- @param context table Validation context
---- @param options table|nil {unknown = 'warn'|'error'|'ignore', additional = descriptor,
----   prefilled = map}. `prefilled` is the `defaulted` map of an earlier call
----   on the same values: a field it names keeps its value unchecked.
+--- @param options table|nil {unknown = 'warn'|'error'|'ignore', additional = descriptor}
 --- @return table merged Values with aliases, coercion and defaults applied
 --- @return table defaulted Set of field names whose value came from `default`.
 ---   An object built from the defaults of its properties is marked 'built'.
@@ -2255,14 +2271,9 @@ _validate_map = function(values, descriptors, base_path, context, options)
     local field, spec, path = entry.name, entry.spec, entry.path
     local value
     local built = false
-    local prefilled = options.prefilled and _lookup(options.prefilled, field)
 
     if entry.cleared then
       value = nil
-    elseif prefilled and merged[field] ~= nil then
-      value = merged[field]
-      defaulted[field] = prefilled
-      built = prefilled == 'built'
     else
       value = _coerce(merged[field], spec.type)
       merged[field] = value
@@ -2290,7 +2301,7 @@ _validate_map = function(values, descriptors, base_path, context, options)
     _check_keyword_faults(spec, path, context)
     if spec.required == true and not context.defaults_only and (value == nil or built) then
       _report(context, 'error', path, 'required', 'is required but was not provided.')
-    elseif value ~= nil and not built and not prefilled then
+    elseif value ~= nil and not built then
       _validate_value(value, spec, path, context)
     end
   end
@@ -2554,16 +2565,17 @@ function M.validate_shortcode(name, args, kwargs, entry, options)
 end
 
 --- Validate Pandoc element attributes against one or more groups of the
---- `attributes` section. The groups apply in the order given, and a group
---- named twice applies once. Each group reads the values the earlier groups
---- merged, so a default never replaces a value that the caller or an earlier
---- group set. Undeclared attributes are ignored by default, because a Pandoc
+--- `attributes` section. Group keys match without regard to case. The groups
+--- apply in the order given, and a group named twice applies once. The first
+--- group that declares a field owns it: its default and its constraints apply,
+--- and a later group skips that field, so one attribute gets at most one
+--- finding. Undeclared attributes are ignored by default, because a Pandoc
 --- element legitimately carries attributes from Quarto and other filters.
 --- With `unknown = 'warn'` or `'error'`, a key is reported only when no
 --- applied group declares it, and nothing is reported when no group applies.
 --- @param attributes table Map of attribute values
 --- @param group string|table Group key, such as a class, identifier or
----   element name, or an array of group keys
+---   element name, or an array of group keys, most specific first
 --- @param schema table Loaded schema
 --- @param options table|nil {unknown = 'warn'|'error'|'ignore'}
 --- @return boolean valid
@@ -2581,20 +2593,19 @@ function M.validate_attributes(attributes, group, schema, options)
   local context = _new_context()
   local merged = attributes
   local applied = {}
-  local prefilled = {}
   local claimed
   for _, name in ipairs(names) do
-    local descriptors = _lookup(groups, name)
+    local descriptors = _lookup_any_case(groups, name)
     if type(descriptors) == 'table' and not applied[descriptors] then
       applied[descriptors] = true
-      local group_merged, defaulted, sources = _validate_map(merged, descriptors, name, context, {
-        unknown = 'ignore',
-        prefilled = prefilled,
-      })
-      merged = group_merged
-      for field, marker in pairs(defaulted) do
-        prefilled[field] = marker
+      local unowned = {}
+      for field, descriptor in pairs(descriptors) do
+        if not (claimed and _lookup(claimed, field)) then
+          unowned[field] = descriptor
+        end
       end
+      local group_merged, _, sources = _validate_map(merged, unowned, name, context, { unknown = 'ignore' })
+      merged = group_merged
       claimed = claimed or {}
       for spelling in pairs(sources) do
         claimed[spelling] = true
@@ -2616,14 +2627,16 @@ function M.validate_attributes(attributes, group, schema, options)
 end
 
 --- Validate the attributes of one Pandoc element against every group of the
---- `attributes` section that applies to it. The groups apply in this order:
---- `_any`, then the group named after the element type, then the group of
---- each class of the element, in the order the element carries them. A class
---- with no group, declared in `classes` or not, adds nothing. The merging and
---- the `unknown` policy are those of `validate_attributes` with a list of
---- groups.
+--- `attributes` section that applies to it. The most specific group applies
+--- first: the group of each class of the element, in the order the element
+--- carries them, then the group named after the identifier prefix (the text
+--- before the first hyphen, so `modal` for `modal-example`), then the group
+--- named after the element type, then `_any`. A class with no group, declared
+--- in `classes` or not, adds nothing. The merging and the `unknown` policy are
+--- those of `validate_attributes` with a list of groups.
 --- @param element_type string|nil Pandoc element type, such as 'Div' or 'CodeBlock'
 --- @param classes table|nil Array of the element's classes
+--- @param identifier string|nil The element's identifier
 --- @param attributes table Map of attribute values
 --- @param schema table Loaded schema
 --- @param options table|nil {unknown = 'warn'|'error'|'ignore'}
@@ -2632,15 +2645,20 @@ end
 --- @return table warnings
 --- @return table merged
 --- @return table findings
---- @usage local valid, errors, warnings, merged = M.validate_element(el.t, el.classes, el.attributes, schema)
-function M.validate_element(element_type, classes, attributes, schema, options)
-  local names = { '_any' }
-  if type(element_type) == 'string' then
-    names[#names + 1] = element_type
-  end
+--- @usage local valid, errors, warnings, merged = M.validate_element(el.t, el.classes, el.identifier, el.attributes, schema)
+function M.validate_element(element_type, classes, identifier, attributes, schema, options)
+  local names = {}
   for _, class in ipairs(classes or {}) do
     names[#names + 1] = class
   end
+  local prefix = type(identifier) == 'string' and identifier:match('^([^-]+)%-')
+  if prefix then
+    names[#names + 1] = prefix
+  end
+  if type(element_type) == 'string' then
+    names[#names + 1] = element_type
+  end
+  names[#names + 1] = '_any'
   return M.validate_attributes(attributes, names, schema, options)
 end
 
@@ -2663,16 +2681,7 @@ function M.validate_cells(options, language, schema, opts)
   opts = opts or {}
   local entry
   if schema and type(schema.cells) == 'table' and type(language) == 'string' then
-    entry = _lookup(schema.cells, language)
-    if entry == nil then
-      local wanted = language:lower()
-      for key, candidate in pairs(schema.cells) do
-        if type(key) == 'string' and key:lower() == wanted then
-          entry = candidate
-          break
-        end
-      end
-    end
+    entry = _lookup_any_case(schema.cells, language)
   end
 
   local context = _new_context()
