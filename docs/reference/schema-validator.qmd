@@ -129,6 +129,8 @@ It is the one exception for `merged`, which holds `{arguments = ..., attributes 
 The group can also be an array of group names, with the most specific group first.
 The groups then apply in the order of the array, and a group that is named twice applies once.
 The first group that declares an attribute owns it: its default and its constraints apply, and a later group skips that attribute.
+A later attribute whose deprecation forwards its value to an owned attribute is skipped too.
+A skipped attribute is still a declared key, so it is never reported as unknown.
 With `warn` or `error`, a key is reported only when no applied group declares it.
 Its path starts with the name of the first group that applied.
 Group names match without regard to case.

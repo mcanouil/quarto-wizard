@@ -2564,8 +2564,23 @@ function M.validate_shortcode(name, args, kwargs, entry, options)
   return _finish(context, merged)
 end
 
---- Tell whether an earlier attribute group owns a field, under its name or
---- under one of its aliases.
+--- List the spellings a field descriptor accepts: its name and its aliases.
+--- @param field string Declared name of the field
+--- @param descriptor any Field descriptor
+--- @return table spellings Array of names
+local function _spellings(field, descriptor)
+  local spellings = { field }
+  if type(descriptor) == 'table' and type(descriptor.aliases) == 'table' then
+    for _, alias in ipairs(descriptor.aliases) do
+      spellings[#spellings + 1] = alias
+    end
+  end
+  return spellings
+end
+
+--- Tell whether an earlier attribute group owns a field: under its name,
+--- under one of its aliases, or as the `replaceWith` target of its
+--- deprecation, which would forward the value into the owned field.
 --- @param claimed table|nil Set of the spellings that earlier groups accept
 --- @param field string Declared name of the field
 --- @param descriptor any Field descriptor
@@ -2574,17 +2589,13 @@ local function _is_claimed(claimed, field, descriptor)
   if claimed == nil then
     return false
   end
-  if _lookup(claimed, field) ~= nil then
-    return true
-  end
-  if type(descriptor) == 'table' and type(descriptor.aliases) == 'table' then
-    for _, alias in ipairs(descriptor.aliases) do
-      if _lookup(claimed, alias) ~= nil then
-        return true
-      end
+  for _, spelling in ipairs(_spellings(field, descriptor)) do
+    if _lookup(claimed, spelling) ~= nil then
+      return true
     end
   end
-  return false
+  local deprecated = type(descriptor) == 'table' and descriptor.deprecated
+  return type(deprecated) == 'table' and _lookup(claimed, deprecated.replaceWith) ~= nil
 end
 
 --- Validate Pandoc element attributes against one or more groups of the
@@ -2592,7 +2603,8 @@ end
 --- apply in the order given, and a group named twice applies once. The first
 --- group that declares a field owns it: its default and its constraints apply,
 --- and a later group skips that field, so one attribute gets at most one
---- finding. Undeclared attributes are ignored by default, because a Pandoc
+--- finding. A later field whose deprecation forwards to an owned field is
+--- skipped too, and its spellings still count as declared. Undeclared attributes are ignored by default, because a Pandoc
 --- element legitimately carries attributes from Quarto and other filters.
 --- With `unknown = 'warn'` or `'error'`, a key is reported only when no
 --- applied group declares it, under the path of the first group that applied,
@@ -2624,8 +2636,13 @@ function M.validate_attributes(attributes, group, schema, options)
     if type(descriptors) == 'table' and not applied[descriptors] then
       applied[descriptors] = true
       local unowned = {}
+      local skipped = {}
       for field, descriptor in pairs(descriptors) do
-        if not _is_claimed(claimed, field, descriptor) then
+        if _is_claimed(claimed, field, descriptor) then
+          for _, spelling in ipairs(_spellings(field, descriptor)) do
+            skipped[#skipped + 1] = spelling
+          end
+        else
           unowned[field] = descriptor
         end
       end
@@ -2634,6 +2651,9 @@ function M.validate_attributes(attributes, group, schema, options)
       claimed = claimed or {}
       first_group = first_group or name
       for spelling in pairs(sources) do
+        claimed[spelling] = true
+      end
+      for _, spelling in ipairs(skipped) do
         claimed[spelling] = true
       end
     end

@@ -1634,6 +1634,48 @@ attributes:
   assert_eq(merged.colour, nil, 'the later group does not move the value')
 end)
 
+test('E15: a field skipped for a shared alias is still a known key', function()
+  local loaded = load_schema([[
+attributes:
+  panel:
+    f1:
+      type: string
+      aliases:
+        - shared
+  Div:
+    f2:
+      type: integer
+      aliases:
+        - shared
+]])
+  local valid, errors, warnings, merged = schema.validate_element(
+    'Div', { 'panel' }, nil, { f2 = 'x' }, loaded, { unknown = 'warn' })
+  assert_valid(valid, errors)
+  assert_eq(#warnings, 0, 'the skipped field is not reported as unknown')
+  assert_eq(merged.f2, 'x', 'the skipped field keeps the written value')
+end)
+
+test('E16: a later deprecated field does not forward to a field an earlier group owns', function()
+  local loaded = load_schema([[
+attributes:
+  panel:
+    color:
+      type: string
+      enum: [blue]
+  _any:
+    old-color:
+      type: string
+      deprecated:
+        replaceWith: color
+]])
+  local valid, errors, warnings, merged = schema.validate_element(
+    'Div', { 'panel' }, nil, { ['old-color'] = 'red' }, loaded, { unknown = 'warn' })
+  assert_valid(valid, errors)
+  assert_eq(#warnings, 0, 'the later group skips the deprecated field entirely')
+  assert_eq(merged.color, nil, 'the owned field is not filled without its checks')
+  assert_eq(merged['old-color'], 'red', 'the written value stays where the author put it')
+end)
+
 test('E12: the identifier prefix selects a group before the element type', function()
   local loaded = load_schema([[
 attributes:
