@@ -1698,6 +1698,19 @@ local function _report(context, severity, path, keyword, message)
   })
 end
 
+--- Record a key that no descriptor declares, under the `unknown` policy.
+--- @param context table Validation context
+--- @param path string Dotted path of the undeclared key
+--- @param policy string 'error' or 'warn'
+--- @return nil
+local function _report_unknown(context, path, policy)
+  if policy == 'error' then
+    _report(context, 'error', path, 'additionalProperties', 'is not a recognised key.')
+  else
+    _report(context, 'warning', path, 'additionalProperties', 'is not a recognised key and was ignored.')
+  end
+end
+
 --- Split findings into the string arrays the public API returns.
 --- @param findings table Array of findings
 --- @return table errors Array of error strings
@@ -2285,10 +2298,8 @@ _validate_map = function(values, descriptors, base_path, context, options)
           if coerced ~= nil then
             _validate_value(coerced, options.additional, path, context)
           end
-        elseif unknown_policy == 'error' then
-          _report(context, 'error', path, 'additionalProperties', 'is not a recognised key.')
         else
-          _report(context, 'warning', path, 'additionalProperties', 'is not a recognised key and was ignored.')
+          _report_unknown(context, path, unknown_policy)
         end
       end
     end
@@ -2535,11 +2546,17 @@ function M.validate_shortcode(name, args, kwargs, entry, options)
   return _finish(context, merged)
 end
 
---- Validate Pandoc element attributes against one group of the `attributes`
---- section. Undeclared attributes are ignored by default, because a Pandoc
+--- Validate Pandoc element attributes against one or more groups of the
+--- `attributes` section. The groups apply in the order given, and a group
+--- named twice applies once. Each group reads the values the earlier groups
+--- merged, so a default never replaces a value that the caller or an earlier
+--- group set. Undeclared attributes are ignored by default, because a Pandoc
 --- element legitimately carries attributes from Quarto and other filters.
+--- With `unknown = 'warn'` or `'error'`, a key is reported only when no
+--- applied group declares it, and nothing is reported when no group applies.
 --- @param attributes table Map of attribute values
---- @param group string Group key, such as a class, identifier or element name
+--- @param group string|table Group key, such as a class, identifier or
+---   element name, or an array of group keys
 --- @param schema table Loaded schema
 --- @param options table|nil {unknown = 'warn'|'error'|'ignore'}
 --- @return boolean valid
@@ -2550,16 +2567,37 @@ end
 --- @usage local valid, errors, warnings, merged = M.validate_attributes(el.attributes, 'callout-note', schema)
 function M.validate_attributes(attributes, group, schema, options)
   options = options or {}
-  local descriptors = schema and schema.attributes and _lookup(schema.attributes, group) or nil
+  attributes = attributes or {}
+  local names = type(group) == 'table' and group or { group }
+  local groups = schema and schema.attributes
 
   local context = _new_context()
-  if descriptors == nil then
-    return _finish(context, attributes or {})
+  local merged = attributes
+  local applied = {}
+  local claimed
+  for _, name in ipairs(names) do
+    local descriptors = _lookup(groups, name)
+    if type(descriptors) == 'table' and not applied[descriptors] then
+      applied[descriptors] = true
+      local group_merged, _, sources = _validate_map(merged, descriptors, name, context, { unknown = 'ignore' })
+      merged = group_merged
+      claimed = claimed or {}
+      for spelling in pairs(sources) do
+        claimed[spelling] = true
+      end
+    end
   end
 
-  local merged = _validate_map(attributes or {}, descriptors, group, context, {
-    unknown = options.unknown or 'ignore',
-  })
+  local unknown_policy = options.unknown or 'ignore'
+  if claimed and unknown_policy ~= 'ignore' then
+    local base_path = type(group) == 'string' and group or nil
+    for key in pairs(attributes) do
+      if not claimed[key] then
+        _report_unknown(context, base_path and (base_path .. '.' .. tostring(key)) or tostring(key), unknown_policy)
+      end
+    end
+  end
+
   return _finish(context, merged)
 end
 
@@ -2567,11 +2605,9 @@ end
 --- `attributes` section that applies to it. The groups apply in this order:
 --- `_any`, then the group named after the element type, then the group of
 --- each class of the element, in the order the element carries them. A class
---- with no group, declared in `classes` or not, adds nothing. Each group reads
---- the values the earlier groups merged, so a default never replaces a value
---- that the element or an earlier group set. Undeclared attributes are ignored
---- by default, because a Pandoc element legitimately carries attributes from
---- Quarto and other filters.
+--- with no group, declared in `classes` or not, adds nothing. The merging and
+--- the `unknown` policy are those of `validate_attributes` with a list of
+--- groups.
 --- @param element_type string|nil Pandoc element type, such as 'Div' or 'CodeBlock'
 --- @param classes table|nil Array of the element's classes
 --- @param attributes table Map of attribute values
@@ -2584,9 +2620,6 @@ end
 --- @return table findings
 --- @usage local valid, errors, warnings, merged = M.validate_element(el.t, el.classes, el.attributes, schema)
 function M.validate_element(element_type, classes, attributes, schema, options)
-  options = options or {}
-  local groups = schema and schema.attributes
-
   local names = { '_any' }
   if type(element_type) == 'string' then
     names[#names + 1] = element_type
@@ -2594,37 +2627,7 @@ function M.validate_element(element_type, classes, attributes, schema, options)
   for _, class in ipairs(classes or {}) do
     names[#names + 1] = class
   end
-
-  local context = _new_context()
-  local merged = attributes or {}
-  local applied = {}
-  local claimed = {}
-  for _, name in ipairs(names) do
-    local descriptors = _lookup(groups, name)
-    if type(descriptors) == 'table' and not applied[descriptors] then
-      applied[descriptors] = true
-      local group_merged, _, sources = _validate_map(merged, descriptors, name, context, { unknown = 'ignore' })
-      merged = group_merged
-      for spelling in pairs(sources) do
-        claimed[spelling] = true
-      end
-    end
-  end
-
-  local unknown_policy = options.unknown or 'ignore'
-  if unknown_policy ~= 'ignore' then
-    for key in pairs(attributes or {}) do
-      if not claimed[key] then
-        if unknown_policy == 'error' then
-          _report(context, 'error', tostring(key), 'additionalProperties', 'is not a recognised key.')
-        else
-          _report(context, 'warning', tostring(key), 'additionalProperties', 'is not a recognised key and was ignored.')
-        end
-      end
-    end
-  end
-
-  return _finish(context, merged)
+  return M.validate_attributes(attributes, names, schema, options)
 end
 
 --- Validate the comment-pipe options of one code cell against the `cells`

@@ -1550,6 +1550,48 @@ test('E7: unknown = warn reports only a key that no applied group declares', fun
   assert_contains(warnings, 'data-x')
 end)
 
+test('E8: an alias that a later group declares is not reported as unknown', function()
+  local loaded = load_schema([[
+attributes:
+  _any:
+    shared:
+      type: boolean
+  panel-tabset:
+    tab-active:
+      type: integer
+      aliases:
+        - active
+classes:
+  panel-tabset: {}
+]])
+  local valid, errors, warnings, merged = schema.validate_element(
+    'Div', { 'panel-tabset' }, { active = '2' }, loaded, { unknown = 'warn' })
+  assert_valid(valid, errors)
+  assert_eq(#warnings, 0, 'the alias is claimed by the class group')
+  assert_eq(merged['tab-active'], 2, 'the alias moves to the declared name')
+  assert_eq(merged.active, nil, 'the alias spelling is cleared')
+end)
+
+test('E9: validate_attributes takes a list of groups and applies each once', function()
+  local loaded = load_schema(element_schema_yaml)
+  local valid, errors, _, merged = schema.validate_attributes(
+    { size = '3' }, { 'other', 'Div', 'other' }, loaded)
+  assert_valid(valid, errors)
+  assert_eq(merged.size, 3, 'the first group applies')
+  assert_eq(merged.kind, 'div', 'the second group applies')
+end)
+
+test('E10: unknown = error reports nothing when no group applies', function()
+  local loaded = load_schema(element_schema_yaml)
+  local valid, errors = schema.validate_element(
+    nil, { 'bare' }, { ['data-x'] = '1' }, load_schema('attributes: {}\n'), { unknown = 'error' })
+  assert_valid(valid, errors)
+  local _, any_errors = schema.validate_element(
+    nil, {}, { ['data-x'] = '1' }, loaded, { unknown = 'error' })
+  assert_eq(#any_errors, 1, 'the _any group applies, so the key is reported')
+  assert_contains(any_errors, 'data-x')
+end)
+
 test('validate_cells coerces and checks the options of one cell language', function()
   local loaded = load_schema([[
 cells:
