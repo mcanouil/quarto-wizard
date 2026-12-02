@@ -47,6 +47,11 @@ suite("YAML Completion Provider", () => {
 			assert.deepStrictEqual(labelsOf(items).sort(), ["enabled", "mode"]);
 		});
 
+		test("Offers no options under extensions.<name> for a schema with an optionsKey", async () => {
+			const items = await complete("completion-options-key-extensions.qmd", (d) => endOfLineAfter(d, "plugin:"));
+			assert.strictEqual(items, undefined);
+		});
+
 		test("Does not offer an extension with an optionsKey under extensions", async () => {
 			const items = await complete("completion-extension-names.qmd", (d) => endOfLineAfter(d, "extensions:"));
 			assert.ok(!labelsOf(items).includes("plugin"));

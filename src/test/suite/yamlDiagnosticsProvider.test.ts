@@ -51,6 +51,10 @@ suite("YAML Diagnostics Provider", () => {
 		]);
 	});
 
+	test("Does not check extensions.<name> for a schema with an optionsKey", async () => {
+		assert.deepStrictEqual(await findingsOf("diagnostics-options-key-extensions.qmd"), []);
+	});
+
 	test("Reports nothing when the document has no optionsKey block", async () => {
 		assert.deepStrictEqual(await findingsOf("diagnostics-options-key-absent.qmd"), []);
 	});

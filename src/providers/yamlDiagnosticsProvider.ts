@@ -256,7 +256,7 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 		if (extensionsBlock && typeof extensionsBlock === "object" && !Array.isArray(extensionsBlock)) {
 			for (const [extName, extConfig] of Object.entries(extensionsBlock as Record<string, unknown>)) {
 				const schema = schemaMap.get(extName);
-				if (!schema || !schema.options) {
+				if (!schema || !schema.options || schema.optionsKey !== undefined) {
 					continue;
 				}
 
