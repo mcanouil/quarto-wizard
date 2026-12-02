@@ -1,0 +1,4 @@
+---
+revealjs-plugin:
+  mode: other
+---

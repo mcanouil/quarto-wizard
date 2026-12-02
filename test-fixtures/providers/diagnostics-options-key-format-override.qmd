@@ -1,0 +1,8 @@
+---
+revealjs-plugin:
+  mode: fast
+format:
+  revealjs:
+    revealjs-plugin:
+      enabled: false
+---

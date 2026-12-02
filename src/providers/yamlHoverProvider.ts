@@ -8,6 +8,7 @@ import { logMessage } from "../utils/log";
 import { getWorkspaceSchemaIndex } from "../utils/workspaceSchemaIndex";
 import { findOwningProjectRoot } from "../utils/projectRootsRegistry";
 import { isRelevantYaml } from "../utils/metadataFilesRegistry";
+import { findOptionsScope, usesExtensionsKey, type OptionsScope } from "./optionsScope";
 
 /**
  * Provides hover information for Quarto extension options
@@ -68,7 +69,19 @@ export class YamlHoverProvider implements vscode.HoverProvider {
 				return null;
 			}
 
-			const descriptor = this.resolveDescriptor(keyPath, schemaMap);
+			const scope = findOptionsScope(keyPath, schemaMap);
+
+			// Hover on the options key that a schema names.
+			if (!isOnValue) {
+				if (scope && !usesExtensionsKey(scope.schema) && scope.rest.length === 0) {
+					const ext = this.findExtension(installedExtensions, scope.extensionName);
+					if (ext) {
+						return new vscode.Hover(this.buildExtensionHover(ext));
+					}
+				}
+			}
+
+			const descriptor = this.resolveDescriptor(keyPath, scope, schemaMap);
 			if (!descriptor) {
 				return null;
 			}
@@ -82,20 +95,22 @@ export class YamlHoverProvider implements vscode.HoverProvider {
 		}
 	}
 
-	private resolveDescriptor(keyPath: string[], schemaMap: Map<string, ExtensionSchema>): FieldDescriptor | undefined {
+	private resolveDescriptor(
+		keyPath: string[],
+		scope: OptionsScope | undefined,
+		schemaMap: Map<string, ExtensionSchema>,
+	): FieldDescriptor | undefined {
 		if (keyPath.length < 2) {
 			return undefined;
 		}
 
 		const topKey = keyPath[0];
 
-		if (topKey === "extensions" && keyPath.length >= 3) {
-			const extName = keyPath[1];
-			const schema = schemaMap.get(extName);
-			if (!schema?.options) {
+		if (scope) {
+			if (!scope.schema.options || scope.rest.length === 0) {
 				return undefined;
 			}
-			return this.walkDescriptor(schema.options, keyPath.slice(2));
+			return this.walkDescriptor(scope.schema.options, scope.rest);
 		}
 
 		if (topKey === "format" && keyPath.length >= 3) {

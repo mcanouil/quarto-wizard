@@ -1,0 +1,5 @@
+---
+revealjs-plugin:
+  enabled: true
+  
+---

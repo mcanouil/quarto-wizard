@@ -31,6 +31,7 @@
 - feat: Add a Detected Projects view, collapsed by default, to show or hide projects, with the `quartoWizard.projectVisibility` setting to share the choice. Extensions that hold other extensions now appear as projects, and those of an installed parent are read-only.
 - feat: Add `discoverProjectDirs()` to `@quarto-wizard/core`, which finds Quarto projects and extensions that embed other extensions.
 - feat: Check updates on GitHub first, with or without a token, so a new tag shows as soon as it is published. When GitHub refuses the check, each extension that the registry lists falls back to the registry, and the others are logged as not checked.
+- feat: Complete, describe and check an extension's options under the top-level key that its schema names in `optionsKey`.
 
 ### Bug Fixes
 

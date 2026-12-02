@@ -203,8 +203,8 @@ describe("v2 derived constants", () => {
 		);
 	});
 
-	it("v2 top-level keys match v1 (same sections, version differs in $defs)", () => {
-		expect(ALLOWED_TOP_LEVEL_KEYS_V2).toEqual(ALLOWED_TOP_LEVEL_KEYS);
+	it("v2 top-level keys are the v1 keys plus optionsKey", () => {
+		expect(ALLOWED_TOP_LEVEL_KEYS_V2).toEqual(new Set([...ALLOWED_TOP_LEVEL_KEYS, "optionsKey"]));
 	});
 
 	it("v2 field properties drop kebab-case forms", () => {

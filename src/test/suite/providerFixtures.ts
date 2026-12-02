@@ -9,7 +9,9 @@ const FIXTURES = path.resolve(__dirname, "..", "..", "..", "test-fixtures", "pro
 
 /**
  * Point the project root registry at the provider fixture project, which holds
- * one installed extension (`acme/demo`) with a schema and snippets.
+ * two installed extensions with a schema each: `acme/demo`, which has snippets,
+ * and `acme/plugin`, which declares an `optionsKey`, so its options do not sit
+ * under `extensions.<name>`.
  * Pair with {@link releaseProviderProject}.
  */
 export function useProviderProject(): void {

@@ -11,6 +11,7 @@ import { getWorkspaceSchemaIndex } from "../utils/workspaceSchemaIndex";
 import { findOwningProjectRoot } from "../utils/projectRootsRegistry";
 import { isRelevantYaml } from "../utils/metadataFilesRegistry";
 import { logMessage } from "../utils/log";
+import { findOptionsScope, optionsKeysOf, usesExtensionsKey } from "./optionsScope";
 
 /**
  * Provides YAML completions for Quarto extension options
@@ -124,21 +125,34 @@ export class YamlCompletionProvider implements vscode.CompletionItemProvider {
 		}
 	}
 
+	private makeBlockItem(label: string, documentation: string): vscode.CompletionItem {
+		const item = new vscode.CompletionItem(label, vscode.CompletionItemKind.Module);
+		item.detail = "Quarto extension options";
+		item.documentation = new vscode.MarkdownString(documentation);
+		item.insertText = new vscode.SnippetString(`${label}:\n  $0`);
+		item.command = { command: "editor.action.triggerSuggest", title: "Trigger Suggest" };
+		return item;
+	}
+
 	private completeTopLevelKeys(
 		schemaMap: Map<string, ExtensionSchema>,
 		existingKeys: Set<string>,
 	): vscode.CompletionItem[] | undefined {
-		const hasOptions = Array.from(schemaMap.values()).some((schema) => schema.options);
-		if (!hasOptions || existingKeys.has("extensions")) {
-			return undefined;
+		const items: vscode.CompletionItem[] = [];
+
+		const hasOptions = Array.from(schemaMap.values()).some((schema) => schema.options && usesExtensionsKey(schema));
+		if (hasOptions && !existingKeys.has("extensions")) {
+			items.push(this.makeBlockItem("extensions", "Configure options for installed Quarto extensions."));
 		}
 
-		const item = new vscode.CompletionItem("extensions", vscode.CompletionItemKind.Module);
-		item.detail = "Quarto extension options";
-		item.documentation = new vscode.MarkdownString("Configure options for installed Quarto extensions.");
-		item.insertText = new vscode.SnippetString("extensions:\n  $0");
-		item.command = { command: "editor.action.triggerSuggest", title: "Trigger Suggest" };
-		return [item];
+		for (const [key, { extensionName, schema }] of optionsKeysOf(schemaMap)) {
+			if (existingKeys.has(key) || !schema.options) {
+				continue;
+			}
+			items.push(this.makeBlockItem(key, `Configure options for the extension \`${extensionName}\`.`));
+		}
+
+		return items.length > 0 ? items : undefined;
 	}
 
 	private async resolveCompletions(
@@ -159,31 +173,34 @@ export class YamlCompletionProvider implements vscode.CompletionItemProvider {
 			return this.completeExtensionNames(schemaMap, extMap, existingKeys);
 		}
 
-		// Under "extensions.<name>:" suggest option keys.
-		if (topKey === "extensions" && keyPath.length >= 2) {
-			const extName = keyPath[1];
-			const schema = schemaMap.get(extName);
-			if (!schema) {
-				return undefined;
+		// Under "extensions.<name>:", "<optionsKey>:" and "format.<format>.<optionsKey>:"
+		// suggest option keys.
+		const scope = findOptionsScope(keyPath, schemaMap);
+		if (scope) {
+			if (scope.rest.length === 0) {
+				return this.completeFieldKeys(scope.schema.options, existingKeys);
 			}
 
-			if (keyPath.length === 2) {
-				return this.completeFieldKeys(schema.options, existingKeys);
-			}
-
-			return this.completeNestedFieldKeys(schema.options, keyPath.slice(2), existingKeys, documentUri);
+			return this.completeNestedFieldKeys(scope.schema.options, scope.rest, existingKeys, documentUri);
 		}
 
 		// Under "format.<format-name>:" suggest format-specific keys.
 		if (topKey === "format" && keyPath.length >= 2) {
 			const formatName = keyPath[1];
 			const formatFields = this.collectFormatFields(formatName, schemaMap);
-			if (!formatFields) {
-				return undefined;
-			}
 
 			if (keyPath.length === 2) {
-				return this.completeFieldKeys(formatFields, existingKeys);
+				const items = (formatFields && this.completeFieldKeys(formatFields, existingKeys)) || [];
+				for (const [key, { extensionName, schema }] of optionsKeysOf(schemaMap)) {
+					if (!existingKeys.has(key) && schema.options) {
+						items.push(this.makeBlockItem(key, `Configure options for the extension \`${extensionName}\`.`));
+					}
+				}
+				return items;
+			}
+
+			if (!formatFields) {
+				return undefined;
 			}
 
 			return this.completeNestedFieldKeys(formatFields, keyPath.slice(2), existingKeys, documentUri);
@@ -201,7 +218,7 @@ export class YamlCompletionProvider implements vscode.CompletionItemProvider {
 		const seen = new Set<string>();
 
 		for (const [name, schema] of schemaMap.entries()) {
-			if (seen.has(name) || !schema.options || existingKeys.has(name)) {
+			if (seen.has(name) || !schema.options || !usesExtensionsKey(schema) || existingKeys.has(name)) {
 				continue;
 			}
 			seen.add(name);

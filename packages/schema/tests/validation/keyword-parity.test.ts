@@ -48,6 +48,20 @@ describe("keyword parity", () => {
 	});
 });
 
+describe("optionsKey rules", () => {
+	it("reads the same pattern and reserved names in both readers", () => {
+		const fn = /local function _is_options_key\(value\)([\s\S]*?)\nend/.exec(luaSource);
+		expect(fn, "_is_options_key in schema.lua").not.toBeNull();
+		const body = fn?.[1] ?? "";
+		const shape = metaSchema.properties.optionsKey;
+		// Lua patterns escape the trailing hyphen of the class as "%-".
+		expect(body).toContain(`'${String(shape.pattern).replace("_-]", "_%-]")}'`);
+		for (const name of shape.not.enum as string[]) {
+			expect(body).toContain(`~= '${name}'`);
+		}
+	});
+});
+
 describe("derived vocabulary", () => {
 	// ALLOWED_FIELD_PROPERTIES_V2 does not reach the completion provider: that
 	// provider imports ALLOWED_FIELD_PROPERTIES and fieldDescriptorMetadata,

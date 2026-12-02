@@ -10,7 +10,7 @@
 
 import * as yaml from "js-yaml";
 import { normaliseCellLanguage } from "./cell-language.js";
-import { allowedSetsFor, ALLOWED_TYPES } from "./schema-derived.js";
+import { allowedSetsFor, ALLOWED_TYPES, isValidOptionsKey, OPTIONS_KEY_RESERVED } from "./schema-derived.js";
 import {
 	BOOLEAN_KEYWORDS,
 	FIELD_ALIAS_PAIRS,
@@ -184,6 +184,26 @@ export function validateSchemaDefinitionStructure(parsed: unknown): SchemaDefini
 				severity: "warning",
 				code: "unknown-top-level-key",
 				keyPath: key,
+			});
+		}
+	}
+
+	if (root["optionsKey"] !== undefined && version === "v2") {
+		const optionsKey = root["optionsKey"];
+		if (typeof optionsKey !== "string") {
+			findings.push({
+				message: '"optionsKey" must be a string.',
+				severity: "error",
+				code: "invalid-options-key",
+				keyPath: "optionsKey",
+			});
+		} else if (!isValidOptionsKey(optionsKey)) {
+			const reserved = [...OPTIONS_KEY_RESERVED].map((name) => `"${name}"`).join(" or ");
+			findings.push({
+				message: `"optionsKey" must start with a letter, contain only letters, digits, "_" or "-", and not be ${reserved}.`,
+				severity: "error",
+				code: "invalid-options-key",
+				keyPath: "optionsKey",
 			});
 		}
 	}

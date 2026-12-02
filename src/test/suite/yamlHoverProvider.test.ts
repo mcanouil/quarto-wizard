@@ -76,6 +76,22 @@ suite("YAML Hover Provider", () => {
 		assert.ok(text?.includes("**Allowed values:** `plain`, `bold`"));
 	});
 
+	test("Shows an option under the optionsKey of a schema", async () => {
+		const document = await openProviderFixture("hover-options-key.qmd");
+		const hover = await provider.provideHover(document, positionAt(document, "mode:", 1));
+		const text = hoverText(hover);
+		assert.ok(text.includes("Plugin mode."));
+		assert.ok(text.includes("**Allowed values:** `fast`, `slow`"));
+	});
+
+	test("Describes the extension on its optionsKey", async () => {
+		const document = await openProviderFixture("hover-options-key.qmd");
+		const hover = await provider.provideHover(document, positionAt(document, "revealjs-plugin:", 1));
+		const text = hoverText(hover);
+		assert.ok(text.includes("**Plugin**"));
+		assert.ok(text.includes("**Author:** Acme"));
+	});
+
 	test("Returns nothing for an option the schema does not define", async () => {
 		assert.strictEqual(await hoverAt("unknown:"), null);
 	});

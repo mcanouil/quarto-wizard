@@ -12,6 +12,7 @@ import { getWorkspaceSchemaIndex } from "../utils/workspaceSchemaIndex";
 import { findOwningProjectRoot } from "../utils/projectRootsRegistry";
 import { isRelevantYaml } from "../utils/metadataFilesRegistry";
 import { readYamlValueForType } from "../utils/quartoYamlScalar";
+import { optionsKeysOf, usesExtensionsKey } from "./optionsScope";
 
 /**
  * Validate a single value against a field descriptor, returning error messages.
@@ -207,7 +208,7 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 		return isRelevantYaml(document);
 	}
 
-	private async validateDocument(document: vscode.TextDocument): Promise<void> {
+	async validateDocument(document: vscode.TextDocument): Promise<void> {
 		if (document.isClosed) {
 			return;
 		}
@@ -255,7 +256,7 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 		if (extensionsBlock && typeof extensionsBlock === "object" && !Array.isArray(extensionsBlock)) {
 			for (const [extName, extConfig] of Object.entries(extensionsBlock as Record<string, unknown>)) {
 				const schema = schemaMap.get(extName);
-				if (!schema || !schema.options) {
+				if (!schema || !schema.options || !usesExtensionsKey(schema)) {
 					continue;
 				}
 
@@ -282,12 +283,30 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 			}
 		}
 
+		// Validate the options of the schemas that name an options key.
+		const optionsKeys = optionsKeysOf(schemaMap);
+		for (const [key, { schema }] of optionsKeys) {
+			this.validateOptionsBlock(parsed, [], key, schema.options, where, diagnostics);
+		}
+
 		// Validate format-specific options under "format:".
 		const formatBlock = parsed["format"];
 		if (formatBlock && typeof formatBlock === "object" && !Array.isArray(formatBlock)) {
 			for (const [formatName, formatConfig] of Object.entries(formatBlock as Record<string, unknown>)) {
 				if (!formatConfig || typeof formatConfig !== "object" || Array.isArray(formatConfig)) {
 					continue;
+				}
+
+				for (const [key, { schema }] of optionsKeys) {
+					this.validateOptionsBlock(
+						formatConfig as Record<string, unknown>,
+						["format", formatName],
+						key,
+						schema.options,
+						where,
+						diagnostics,
+						false,
+					);
 				}
 
 				// Collect format fields from all schemas that define this format.
@@ -303,18 +322,62 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 				}
 
 				if (Object.keys(formatFields).length > 0) {
+					// The blocks of the options keys are checked above, not as format options.
 					this.validateFields(
 						formatConfig as Record<string, unknown>,
 						formatFields,
 						["format", formatName],
 						where,
 						diagnostics,
+						new Set(optionsKeys.keys()),
 					);
 				}
 			}
 		}
 
 		this.setDiagnostics(document, diagnostics);
+	}
+
+	/**
+	 * Validate the block that an options key holds, in the mapping `parent`.
+	 * A block that overrides another, such as the one under `format.<name>`, is
+	 * merged over it by Quarto, so it skips the check for required options.
+	 */
+	private validateOptionsBlock(
+		parent: Record<string, unknown>,
+		parentPath: string[],
+		key: string,
+		options: Record<string, FieldDescriptor> | undefined,
+		where: DiagnosticRanges,
+		diagnostics: vscode.Diagnostic[],
+		checkRequired = true,
+	): void {
+		const block = parent[key];
+		// An empty block is YAML null, which holds no options.
+		if (block === undefined || block === null || !options) {
+			return;
+		}
+
+		const path = [...parentPath, key];
+		if (typeof block === "object" && !Array.isArray(block)) {
+			this.validateFields(
+				block as Record<string, unknown>,
+				options,
+				path,
+				where,
+				diagnostics,
+				undefined,
+				checkRequired,
+			);
+			return;
+		}
+
+		const range = where.key(path);
+		if (range) {
+			diagnostics.push(
+				new vscode.Diagnostic(range, `The "${key}" block should be an object.`, vscode.DiagnosticSeverity.Warning),
+			);
+		}
 	}
 
 	private setDiagnostics(document: vscode.TextDocument, diagnostics: vscode.Diagnostic[]): void {
@@ -331,9 +394,11 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 		parentPath: string[],
 		where: DiagnosticRanges,
 		diagnostics: vscode.Diagnostic[],
+		skipKeys?: ReadonlySet<string>,
+		checkRequired = true,
 	): void {
 		// Check for required fields that are missing.
-		for (const [key, descriptor] of Object.entries(fields)) {
+		for (const [key, descriptor] of Object.entries(checkRequired ? fields : {})) {
 			if (descriptor.required && !isRequiredPresent(key, descriptor, values, fields)) {
 				// The option is not written, so the parent that should hold it is the
 				// only place to point at.
@@ -348,6 +413,9 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 
 		// Validate each provided value.
 		for (const [key, value] of Object.entries(values)) {
+			if (skipKeys?.has(key)) {
+				continue;
+			}
 			const currentPath = [...parentPath, key];
 			const descriptor = findFieldDescriptor(fields, key);
 
@@ -434,7 +502,15 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 
 			// Recurse into nested objects.
 			if (descriptor.properties && value && typeof value === "object" && !Array.isArray(value)) {
-				this.validateFields(value as Record<string, unknown>, descriptor.properties, currentPath, where, diagnostics);
+				this.validateFields(
+					value as Record<string, unknown>,
+					descriptor.properties,
+					currentPath,
+					where,
+					diagnostics,
+					undefined,
+					checkRequired,
+				);
 			}
 		}
 	}

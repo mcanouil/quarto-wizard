@@ -70,6 +70,25 @@ export const ALLOWED_FIELD_PROPERTIES_V2 = new Set<string>(Object.keys(metaSchem
 /** Allowed top-level keys inside a v2 shortcode entry. */
 export const ALLOWED_SHORTCODE_KEYS_V2 = new Set<string>(Object.keys(metaSchemaV2.$defs.shortcodeEntry.properties));
 
+const optionsKeyShape = metaSchemaV2.properties["optionsKey"] as {
+	pattern: string;
+	not: { enum: string[] };
+};
+
+/** Description of the `optionsKey` keyword, from the v2 meta-schema. */
+export const OPTIONS_KEY_DESCRIPTION: string = (optionsKeyShape as { description?: string }).description ?? "";
+
+/** Pattern that a schema `optionsKey` must match. */
+export const OPTIONS_KEY_PATTERN = new RegExp(optionsKeyShape.pattern);
+
+/** Top-level metadata keys that Quarto reserves, so an `optionsKey` cannot use them. */
+export const OPTIONS_KEY_RESERVED: ReadonlySet<string> = new Set(optionsKeyShape.not.enum);
+
+/** Report whether a value can name the metadata key of an extension's options. */
+export function isValidOptionsKey(value: unknown): value is string {
+	return typeof value === "string" && OPTIONS_KEY_PATTERN.test(value) && !OPTIONS_KEY_RESERVED.has(value);
+}
+
 /** Look up the allowed-property sets for a given schema version. */
 export function allowedSetsFor(version: "v1" | "v2"): {
 	topLevel: ReadonlySet<string>;

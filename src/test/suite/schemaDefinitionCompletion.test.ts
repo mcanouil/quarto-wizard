@@ -1,8 +1,38 @@
 import * as assert from "assert";
-import { getSchemaContext } from "../../providers/schemaDefinitionCompletionProvider";
+import * as path from "node:path";
+import * as vscode from "vscode";
+import {
+	SchemaDefinitionCompletionProvider,
+	getSchemaContext,
+} from "../../providers/schemaDefinitionCompletionProvider";
 import type { SchemaContext } from "../../providers/schemaDefinitionCompletionProvider";
 
 suite("Schema Definition Completion Test Suite", () => {
+	suite("root keys", () => {
+		const FIXTURES = path.resolve(__dirname, "..", "..", "..", "test-fixtures", "schema-diagnostics");
+
+		async function rootItems(directory: string) {
+			const document = await vscode.workspace.openTextDocument(
+				vscode.Uri.file(path.join(FIXTURES, directory, "_schema.yml")),
+			);
+			const position = document.lineAt(document.lineCount - 1).range.end;
+			return new SchemaDefinitionCompletionProvider().provideCompletionItems(document, position);
+		}
+
+		test("Offers optionsKey as a scalar at the root of a v2 schema", async () => {
+			const item = (await rootItems("complete-v2"))?.find((i) => i.label === "optionsKey");
+			assert.ok(item, "optionsKey is offered");
+			assert.strictEqual(item.insertText, "optionsKey: ");
+			assert.ok(String(item.detail ?? "").length > 0 || item.documentation !== undefined);
+		});
+
+		test("Does not offer optionsKey at the root of a v1 schema", async () => {
+			const items = await rootItems("complete-v1");
+			assert.ok(items && items.length > 0);
+			assert.ok(!items.some((i) => i.label === "optionsKey"));
+		});
+	});
+
 	suite("getSchemaContext", () => {
 		suite("key position", () => {
 			test("Empty path returns root", () => {

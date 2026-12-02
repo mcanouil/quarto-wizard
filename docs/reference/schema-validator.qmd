@@ -73,6 +73,12 @@ The argument is optional, and it defaults to `_schema.yml`, which is useful outs
 The returned table always holds the seven section keys `options`, `shortcodes`, `formats`, `projects`, `attributes`, `classes` and `cells`.
 A section that the file omits is an empty table.
 It also holds `$schema`, but only when the file declares that key.
+It holds `optionsKey` when the file declares a valid one.
+A valid `optionsKey` matches `^[A-Za-z][A-Za-z0-9_-]*$` and is not `extensions` or `format`.
+If the value is not valid, `load_schema` reports one warning and leaves `optionsKey` out.
+The keyword belongs to the v2 vocabulary.
+If the file does not declare the v2 `$schema`, `load_schema` also reports one warning and leaves `optionsKey` out.
+The options are then read from `extensions.<name>`.
 
 A failure is returned and not raised.
 Quarto replaces `error` with a logger that returns instead of unwinding.
@@ -94,7 +100,9 @@ local validated = schema.validate_options(meta, 'iconify', quarto.utils.resolve_
 | `options`        | table or nil | `{unknown = 'warn'}`, `{unknown = 'error'}` or `{unknown = 'ignore'}`. |
 
 It returns one value, the validated options, with every default applied.
-It reads the options from `meta.extensions.<extension_name>`, and it reports every error and every warning through the host logger.
+It reads the options from the top-level key that the schema names in `optionsKey`.
+If the schema has no `optionsKey`, it reads them from `meta.extensions.<extension_name>`.
+It reports every error and every warning through the host logger.
 
 A schema that cannot be read is reported, and the call returns an empty table.
 The module does not stop a render because of a configuration file.
@@ -171,11 +179,34 @@ An undeclared group in an array of groups is skipped, and the other groups still
 
 ## Read the Options of an Extension
 
+For an extension that keeps its options under `extensions.<name>`, pass the name only.
+
 ```lua
-local values = schema.extract_meta_options(meta, 'iconify')
+local iconify_values = schema.extract_meta_options(meta, 'iconify')
 ```
 
-`extract_meta_options` reads `meta.extensions.<extension_name>` and returns a plain Lua table.
+For an extension whose schema declares an `optionsKey`, pass the key of the loaded schema.
+
+```lua
+local definition = schema.load_schema(quarto.utils.resolve_path('_schema.yml'))
+local codefrag_values = schema.extract_meta_options(meta, 'codefrag', definition.optionsKey)
+```
+
+| Parameter        | Type          | Meaning                                                         |
+| ---------------- | ------------- | --------------------------------------------------------------- |
+| `meta`           | table         | Document metadata.                                              |
+| `extension_name` | string        | The name of your extension.                                     |
+| `options_key`    | string or nil | The top-level metadata key that holds the options, or `nil`.    |
+
+`extract_meta_options` returns a plain Lua table.
+If `options_key` is a string, it reads `meta[options_key]`, for example `revealjs-codefrag`.
+If `options_key` is `nil`, it reads `meta.extensions.<extension_name>`.
+Give it the `optionsKey` of the loaded schema, so that it reads the same key as `validate_options`.
+
+If the key is absent or empty, the result is an empty table.
+If the value is not a map, such as `revealjs-codefrag: true`, the result is also an empty table.
+In that case, it reports one warning that names the key.
+
 It keeps every key as the document wrote it, and it applies no default.
 A string value also keeps the text as the document wrote it.
 Raw HTML, straight quotes, `--`, `---` and `...` do not change.

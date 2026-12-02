@@ -30,10 +30,37 @@ suite("YAML Completion Provider", () => {
 	}
 
 	suite("keys", () => {
-		test("Offers the extensions key at the top level", async () => {
+		test("Offers the extensions key and each options key at the top level", async () => {
 			const items = await complete("completion-top-level.qmd", (d) => endOfLineAfter(d, "title: Top"));
-			assert.deepStrictEqual(labelsOf(items), ["extensions"]);
+			assert.deepStrictEqual(labelsOf(items), ["extensions", "revealjs-plugin"]);
 			assert.strictEqual(items?.[0].kind, vscode.CompletionItemKind.Module);
+			assert.strictEqual(items?.[1].kind, vscode.CompletionItemKind.Module);
+		});
+
+		test("Offers the options of a schema under its optionsKey", async () => {
+			const items = await complete("completion-options-key.qmd", (d) => endOfLineAfter(d, "enabled: true"));
+			assert.deepStrictEqual(labelsOf(items), ["mode"]);
+		});
+
+		test("Offers the options of a schema under its optionsKey in a format", async () => {
+			const items = await complete("completion-options-key-format.qmd", (d) => endOfLineAfter(d, "revealjs-plugin:"));
+			assert.deepStrictEqual(labelsOf(items).sort(), ["enabled", "mode"]);
+		});
+
+		test("Offers an options key of a schema under a format", async () => {
+			const items = await complete("completion-format-options-key.qmd", (d) => endOfLineAfter(d, "theme: dark"));
+			assert.ok(labelsOf(items).includes("revealjs-plugin"));
+		});
+
+		test("Offers no options under extensions.<name> for a schema with an optionsKey", async () => {
+			const items = await complete("completion-options-key-extensions.qmd", (d) => endOfLineAfter(d, "plugin:"));
+			assert.strictEqual(items, undefined);
+		});
+
+		test("Does not offer an extension with an optionsKey under extensions", async () => {
+			const items = await complete("completion-extension-names.qmd", (d) => endOfLineAfter(d, "extensions:"));
+			assert.ok(!labelsOf(items).includes("plugin"));
+			assert.ok(!labelsOf(items).includes("acme/plugin"));
 		});
 
 		test("Offers the full and short name of an installed extension under extensions", async () => {
@@ -75,7 +102,7 @@ suite("YAML Completion Provider", () => {
 
 		test("Offers the format keys of the matching format", async () => {
 			const items = await complete("completion-unmatched.qmd", (d) => endOfLineAfter(d, "html:"));
-			assert.deepStrictEqual(labelsOf(items), ["highlight"]);
+			assert.deepStrictEqual(labelsOf(items), ["highlight", "revealjs-plugin"]);
 		});
 	});
 
@@ -136,9 +163,9 @@ suite("YAML Completion Provider", () => {
 			assert.strictEqual(items, undefined);
 		});
 
-		test("Returns nothing for a format that no schema contributes", async () => {
+		test("Offers only the options keys for a format that no schema contributes", async () => {
 			const items = await complete("completion-unmatched.qmd", (d) => endOfLineAfter(d, "pdf:"));
-			assert.strictEqual(items, undefined);
+			assert.deepStrictEqual(labelsOf(items), ["revealjs-plugin"]);
 		});
 
 		test("Returns nothing for a string option without a value list", async () => {

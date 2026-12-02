@@ -81,10 +81,13 @@ rewrite kebab-case keyword names to their camelCase equivalents and replace `min
 
 ## Top-level Structure
 
-The schema has seven optional top-level sections.
+The schema has seven optional top-level sections, plus the `optionsKey` keyword (v2 only).
 An extension may define any combination of these.
 
 ```yaml
+# Name of the YAML key that holds the options, instead of extensions.<name>.
+# optionsKey: <string>
+
 # Extension-level metadata options (all extension types).
 # Configured under the extension name in YAML metadata.
 options:
@@ -171,6 +174,38 @@ extensions:
     size: 80
 ---
 ```
+
+### optionsKey
+
+A string that names the top-level metadata key holding the extension options.
+Only schema v2 supports it.
+When `optionsKey` is absent, the options are read from `extensions.<name>`, as before.
+
+The value starts with a letter and contains only letters, digits, `_` and `-`.
+The values `extensions` and `format` are not allowed.
+
+```{.yaml filename="_extensions/revealjs-codefrag/_schema.yml"}
+$schema: https://m.canouil.dev/quarto-wizard/assets/schema/v2/extension-schema.json
+optionsKey: revealjs-codefrag
+options:
+  enabled:
+    type: boolean
+    default: true
+```
+
+The options then sit under that key in the document front matter:
+
+```{.yaml filename="presentation.qmd"}
+---
+title: "My Presentation"
+revealjs-codefrag:
+  enabled: false
+---
+```
+
+Quarto converts the configuration key of a Reveal.js plugin from camel case to kebab case.
+A key declared as `revealjs-codefrag` in `_extension.yml` becomes `revealjs--codefrag` and never matches.
+So `_extension.yml` declares `revealjsCodefrag: {}`, and users write `revealjs-codefrag:` in their metadata.
 
 ### shortcodes
 
