@@ -410,8 +410,9 @@ export function normaliseSchema(raw: RawSchema): ExtensionSchema {
 		result.$schema = raw["$schema"];
 	}
 
+	// `optionsKey` is v2-only, so a v1 schema keeps reading `extensions.<name>`.
 	// A key that the validator would refuse is dropped, as the Lua reader does.
-	if (isValidOptionsKey(raw.optionsKey)) {
+	if (resolveSchemaVersion(result.$schema) === "v2" && isValidOptionsKey(raw.optionsKey)) {
 		result.optionsKey = raw.optionsKey;
 	}
 

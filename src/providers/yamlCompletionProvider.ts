@@ -125,31 +125,31 @@ export class YamlCompletionProvider implements vscode.CompletionItemProvider {
 		}
 	}
 
+	private makeBlockItem(label: string, documentation: string): vscode.CompletionItem {
+		const item = new vscode.CompletionItem(label, vscode.CompletionItemKind.Module);
+		item.detail = "Quarto extension options";
+		item.documentation = new vscode.MarkdownString(documentation);
+		item.insertText = new vscode.SnippetString(`${label}:\n  $0`);
+		item.command = { command: "editor.action.triggerSuggest", title: "Trigger Suggest" };
+		return item;
+	}
+
 	private completeTopLevelKeys(
 		schemaMap: Map<string, ExtensionSchema>,
 		existingKeys: Set<string>,
 	): vscode.CompletionItem[] | undefined {
 		const items: vscode.CompletionItem[] = [];
 
-		const makeBlockItem = (label: string, documentation: string): vscode.CompletionItem => {
-			const item = new vscode.CompletionItem(label, vscode.CompletionItemKind.Module);
-			item.detail = "Quarto extension options";
-			item.documentation = new vscode.MarkdownString(documentation);
-			item.insertText = new vscode.SnippetString(`${label}:\n  $0`);
-			item.command = { command: "editor.action.triggerSuggest", title: "Trigger Suggest" };
-			return item;
-		};
-
 		const hasOptions = Array.from(schemaMap.values()).some((schema) => schema.options && usesExtensionsKey(schema));
 		if (hasOptions && !existingKeys.has("extensions")) {
-			items.push(makeBlockItem("extensions", "Configure options for installed Quarto extensions."));
+			items.push(this.makeBlockItem("extensions", "Configure options for installed Quarto extensions."));
 		}
 
 		for (const [key, { extensionName, schema }] of optionsKeysOf(schemaMap)) {
 			if (existingKeys.has(key) || !schema.options) {
 				continue;
 			}
-			items.push(makeBlockItem(key, `Configure options for the extension \`${extensionName}\`.`));
+			items.push(this.makeBlockItem(key, `Configure options for the extension \`${extensionName}\`.`));
 		}
 
 		return items.length > 0 ? items : undefined;
@@ -188,12 +188,19 @@ export class YamlCompletionProvider implements vscode.CompletionItemProvider {
 		if (topKey === "format" && keyPath.length >= 2) {
 			const formatName = keyPath[1];
 			const formatFields = this.collectFormatFields(formatName, schemaMap);
-			if (!formatFields) {
-				return undefined;
-			}
 
 			if (keyPath.length === 2) {
-				return this.completeFieldKeys(formatFields, existingKeys);
+				const items = (formatFields && this.completeFieldKeys(formatFields, existingKeys)) || [];
+				for (const [key, { extensionName, schema }] of optionsKeysOf(schemaMap)) {
+					if (!existingKeys.has(key) && schema.options) {
+						items.push(this.makeBlockItem(key, `Configure options for the extension \`${extensionName}\`.`));
+					}
+				}
+				return items;
+			}
+
+			if (!formatFields) {
+				return undefined;
 			}
 
 			return this.completeNestedFieldKeys(formatFields, keyPath.slice(2), existingKeys, documentUri);

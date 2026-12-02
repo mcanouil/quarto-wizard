@@ -11,6 +11,8 @@ import {
 	fieldDescriptorMetadata,
 	shortcodeEntryMetadata,
 	rootKeyMetadata,
+	resolveSchemaVersion,
+	OPTIONS_KEY_DESCRIPTION,
 } from "@quarto-wizard/schema";
 import { getErrorMessage } from "@quarto-wizard/core";
 import { getDocumentYaml } from "../utils/documentScan";
@@ -201,6 +203,15 @@ function resolveFieldDescriptorContext(segments: string[], allowName = false): S
 }
 
 /**
+ * Report whether a schema definition file declares the v2 `$schema`.
+ * The line is read from the text, because a half-typed key leaves the document unparsable.
+ */
+function declaresV2(text: string): boolean {
+	const match = /^\$schema:\s*["']?([^\s"'#]+)/m.exec(text);
+	return resolveSchemaVersion(match?.[1]) === "v2";
+}
+
+/**
  * Provides YAML completions for Quarto extension schema definition
  * files (_schema.yml, _schema.yaml).
  */
@@ -230,7 +241,7 @@ export class SchemaDefinitionCompletionProvider implements vscode.CompletionItem
 				return undefined;
 			}
 
-			const items = this.buildCompletions(context, cursor.keys);
+			const items = this.buildCompletions(context, cursor.keys, declaresV2(text));
 
 			if (!items || items.length === 0) {
 				return undefined;
@@ -252,10 +263,14 @@ export class SchemaDefinitionCompletionProvider implements vscode.CompletionItem
 		}
 	}
 
-	private buildCompletions(context: NonNullable<SchemaContext>, existingKeys: Set<string>): vscode.CompletionItem[] {
+	private buildCompletions(
+		context: NonNullable<SchemaContext>,
+		existingKeys: Set<string>,
+		isV2: boolean,
+	): vscode.CompletionItem[] {
 		switch (context.kind) {
 			case "root":
-				return this.completeRootKeys(existingKeys);
+				return this.completeRootKeys(existingKeys, isV2);
 			case "field-descriptor":
 				return this.completeFieldDescriptorKeys(existingKeys, context.allowName);
 			case "shortcode-entry":
@@ -269,7 +284,7 @@ export class SchemaDefinitionCompletionProvider implements vscode.CompletionItem
 		}
 	}
 
-	private completeRootKeys(existingKeys: Set<string>): vscode.CompletionItem[] {
+	private completeRootKeys(existingKeys: Set<string>, isV2: boolean): vscode.CompletionItem[] {
 		const items: vscode.CompletionItem[] = [];
 
 		for (const key of ALLOWED_TOP_LEVEL_KEYS) {
@@ -293,6 +308,15 @@ export class SchemaDefinitionCompletionProvider implements vscode.CompletionItem
 				item.command = { command: "editor.action.triggerSuggest", title: "Trigger Suggest" };
 				items.push(item);
 			}
+		}
+
+		// `optionsKey` exists in the v2 vocabulary only, which the v1 key set lacks.
+		if (isV2 && !existingKeys.has("optionsKey")) {
+			const item = new vscode.CompletionItem("optionsKey", vscode.CompletionItemKind.Property);
+			item.detail = "Top-level metadata key for the extension options.";
+			item.documentation = new vscode.MarkdownString(OPTIONS_KEY_DESCRIPTION);
+			item.insertText = "optionsKey: ";
+			items.push(item);
 		}
 
 		return items;

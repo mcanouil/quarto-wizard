@@ -75,6 +75,9 @@ const optionsKeyShape = metaSchemaV2.properties["optionsKey"] as {
 	not: { enum: string[] };
 };
 
+/** Description of the `optionsKey` keyword, from the v2 meta-schema. */
+export const OPTIONS_KEY_DESCRIPTION: string = (optionsKeyShape as { description?: string }).description ?? "";
+
 /** Pattern that a schema `optionsKey` must match. */
 export const OPTIONS_KEY_PATTERN = new RegExp(optionsKeyShape.pattern);
 

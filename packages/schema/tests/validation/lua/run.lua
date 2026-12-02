@@ -2111,15 +2111,22 @@ test('extract_meta_options keeps the spelling the document used', function()
 end)
 
 test('load_schema keeps optionsKey', function()
-  local loaded = load_schema('optionsKey: revealjs-demo\noptions:\n  mode:\n    type: string\n')
+  local loaded = load_schema('$schema: https://m.canouil.dev/quarto-wizard/assets/schema/v2/extension-schema.json\noptionsKey: revealjs-demo\noptions:\n  mode:\n    type: string\n')
   assert_eq(loaded.optionsKey, 'revealjs-demo', 'the key is kept')
   local plain = load_schema('options:\n  mode:\n    type: string\n')
   assert_eq(plain.optionsKey, nil, 'no key without optionsKey')
   assert_eq(#logged, 0, 'nothing is logged')
 end)
 
+test('load_schema ignores optionsKey in a v1 schema', function()
+  local v1 = load_schema('$schema: https://m.canouil.dev/quarto-wizard/assets/schema/v1/extension-schema.json\noptionsKey: revealjs-demo\n')
+  assert_eq(v1.optionsKey, nil, 'v1 declares no optionsKey')
+  local none = load_schema('optionsKey: revealjs-demo\n')
+  assert_eq(none.optionsKey, nil, 'no $schema means v1')
+end)
+
 test('load_schema ignores a reserved optionsKey', function()
-  local loaded = load_schema('optionsKey: extensions\n')
+  local loaded = load_schema('$schema: https://m.canouil.dev/quarto-wizard/assets/schema/v2/extension-schema.json\noptionsKey: extensions\n')
   assert_eq(loaded.optionsKey, nil, 'a reserved key is dropped')
   assert_eq(#logged, 1, 'one message is logged')
   assert_contains(logged[1], 'optionsKey')
@@ -2167,6 +2174,7 @@ end)
 test('validate_options reads optionsKey from the schema', function()
   local meta = pandoc.read('---\nrevealjs-demo:\n  mode: other\n---\n', 'markdown').meta
   with_schema([[
+$schema: https://m.canouil.dev/quarto-wizard/assets/schema/v2/extension-schema.json
 optionsKey: revealjs-demo
 options:
   mode:

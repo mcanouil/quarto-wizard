@@ -231,19 +231,31 @@ describe("normaliseShortcodeSchema", () => {
 	});
 });
 
+const V2_URI = "https://m.canouil.dev/quarto-wizard/assets/schema/v2/extension-schema.json";
+
 describe("normaliseSchema", () => {
+	it("drops optionsKey in a v1 schema", () => {
+		expect(
+			normaliseSchema({
+				$schema: "https://m.canouil.dev/quarto-wizard/assets/schema/v1/extension-schema.json",
+				optionsKey: "revealjs-demo",
+			}).optionsKey,
+		).toBeUndefined();
+		expect(normaliseSchema({ optionsKey: "revealjs-demo" }).optionsKey).toBeUndefined();
+	});
+
 	it("copies optionsKey when it is a string", () => {
-		expect(normaliseSchema({ optionsKey: "revealjs-demo" }).optionsKey).toBe("revealjs-demo");
+		expect(normaliseSchema({ $schema: V2_URI, optionsKey: "revealjs-demo" }).optionsKey).toBe("revealjs-demo");
 	});
 
 	it("drops optionsKey when it is reserved or malformed", () => {
-		expect(normaliseSchema({ optionsKey: "extensions" }).optionsKey).toBeUndefined();
-		expect(normaliseSchema({ optionsKey: "format" }).optionsKey).toBeUndefined();
-		expect(normaliseSchema({ optionsKey: "1bad" }).optionsKey).toBeUndefined();
+		expect(normaliseSchema({ $schema: V2_URI, optionsKey: "extensions" }).optionsKey).toBeUndefined();
+		expect(normaliseSchema({ $schema: V2_URI, optionsKey: "format" }).optionsKey).toBeUndefined();
+		expect(normaliseSchema({ $schema: V2_URI, optionsKey: "1bad" }).optionsKey).toBeUndefined();
 	});
 
 	it("drops optionsKey when it is not a string", () => {
-		expect(normaliseSchema({ optionsKey: 3 }).optionsKey).toBeUndefined();
+		expect(normaliseSchema({ $schema: V2_URI, optionsKey: 3 }).optionsKey).toBeUndefined();
 	});
 
 	it("normalises all five sections", () => {

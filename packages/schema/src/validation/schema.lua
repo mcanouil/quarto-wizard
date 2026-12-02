@@ -2383,6 +2383,8 @@ end
 --- A value that is not a valid metadata key, or that is `extensions` or
 --- `format`, is reported once and dropped, so the options are read from
 --- `extensions.<name>` as if the schema had no `optionsKey`.
+--- The keyword belongs to the v2 vocabulary, so a schema that does not declare
+--- the v2 `$schema` has it dropped without a message.
 ---
 --- @param filename string|nil Path to the schema file (defaults to '_schema.yml')
 --- @return table|nil schema Schema with {['$schema'], optionsKey, options, shortcodes, formats, projects, attributes, classes, cells}
@@ -2396,6 +2398,10 @@ function M.load_schema(filename)
   end
 
   local options_key = raw.optionsKey
+  local declared = type(raw['$schema']) == 'string' and raw['$schema']:gsub('/+$', '') or nil
+  if declared ~= M.SCHEMA_VERSION then
+    options_key = nil
+  end
   if options_key ~= nil and not _is_options_key(options_key) then
     _env.warn(string.format(
       'Schema "%s": optionsKey %q is ignored; it must match ^[A-Za-z][A-Za-z0-9_-]*$ '

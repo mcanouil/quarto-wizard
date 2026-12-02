@@ -47,6 +47,11 @@ suite("YAML Completion Provider", () => {
 			assert.deepStrictEqual(labelsOf(items).sort(), ["enabled", "mode"]);
 		});
 
+		test("Offers an options key of a schema under a format", async () => {
+			const items = await complete("completion-format-options-key.qmd", (d) => endOfLineAfter(d, "theme: dark"));
+			assert.ok(labelsOf(items).includes("revealjs-plugin"));
+		});
+
 		test("Offers no options under extensions.<name> for a schema with an optionsKey", async () => {
 			const items = await complete("completion-options-key-extensions.qmd", (d) => endOfLineAfter(d, "plugin:"));
 			assert.strictEqual(items, undefined);
@@ -97,7 +102,7 @@ suite("YAML Completion Provider", () => {
 
 		test("Offers the format keys of the matching format", async () => {
 			const items = await complete("completion-unmatched.qmd", (d) => endOfLineAfter(d, "html:"));
-			assert.deepStrictEqual(labelsOf(items), ["highlight"]);
+			assert.deepStrictEqual(labelsOf(items), ["highlight", "revealjs-plugin"]);
 		});
 	});
 
@@ -158,9 +163,9 @@ suite("YAML Completion Provider", () => {
 			assert.strictEqual(items, undefined);
 		});
 
-		test("Returns nothing for a format that no schema contributes", async () => {
+		test("Offers only the options keys for a format that no schema contributes", async () => {
 			const items = await complete("completion-unmatched.qmd", (d) => endOfLineAfter(d, "pdf:"));
-			assert.strictEqual(items, undefined);
+			assert.deepStrictEqual(labelsOf(items), ["revealjs-plugin"]);
 		});
 
 		test("Returns nothing for a string option without a value list", async () => {

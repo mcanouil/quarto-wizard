@@ -23,6 +23,7 @@ export {
 	rootKeyMetadata,
 	SCHEMA_META_SCHEMA,
 	isValidOptionsKey,
+	OPTIONS_KEY_DESCRIPTION,
 } from "./schema-derived.js";
 
 export { validateFieldValue, deprecationMessage, coerceFieldValue, luaToNumber } from "./field-value.js";
