@@ -7,6 +7,8 @@ This is not the changelog of the `@quarto-wizard/schema` npm package, whose vers
 
 ## Unreleased
 
+## 2.6.0
+
 ### Features
 
 - feat: Add the `optionsKey` keyword, which names the top-level metadata key that holds an extension's options; `extract_meta_options` takes it as a third argument.
