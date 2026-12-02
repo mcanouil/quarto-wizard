@@ -305,6 +305,7 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 						schema.options,
 						where,
 						diagnostics,
+						false,
 					);
 				}
 
@@ -339,6 +340,8 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 
 	/**
 	 * Validate the block that an options key holds, in the mapping `parent`.
+	 * A block that overrides another, such as the one under `format.<name>`, is
+	 * merged over it by Quarto, so it skips the check for required options.
 	 */
 	private validateOptionsBlock(
 		parent: Record<string, unknown>,
@@ -347,6 +350,7 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 		options: Record<string, FieldDescriptor> | undefined,
 		where: DiagnosticRanges,
 		diagnostics: vscode.Diagnostic[],
+		checkRequired = true,
 	): void {
 		const block = parent[key];
 		// An empty block is YAML null, which holds no options.
@@ -356,7 +360,15 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 
 		const path = [...parentPath, key];
 		if (typeof block === "object" && !Array.isArray(block)) {
-			this.validateFields(block as Record<string, unknown>, options, path, where, diagnostics);
+			this.validateFields(
+				block as Record<string, unknown>,
+				options,
+				path,
+				where,
+				diagnostics,
+				undefined,
+				checkRequired,
+			);
 			return;
 		}
 
@@ -383,9 +395,10 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 		where: DiagnosticRanges,
 		diagnostics: vscode.Diagnostic[],
 		skipKeys?: ReadonlySet<string>,
+		checkRequired = true,
 	): void {
 		// Check for required fields that are missing.
-		for (const [key, descriptor] of Object.entries(fields)) {
+		for (const [key, descriptor] of Object.entries(checkRequired ? fields : {})) {
 			if (descriptor.required && !isRequiredPresent(key, descriptor, values, fields)) {
 				// The option is not written, so the parent that should hold it is the
 				// only place to point at.
@@ -489,7 +502,15 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 
 			// Recurse into nested objects.
 			if (descriptor.properties && value && typeof value === "object" && !Array.isArray(value)) {
-				this.validateFields(value as Record<string, unknown>, descriptor.properties, currentPath, where, diagnostics);
+				this.validateFields(
+					value as Record<string, unknown>,
+					descriptor.properties,
+					currentPath,
+					where,
+					diagnostics,
+					undefined,
+					checkRequired,
+				);
 			}
 		}
 	}

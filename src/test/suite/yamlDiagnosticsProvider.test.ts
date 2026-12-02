@@ -40,6 +40,10 @@ suite("YAML Diagnostics Provider", () => {
 		assert.strictEqual(findings[0].text, "other");
 	});
 
+	test("Does not require options in a format override of an optionsKey block", async () => {
+		assert.deepStrictEqual(await findingsOf("diagnostics-options-key-format-override.qmd"), []);
+	});
+
 	test("Warns when the block of the optionsKey is not an object", async () => {
 		const findings = await findingsOf("diagnostics-options-key-scalar.qmd");
 		assert.deepStrictEqual(findings, [

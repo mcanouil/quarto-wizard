@@ -10,6 +10,7 @@ options:
   mode:
     type: string
     description: "Plugin mode."
+    required: true
     enum:
       - fast
       - slow

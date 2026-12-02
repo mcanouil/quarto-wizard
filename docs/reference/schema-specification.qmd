@@ -81,10 +81,13 @@ rewrite kebab-case keyword names to their camelCase equivalents and replace `min
 
 ## Top-level Structure
 
-The schema has seven optional top-level sections.
+The schema has seven optional top-level sections, plus the `optionsKey` keyword (v2 only).
 An extension may define any combination of these.
 
 ```yaml
+# Name of the YAML key that holds the options, instead of extensions.<name>.
+# optionsKey: <string>
+
 # Extension-level metadata options (all extension types).
 # Configured under the extension name in YAML metadata.
 options:
