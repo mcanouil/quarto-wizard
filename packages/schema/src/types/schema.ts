@@ -8,6 +8,8 @@
  * @module types
  */
 
+import { isValidOptionsKey } from "../validation/schema-derived.js";
+
 /**
  * Completion specification for a field.
  * Describes how a field's value should be completed in an editor.
@@ -408,7 +410,8 @@ export function normaliseSchema(raw: RawSchema): ExtensionSchema {
 		result.$schema = raw["$schema"];
 	}
 
-	if (typeof raw.optionsKey === "string") {
+	// A key that the validator would refuse is dropped, as the Lua reader does.
+	if (isValidOptionsKey(raw.optionsKey)) {
 		result.optionsKey = raw.optionsKey;
 	}
 

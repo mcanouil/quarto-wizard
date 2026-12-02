@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import { formatType, validateFieldValue, deprecationMessage, coerceFieldValue } from "@quarto-wizard/schema";
-import type { SchemaCache, FieldDescriptor, ExtensionSchema } from "@quarto-wizard/schema";
+import type { SchemaCache, FieldDescriptor } from "@quarto-wizard/schema";
 import { getErrorMessage, pluralise } from "@quarto-wizard/core";
 import { getDocumentYaml } from "../utils/documentScan";
 import type { AnnotatedYaml, YamlPathSegment } from "../utils/yamlAnnotated";
@@ -12,7 +12,7 @@ import { getWorkspaceSchemaIndex } from "../utils/workspaceSchemaIndex";
 import { findOwningProjectRoot } from "../utils/projectRootsRegistry";
 import { isRelevantYaml } from "../utils/metadataFilesRegistry";
 import { readYamlValueForType } from "../utils/quartoYamlScalar";
-import { optionsKeysOf } from "./optionsScope";
+import { optionsKeysOf, usesExtensionsKey } from "./optionsScope";
 
 /**
  * Validate a single value against a field descriptor, returning error messages.
@@ -256,7 +256,7 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 		if (extensionsBlock && typeof extensionsBlock === "object" && !Array.isArray(extensionsBlock)) {
 			for (const [extName, extConfig] of Object.entries(extensionsBlock as Record<string, unknown>)) {
 				const schema = schemaMap.get(extName);
-				if (!schema || !schema.options || schema.optionsKey !== undefined) {
+				if (!schema || !schema.options || !usesExtensionsKey(schema)) {
 					continue;
 				}
 
@@ -285,8 +285,8 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 
 		// Validate the options of the schemas that name an options key.
 		const optionsKeys = optionsKeysOf(schemaMap);
-		for (const key of optionsKeys.keys()) {
-			this.validateOptionsBlock(parsed, [], key, schemaMap, optionsKeys, where, diagnostics);
+		for (const [key, { schema }] of optionsKeys) {
+			this.validateOptionsBlock(parsed, [], key, schema.options, where, diagnostics);
 		}
 
 		// Validate format-specific options under "format:".
@@ -297,13 +297,12 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 					continue;
 				}
 
-				for (const key of optionsKeys.keys()) {
+				for (const [key, { schema }] of optionsKeys) {
 					this.validateOptionsBlock(
 						formatConfig as Record<string, unknown>,
 						["format", formatName],
 						key,
-						schemaMap,
-						optionsKeys,
+						schema.options,
 						where,
 						diagnostics,
 					);
@@ -323,10 +322,14 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 
 				if (Object.keys(formatFields).length > 0) {
 					// The blocks of the options keys are checked above, not as format options.
-					const formatOptions = Object.fromEntries(
-						Object.entries(formatConfig as Record<string, unknown>).filter(([key]) => !optionsKeys.has(key)),
+					this.validateFields(
+						formatConfig as Record<string, unknown>,
+						formatFields,
+						["format", formatName],
+						where,
+						diagnostics,
+						new Set(optionsKeys.keys()),
 					);
-					this.validateFields(formatOptions, formatFields, ["format", formatName], where, diagnostics);
 				}
 			}
 		}
@@ -341,13 +344,11 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 		parent: Record<string, unknown>,
 		parentPath: string[],
 		key: string,
-		schemaMap: Map<string, ExtensionSchema>,
-		optionsKeys: Map<string, string>,
+		options: Record<string, FieldDescriptor> | undefined,
 		where: DiagnosticRanges,
 		diagnostics: vscode.Diagnostic[],
 	): void {
 		const block = parent[key];
-		const options = schemaMap.get(optionsKeys.get(key) ?? "")?.options;
 		// An empty block is YAML null, which holds no options.
 		if (block === undefined || block === null || !options) {
 			return;
@@ -381,6 +382,7 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 		parentPath: string[],
 		where: DiagnosticRanges,
 		diagnostics: vscode.Diagnostic[],
+		skipKeys?: ReadonlySet<string>,
 	): void {
 		// Check for required fields that are missing.
 		for (const [key, descriptor] of Object.entries(fields)) {
@@ -398,6 +400,9 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 
 		// Validate each provided value.
 		for (const [key, value] of Object.entries(values)) {
+			if (skipKeys?.has(key)) {
+				continue;
+			}
 			const currentPath = [...parentPath, key];
 			const descriptor = findFieldDescriptor(fields, key);
 

@@ -10,7 +10,7 @@
 
 import * as yaml from "js-yaml";
 import { normaliseCellLanguage } from "./cell-language.js";
-import { allowedSetsFor, ALLOWED_TYPES } from "./schema-derived.js";
+import { allowedSetsFor, ALLOWED_TYPES, isValidOptionsKey, OPTIONS_KEY_RESERVED } from "./schema-derived.js";
 import {
 	BOOLEAN_KEYWORDS,
 	FIELD_ALIAS_PAIRS,
@@ -197,9 +197,10 @@ export function validateSchemaDefinitionStructure(parsed: unknown): SchemaDefini
 				code: "invalid-options-key",
 				keyPath: "optionsKey",
 			});
-		} else if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(optionsKey) || optionsKey === "extensions" || optionsKey === "format") {
+		} else if (!isValidOptionsKey(optionsKey)) {
+			const reserved = [...OPTIONS_KEY_RESERVED].map((name) => `"${name}"`).join(" or ");
 			findings.push({
-				message: `"optionsKey" must start with a letter, contain only letters, digits, "_" or "-", and not be "extensions" or "format".`,
+				message: `"optionsKey" must start with a letter, contain only letters, digits, "_" or "-", and not be ${reserved}.`,
 				severity: "error",
 				code: "invalid-options-key",
 				keyPath: "optionsKey",

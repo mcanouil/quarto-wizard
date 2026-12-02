@@ -12,17 +12,27 @@ export interface OptionsScope {
 }
 
 /**
- * The top-level key of each schema that names an `optionsKey`, from the key to
- * the extension name. When two schemas name the same key, the first one in the
- * map order wins.
+ * Report whether the options of a schema sit under `extensions.<name>`, that
+ * is, whether the schema names no `optionsKey`.
+ */
+export function usesExtensionsKey(schema: ExtensionSchema): boolean {
+	return schema.optionsKey === undefined;
+}
+
+/**
+ * The top-level key of each schema that names an `optionsKey`, with the
+ * extension name and the schema behind it. When two schemas name the same key,
+ * the first one in the map order wins.
  *
  * @param schemaMap - The installed schemas, by extension name.
  */
-export function optionsKeysOf(schemaMap: Map<string, ExtensionSchema>): Map<string, string> {
-	const keys = new Map<string, string>();
+export function optionsKeysOf(
+	schemaMap: Map<string, ExtensionSchema>,
+): Map<string, { extensionName: string; schema: ExtensionSchema }> {
+	const keys = new Map<string, { extensionName: string; schema: ExtensionSchema }>();
 	for (const [name, schema] of schemaMap) {
 		if (schema.optionsKey !== undefined && !keys.has(schema.optionsKey)) {
-			keys.set(schema.optionsKey, name);
+			keys.set(schema.optionsKey, { extensionName: name, schema });
 		}
 	}
 	return keys;
@@ -48,22 +58,14 @@ export function findOptionsScope(keyPath: string[], schemaMap: Map<string, Exten
 			return undefined;
 		}
 		const schema = schemaMap.get(keyPath[1]);
-		if (!schema || schema.optionsKey !== undefined) {
+		if (!schema || !usesExtensionsKey(schema)) {
 			return undefined;
 		}
 		return { extensionName: keyPath[1], schema, rest: keyPath.slice(2) };
 	}
 
-	const keys = optionsKeysOf(schemaMap);
-	const offset = keyPath[0] === "format" ? 2 : 0;
-	const key = keyPath[offset];
-	const extensionName = key === undefined ? undefined : keys.get(key);
-	if (extensionName === undefined) {
-		return undefined;
-	}
-	const schema = schemaMap.get(extensionName);
-	if (!schema) {
-		return undefined;
-	}
-	return { extensionName, schema, rest: keyPath.slice(offset + 1) };
+	const path = keyPath[0] === "format" ? keyPath.slice(2) : keyPath;
+	const [key, ...rest] = path;
+	const entry = key === undefined ? undefined : optionsKeysOf(schemaMap).get(key);
+	return entry && { ...entry, rest };
 }

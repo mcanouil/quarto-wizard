@@ -18,7 +18,10 @@ suite("Options Scope", () => {
 	]);
 
 	test("The first schema in map order wins a shared options key", () => {
-		assert.deepStrictEqual(optionsKeysOf(schemaMap), new Map([["shared-key", "acme/first"]]));
+		assert.deepStrictEqual(
+			optionsKeysOf(schemaMap),
+			new Map([["shared-key", { extensionName: "acme/first", schema: first }]]),
+		);
 		const scope = findOptionsScope(["shared-key", "from-second"], schemaMap);
 		assert.strictEqual(scope?.schema, first);
 		assert.strictEqual(scope?.extensionName, "acme/first");

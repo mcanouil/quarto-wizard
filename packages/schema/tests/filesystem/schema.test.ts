@@ -236,6 +236,12 @@ describe("normaliseSchema", () => {
 		expect(normaliseSchema({ optionsKey: "revealjs-demo" }).optionsKey).toBe("revealjs-demo");
 	});
 
+	it("drops optionsKey when it is reserved or malformed", () => {
+		expect(normaliseSchema({ optionsKey: "extensions" }).optionsKey).toBeUndefined();
+		expect(normaliseSchema({ optionsKey: "format" }).optionsKey).toBeUndefined();
+		expect(normaliseSchema({ optionsKey: "1bad" }).optionsKey).toBeUndefined();
+	});
+
 	it("drops optionsKey when it is not a string", () => {
 		expect(normaliseSchema({ optionsKey: 3 }).optionsKey).toBeUndefined();
 	});

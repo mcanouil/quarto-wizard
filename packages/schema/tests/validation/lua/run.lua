@@ -2144,6 +2144,17 @@ test('extract_meta_options warns on a scalar block', function()
   assert_eq(#logged, 1, 'one message is logged')
   assert_contains(logged[1], 'revealjs-demo')
   assert_contains(logged[1], 'map')
+  assert_contains(logged[1], 'not a boolean')
+  assert_eq(logged[1]:find('Inlines', 1, true), nil, 'no Pandoc type name')
+end)
+
+test('extract_meta_options names a list and a string in YAML words', function()
+  local list_meta = pandoc.read('---\nrevealjs-demo:\n  - a\n  - b\n---\n', 'markdown').meta
+  schema.extract_meta_options(list_meta, 'demo', 'revealjs-demo')
+  assert_contains(logged[1], 'not a list')
+  local text_meta = pandoc.read('---\nrevealjs-demo: fast\n---\n', 'markdown').meta
+  schema.extract_meta_options(text_meta, 'demo', 'revealjs-demo')
+  assert_contains(logged[2], 'not a string')
 end)
 
 test('extract_meta_options treats a null block as absent', function()

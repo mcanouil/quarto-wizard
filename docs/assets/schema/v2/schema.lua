@@ -2862,6 +2862,25 @@ function M.validate_format(meta, format, schema, options)
   return _finish(context, merged)
 end
 
+--- Name the kind of a metadata value in YAML words, for a warning.
+--- Pandoc type names such as `Inlines` mean nothing to a document author.
+--- @param value any Metadata value
+--- @return string Phrase such as "a string", "a list" or "a boolean"
+local function _describe_meta_kind(value)
+  local kind = _env.pandoc_type(value)
+  if kind == 'boolean' then
+    return 'a boolean'
+  end
+  if kind == 'List' then
+    return 'a list'
+  end
+  if kind == 'string' or kind == 'Inlines' or kind == 'Inline'
+    or kind == 'Blocks' or kind == 'Block' then
+    return 'a string'
+  end
+  return 'a ' .. tostring(kind)
+end
+
 --- Extract an extension's options from document metadata.
 --- Reads `meta[options_key]` when `options_key` is given, and
 --- `meta.extensions[extension_name]` otherwise. Converts Pandoc values to
@@ -2892,7 +2911,7 @@ function M.extract_meta_options(meta, extension_name, options_key)
   if not _is_meta_map(extension_meta) then
     _env.warn(string.format(
       'Extension "%s": "%s" should be a map of options, not %s; it is ignored.',
-      extension_name, path, _env.pandoc_type(extension_meta)))
+      extension_name, path, _describe_meta_kind(extension_meta)))
     return {}
   end
 

@@ -22,6 +22,7 @@ export {
 	shortcodeEntryMetadata,
 	rootKeyMetadata,
 	SCHEMA_META_SCHEMA,
+	isValidOptionsKey,
 } from "./schema-derived.js";
 
 export { validateFieldValue, deprecationMessage, coerceFieldValue, luaToNumber } from "./field-value.js";
