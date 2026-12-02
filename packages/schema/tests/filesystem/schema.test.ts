@@ -232,6 +232,14 @@ describe("normaliseShortcodeSchema", () => {
 });
 
 describe("normaliseSchema", () => {
+	it("copies optionsKey when it is a string", () => {
+		expect(normaliseSchema({ optionsKey: "revealjs-demo" }).optionsKey).toBe("revealjs-demo");
+	});
+
+	it("drops optionsKey when it is not a string", () => {
+		expect(normaliseSchema({ optionsKey: 3 }).optionsKey).toBeUndefined();
+	});
+
 	it("normalises all five sections", () => {
 		const result = normaliseSchema({
 			options: {

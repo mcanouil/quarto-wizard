@@ -188,6 +188,25 @@ export function validateSchemaDefinitionStructure(parsed: unknown): SchemaDefini
 		}
 	}
 
+	if (root["optionsKey"] !== undefined && version === "v2") {
+		const optionsKey = root["optionsKey"];
+		if (typeof optionsKey !== "string") {
+			findings.push({
+				message: '"optionsKey" must be a string.',
+				severity: "error",
+				code: "invalid-options-key",
+				keyPath: "optionsKey",
+			});
+		} else if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(optionsKey) || optionsKey === "extensions" || optionsKey === "format") {
+			findings.push({
+				message: `"optionsKey" must start with a letter, contain only letters, digits, "_" or "-", and not be "extensions" or "format".`,
+				severity: "error",
+				code: "invalid-options-key",
+				keyPath: "optionsKey",
+			});
+		}
+	}
+
 	if (root["options"] !== undefined) {
 		if (isPlainObject(root["options"])) {
 			validateFieldDescriptorMap(root["options"] as Record<string, unknown>, "options", ctx);

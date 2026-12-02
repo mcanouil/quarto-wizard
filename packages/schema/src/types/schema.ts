@@ -147,6 +147,8 @@ export interface CellSchema {
 export interface ExtensionSchema {
 	/** Schema version URI (e.g., "https://m.canouil.dev/quarto-wizard/assets/schema/v1/extension-schema.json"). */
 	$schema?: string;
+	/** Top-level metadata key that holds the extension options (v2). When absent, options are read from `extensions.<name>`. */
+	optionsKey?: string;
 	/** Options (top-level YAML keys) the extension accepts. */
 	options?: Record<string, FieldDescriptor>;
 	/** Shortcodes the extension provides. */
@@ -168,6 +170,7 @@ export interface ExtensionSchema {
  */
 export interface RawSchema {
 	$schema?: string;
+	optionsKey?: unknown;
 	options?: Record<string, unknown>;
 	shortcodes?: Record<string, unknown>;
 	formats?: Record<string, unknown>;
@@ -403,6 +406,10 @@ export function normaliseSchema(raw: RawSchema): ExtensionSchema {
 	// Preserve the $schema version URI when present.
 	if (typeof raw["$schema"] === "string") {
 		result.$schema = raw["$schema"];
+	}
+
+	if (typeof raw.optionsKey === "string") {
+		result.optionsKey = raw.optionsKey;
 	}
 
 	if (raw.options && typeof raw.options === "object" && !Array.isArray(raw.options)) {

@@ -13,6 +13,12 @@
 			"pattern": "^https://m\\.canouil\\.dev/quarto-wizard/assets/schema/v[0-9]+/extension-schema\\.json$",
 			"description": "Schema version URI."
 		},
+		"optionsKey": {
+			"type": "string",
+			"pattern": "^[A-Za-z][A-Za-z0-9_-]*$",
+			"not": { "enum": ["extensions", "format"] },
+			"description": "Top-level metadata key that holds the extension options. When absent, the options are read from extensions.<name>."
+		},
 		"options": {
 			"$ref": "#/$defs/fieldDescriptorMap",
 			"description": "Extension-level configuration options."

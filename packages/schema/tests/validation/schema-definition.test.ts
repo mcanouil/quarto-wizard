@@ -929,3 +929,19 @@ describe.each([
 		expect(findings).toEqual([]);
 	});
 });
+
+describe("optionsKey validation (v2)", () => {
+	const v2Uri = "https://m.canouil.dev/quarto-wizard/assets/schema/v2/extension-schema.json";
+	const check = (optionsKey: unknown) =>
+		validateSchemaDefinition(JSON.stringify({ $schema: v2Uri, optionsKey }), "json");
+
+	it("accepts a valid optionsKey", () => {
+		expect(check("revealjs-demo")).toHaveLength(0);
+	});
+
+	it.each([["extensions"], ["format"], ["has space"], [3]])("rejects optionsKey %j", (value) => {
+		const findings = check(value);
+		expect(findings.length).toBeGreaterThan(0);
+		expect(findings.some((f) => f.keyPath === "optionsKey" && f.severity === "error")).toBe(true);
+	});
+});
