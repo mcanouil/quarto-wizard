@@ -2110,6 +2110,64 @@ test('extract_meta_options keeps the spelling the document used', function()
   assert_eq(options.inline, false, 'a bare YAML boolean stays boolean')
 end)
 
+test('load_schema keeps optionsKey', function()
+  local loaded = load_schema('optionsKey: revealjs-demo\noptions:\n  mode:\n    type: string\n')
+  assert_eq(loaded.optionsKey, 'revealjs-demo', 'the key is kept')
+  local plain = load_schema('options:\n  mode:\n    type: string\n')
+  assert_eq(plain.optionsKey, nil, 'no key without optionsKey')
+  assert_eq(#logged, 0, 'nothing is logged')
+end)
+
+test('load_schema ignores a reserved optionsKey', function()
+  local loaded = load_schema('optionsKey: extensions\n')
+  assert_eq(loaded.optionsKey, nil, 'a reserved key is dropped')
+  assert_eq(#logged, 1, 'one message is logged')
+  assert_contains(logged[1], 'optionsKey')
+end)
+
+test('extract_meta_options reads the options key', function()
+  local meta = pandoc.read('---\nrevealjs-demo:\n  mode: fast\nextensions:\n  demo:\n    mode: slow\n---\n', 'markdown').meta
+  local options = schema.extract_meta_options(meta, 'demo', 'revealjs-demo')
+  assert_eq(options.mode, 'fast', 'the top-level key wins')
+end)
+
+test('extract_meta_options without a key reads extensions', function()
+  local meta = pandoc.read('---\nrevealjs-demo:\n  mode: fast\nextensions:\n  demo:\n    mode: slow\n---\n', 'markdown').meta
+  local options = schema.extract_meta_options(meta, 'demo', nil)
+  assert_eq(options.mode, 'slow', 'extensions.demo is read')
+end)
+
+test('extract_meta_options warns on a scalar block', function()
+  local meta = pandoc.read('---\nrevealjs-demo: true\n---\n', 'markdown').meta
+  local options = schema.extract_meta_options(meta, 'demo', 'revealjs-demo')
+  assert_eq(next(options), nil, 'no options')
+  assert_eq(#logged, 1, 'one message is logged')
+  assert_contains(logged[1], 'revealjs-demo')
+  assert_contains(logged[1], 'map')
+end)
+
+test('extract_meta_options treats a null block as absent', function()
+  local meta = pandoc.read('---\nrevealjs-demo:\n---\n', 'markdown').meta
+  local options = schema.extract_meta_options(meta, 'demo', 'revealjs-demo')
+  assert_eq(next(options), nil, 'no options')
+  assert_eq(#logged, 0, 'nothing is logged')
+end)
+
+test('validate_options reads optionsKey from the schema', function()
+  local meta = pandoc.read('---\nrevealjs-demo:\n  mode: other\n---\n', 'markdown').meta
+  with_schema([[
+optionsKey: revealjs-demo
+options:
+  mode:
+    type: string
+    enum: [fast, slow]
+]], function(path)
+    schema.validate_options(meta, 'demo', path)
+  end)
+  assert_eq(#logged, 1, 'one message is logged')
+  assert_contains(logged[1], 'mode')
+end)
+
 test('a bare YAML boolean survives validation as a boolean', function()
   local loaded = load_schema([[
 options:
