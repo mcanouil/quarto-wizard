@@ -1,0 +1,7 @@
+title: Plugin
+author: Acme
+version: 1.0.0
+contributes:
+  revealjs-plugins:
+    - name: Plugin
+      path: plugin.js

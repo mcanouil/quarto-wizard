@@ -1,0 +1,7 @@
+---
+title: Hover
+revealjs-plugin:
+  mode: fast
+---
+
+Body text.

@@ -8,6 +8,7 @@ import { logMessage } from "../utils/log";
 import { getWorkspaceSchemaIndex } from "../utils/workspaceSchemaIndex";
 import { findOwningProjectRoot } from "../utils/projectRootsRegistry";
 import { isRelevantYaml } from "../utils/metadataFilesRegistry";
+import { findOptionsScope } from "./optionsScope";
 
 /**
  * Provides hover information for Quarto extension options
@@ -68,6 +69,17 @@ export class YamlHoverProvider implements vscode.HoverProvider {
 				return null;
 			}
 
+			// Hover on the options key that a schema names.
+			if (!isOnValue) {
+				const scope = findOptionsScope(keyPath, schemaMap);
+				if (scope?.schema.optionsKey !== undefined && scope.rest.length === 0) {
+					const ext = this.findExtension(installedExtensions, scope.extensionName);
+					if (ext) {
+						return new vscode.Hover(this.buildExtensionHover(ext));
+					}
+				}
+			}
+
 			const descriptor = this.resolveDescriptor(keyPath, schemaMap);
 			if (!descriptor) {
 				return null;
@@ -89,13 +101,12 @@ export class YamlHoverProvider implements vscode.HoverProvider {
 
 		const topKey = keyPath[0];
 
-		if (topKey === "extensions" && keyPath.length >= 3) {
-			const extName = keyPath[1];
-			const schema = schemaMap.get(extName);
-			if (!schema?.options) {
+		const scope = findOptionsScope(keyPath, schemaMap);
+		if (scope) {
+			if (!scope.schema.options || scope.rest.length === 0) {
 				return undefined;
 			}
-			return this.walkDescriptor(schema.options, keyPath.slice(2));
+			return this.walkDescriptor(scope.schema.options, scope.rest);
 		}
 
 		if (topKey === "format" && keyPath.length >= 3) {

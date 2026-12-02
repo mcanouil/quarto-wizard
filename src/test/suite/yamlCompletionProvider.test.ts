@@ -30,10 +30,27 @@ suite("YAML Completion Provider", () => {
 	}
 
 	suite("keys", () => {
-		test("Offers the extensions key at the top level", async () => {
+		test("Offers the extensions key and each options key at the top level", async () => {
 			const items = await complete("completion-top-level.qmd", (d) => endOfLineAfter(d, "title: Top"));
-			assert.deepStrictEqual(labelsOf(items), ["extensions"]);
+			assert.deepStrictEqual(labelsOf(items), ["extensions", "revealjs-plugin"]);
 			assert.strictEqual(items?.[0].kind, vscode.CompletionItemKind.Module);
+			assert.strictEqual(items?.[1].kind, vscode.CompletionItemKind.Module);
+		});
+
+		test("Offers the options of a schema under its optionsKey", async () => {
+			const items = await complete("completion-options-key.qmd", (d) => endOfLineAfter(d, "enabled: true"));
+			assert.deepStrictEqual(labelsOf(items), ["mode"]);
+		});
+
+		test("Offers the options of a schema under its optionsKey in a format", async () => {
+			const items = await complete("completion-options-key-format.qmd", (d) => endOfLineAfter(d, "revealjs-plugin:"));
+			assert.deepStrictEqual(labelsOf(items).sort(), ["enabled", "mode"]);
+		});
+
+		test("Does not offer an extension with an optionsKey under extensions", async () => {
+			const items = await complete("completion-extension-names.qmd", (d) => endOfLineAfter(d, "extensions:"));
+			assert.ok(!labelsOf(items).includes("plugin"));
+			assert.ok(!labelsOf(items).includes("acme/plugin"));
 		});
 
 		test("Offers the full and short name of an installed extension under extensions", async () => {

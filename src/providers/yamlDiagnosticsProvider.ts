@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import { formatType, validateFieldValue, deprecationMessage, coerceFieldValue } from "@quarto-wizard/schema";
-import type { SchemaCache, FieldDescriptor } from "@quarto-wizard/schema";
+import type { SchemaCache, FieldDescriptor, ExtensionSchema } from "@quarto-wizard/schema";
 import { getErrorMessage, pluralise } from "@quarto-wizard/core";
 import { getDocumentYaml } from "../utils/documentScan";
 import type { AnnotatedYaml, YamlPathSegment } from "../utils/yamlAnnotated";
@@ -12,6 +12,7 @@ import { getWorkspaceSchemaIndex } from "../utils/workspaceSchemaIndex";
 import { findOwningProjectRoot } from "../utils/projectRootsRegistry";
 import { isRelevantYaml } from "../utils/metadataFilesRegistry";
 import { readYamlValueForType } from "../utils/quartoYamlScalar";
+import { optionsKeysOf } from "./optionsScope";
 
 /**
  * Validate a single value against a field descriptor, returning error messages.
@@ -207,7 +208,7 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 		return isRelevantYaml(document);
 	}
 
-	private async validateDocument(document: vscode.TextDocument): Promise<void> {
+	async validateDocument(document: vscode.TextDocument): Promise<void> {
 		if (document.isClosed) {
 			return;
 		}
@@ -282,12 +283,30 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 			}
 		}
 
+		// Validate the options of the schemas that name an options key.
+		const optionsKeys = optionsKeysOf(schemaMap);
+		for (const key of optionsKeys.keys()) {
+			this.validateOptionsBlock(parsed, [], key, schemaMap, optionsKeys, where, diagnostics);
+		}
+
 		// Validate format-specific options under "format:".
 		const formatBlock = parsed["format"];
 		if (formatBlock && typeof formatBlock === "object" && !Array.isArray(formatBlock)) {
 			for (const [formatName, formatConfig] of Object.entries(formatBlock as Record<string, unknown>)) {
 				if (!formatConfig || typeof formatConfig !== "object" || Array.isArray(formatConfig)) {
 					continue;
+				}
+
+				for (const key of optionsKeys.keys()) {
+					this.validateOptionsBlock(
+						formatConfig as Record<string, unknown>,
+						["format", formatName],
+						key,
+						schemaMap,
+						optionsKeys,
+						where,
+						diagnostics,
+					);
 				}
 
 				// Collect format fields from all schemas that define this format.
@@ -303,18 +322,49 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 				}
 
 				if (Object.keys(formatFields).length > 0) {
-					this.validateFields(
-						formatConfig as Record<string, unknown>,
-						formatFields,
-						["format", formatName],
-						where,
-						diagnostics,
+					// The blocks of the options keys are checked above, not as format options.
+					const formatOptions = Object.fromEntries(
+						Object.entries(formatConfig as Record<string, unknown>).filter(([key]) => !optionsKeys.has(key)),
 					);
+					this.validateFields(formatOptions, formatFields, ["format", formatName], where, diagnostics);
 				}
 			}
 		}
 
 		this.setDiagnostics(document, diagnostics);
+	}
+
+	/**
+	 * Validate the block that an options key holds, in the mapping `parent`.
+	 */
+	private validateOptionsBlock(
+		parent: Record<string, unknown>,
+		parentPath: string[],
+		key: string,
+		schemaMap: Map<string, ExtensionSchema>,
+		optionsKeys: Map<string, string>,
+		where: DiagnosticRanges,
+		diagnostics: vscode.Diagnostic[],
+	): void {
+		const block = parent[key];
+		const options = schemaMap.get(optionsKeys.get(key) ?? "")?.options;
+		// An empty block is YAML null, which holds no options.
+		if (block === undefined || block === null || !options) {
+			return;
+		}
+
+		const path = [...parentPath, key];
+		if (typeof block === "object" && !Array.isArray(block)) {
+			this.validateFields(block as Record<string, unknown>, options, path, where, diagnostics);
+			return;
+		}
+
+		const range = where.key(path);
+		if (range) {
+			diagnostics.push(
+				new vscode.Diagnostic(range, `The "${key}" block should be an object.`, vscode.DiagnosticSeverity.Warning),
+			);
+		}
 	}
 
 	private setDiagnostics(document: vscode.TextDocument, diagnostics: vscode.Diagnostic[]): void {

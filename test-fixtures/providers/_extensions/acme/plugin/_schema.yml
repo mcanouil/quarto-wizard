@@ -1,0 +1,15 @@
+$schema: https://m.canouil.dev/quarto-wizard/assets/schema/v2/extension-schema.json
+
+optionsKey: revealjs-plugin
+
+options:
+  enabled:
+    type: boolean
+    default: true
+    description: "Turn the plugin on."
+  mode:
+    type: string
+    description: "Plugin mode."
+    enum:
+      - fast
+      - slow

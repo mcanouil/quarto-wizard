@@ -11,6 +11,7 @@ import { getWorkspaceSchemaIndex } from "../utils/workspaceSchemaIndex";
 import { findOwningProjectRoot } from "../utils/projectRootsRegistry";
 import { isRelevantYaml } from "../utils/metadataFilesRegistry";
 import { logMessage } from "../utils/log";
+import { findOptionsScope, optionsKeysOf } from "./optionsScope";
 
 /**
  * Provides YAML completions for Quarto extension options
@@ -128,17 +129,33 @@ export class YamlCompletionProvider implements vscode.CompletionItemProvider {
 		schemaMap: Map<string, ExtensionSchema>,
 		existingKeys: Set<string>,
 	): vscode.CompletionItem[] | undefined {
-		const hasOptions = Array.from(schemaMap.values()).some((schema) => schema.options);
-		if (!hasOptions || existingKeys.has("extensions")) {
-			return undefined;
+		const items: vscode.CompletionItem[] = [];
+
+		const hasOptions = Array.from(schemaMap.values()).some(
+			(schema) => schema.options && schema.optionsKey === undefined,
+		);
+		if (hasOptions && !existingKeys.has("extensions")) {
+			const item = new vscode.CompletionItem("extensions", vscode.CompletionItemKind.Module);
+			item.detail = "Quarto extension options";
+			item.documentation = new vscode.MarkdownString("Configure options for installed Quarto extensions.");
+			item.insertText = new vscode.SnippetString("extensions:\n  $0");
+			item.command = { command: "editor.action.triggerSuggest", title: "Trigger Suggest" };
+			items.push(item);
 		}
 
-		const item = new vscode.CompletionItem("extensions", vscode.CompletionItemKind.Module);
-		item.detail = "Quarto extension options";
-		item.documentation = new vscode.MarkdownString("Configure options for installed Quarto extensions.");
-		item.insertText = new vscode.SnippetString("extensions:\n  $0");
-		item.command = { command: "editor.action.triggerSuggest", title: "Trigger Suggest" };
-		return [item];
+		for (const [key, extensionName] of optionsKeysOf(schemaMap)) {
+			if (existingKeys.has(key) || !schemaMap.get(extensionName)?.options) {
+				continue;
+			}
+			const item = new vscode.CompletionItem(key, vscode.CompletionItemKind.Module);
+			item.detail = "Quarto extension options";
+			item.documentation = new vscode.MarkdownString(`Configure options for the extension \`${extensionName}\`.`);
+			item.insertText = new vscode.SnippetString(`${key}:\n  $0`);
+			item.command = { command: "editor.action.triggerSuggest", title: "Trigger Suggest" };
+			items.push(item);
+		}
+
+		return items.length > 0 ? items : undefined;
 	}
 
 	private async resolveCompletions(
@@ -159,19 +176,15 @@ export class YamlCompletionProvider implements vscode.CompletionItemProvider {
 			return this.completeExtensionNames(schemaMap, extMap, existingKeys);
 		}
 
-		// Under "extensions.<name>:" suggest option keys.
-		if (topKey === "extensions" && keyPath.length >= 2) {
-			const extName = keyPath[1];
-			const schema = schemaMap.get(extName);
-			if (!schema) {
-				return undefined;
+		// Under "extensions.<name>:", "<optionsKey>:" and "format.<format>.<optionsKey>:"
+		// suggest option keys.
+		const scope = findOptionsScope(keyPath, schemaMap);
+		if (scope) {
+			if (scope.rest.length === 0) {
+				return this.completeFieldKeys(scope.schema.options, existingKeys);
 			}
 
-			if (keyPath.length === 2) {
-				return this.completeFieldKeys(schema.options, existingKeys);
-			}
-
-			return this.completeNestedFieldKeys(schema.options, keyPath.slice(2), existingKeys, documentUri);
+			return this.completeNestedFieldKeys(scope.schema.options, scope.rest, existingKeys, documentUri);
 		}
 
 		// Under "format.<format-name>:" suggest format-specific keys.
@@ -201,7 +214,7 @@ export class YamlCompletionProvider implements vscode.CompletionItemProvider {
 		const seen = new Set<string>();
 
 		for (const [name, schema] of schemaMap.entries()) {
-			if (seen.has(name) || !schema.options || existingKeys.has(name)) {
+			if (seen.has(name) || !schema.options || schema.optionsKey !== undefined || existingKeys.has(name)) {
 				continue;
 			}
 			seen.add(name);

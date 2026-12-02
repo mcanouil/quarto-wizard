@@ -1,0 +1,6 @@
+---
+format:
+  revealjs:
+    revealjs-plugin:
+      
+---
