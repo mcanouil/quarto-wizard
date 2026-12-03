@@ -35,6 +35,9 @@
 - feat: Add `discoverProjectDirs()` to `@quarto-wizard/core`, which finds Quarto projects and extensions that embed other extensions.
 - feat: Check updates on GitHub first, with or without a token, so a new tag shows as soon as it is published. When GitHub refuses the check, each extension that the registry lists falls back to the registry, and the others are logged as not checked.
 - feat: Complete, describe and check an extension's options under the top-level key that its schema names in `optionsKey`.
+- feat: Say why Quarto Wizard asks for GitHub sign-in, in the sign-in prompt of VS Code.
+- feat: Open `_quarto.yml` or `_quarto.yaml` when you open the source folder of a local extension in a new window.
+- feat: Keep the whitespace of a snippet as written when you insert it, and show an icon on the Typst preview tab.
 
 ### Bug Fixes
 

@@ -125,6 +125,25 @@ function describeUpdate(update: UpdateInfo): string {
 }
 
 /**
+ * Find the Quarto project file of a folder: `_quarto.yml`, else `_quarto.yaml`.
+ *
+ * @param folder - The folder to look in.
+ * @returns The file, or undefined when the folder has neither.
+ */
+async function findProjectFile(folder: vscode.Uri): Promise<vscode.Uri | undefined> {
+	for (const name of ["_quarto.yml", "_quarto.yaml"]) {
+		const file = vscode.Uri.joinPath(folder, name);
+		try {
+			await vscode.workspace.fs.stat(file);
+			return file;
+		} catch {
+			// The file does not exist: try the next name.
+		}
+	}
+	return undefined;
+}
+
+/**
  * Manages the installed Quarto extensions.
  * Sets up the tree data provider and registers the necessary commands.
  */
@@ -354,7 +373,11 @@ export class ExtensionsInstalled {
 							"Open",
 						);
 						if (action === "Open") {
-							await vscode.commands.executeCommand("vscode.openFolder", uri, { forceNewWindow: true });
+							const projectFile = await findProjectFile(uri);
+							await vscode.commands.executeCommand("vscode.openFolder", uri, {
+								forceNewWindow: true,
+								...(projectFile ? { filesToOpen: [projectFile] } : {}),
+							});
 						}
 					} else {
 						try {
@@ -807,9 +830,17 @@ export class ExtensionsInstalled {
 					const position = editor.selection.active;
 					const line = editor.document.lineAt(position.line);
 					if (line.text.trim().length > 0) {
-						await editor.insertSnippet(new vscode.SnippetString("\n" + body), line.range.end);
+						await editor.insertSnippet(new vscode.SnippetString("\n" + body), line.range.end, {
+							undoStopBefore: true,
+							undoStopAfter: true,
+							keepWhitespace: true,
+						});
 					} else {
-						await editor.insertSnippet(new vscode.SnippetString(body));
+						await editor.insertSnippet(new vscode.SnippetString(body), undefined, {
+							undoStopBefore: true,
+							undoStopAfter: true,
+							keepWhitespace: true,
+						});
 					}
 				},
 			),

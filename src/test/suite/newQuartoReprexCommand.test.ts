@@ -67,6 +67,19 @@ suite("New Quarto Reprex Command Test Suite", () => {
 		});
 	}
 
+	test("Should decode the template with the workspace encoding", async () => {
+		choose("R");
+		let decoded = 0;
+		const original = vscode.workspace.decode.bind(vscode.workspace);
+		stubs.replace(vscode.workspace, "decode", (bytes: Uint8Array, ...rest: unknown[]) => {
+			decoded += 1;
+			return (original as (b: Uint8Array, ...r: unknown[]) => Promise<string>)(bytes, ...rest);
+		});
+		await newQuartoReprexCommand(context);
+		assert.strictEqual(decoded, 1);
+		assert.strictEqual(shown.length, 1);
+	});
+
 	test("Should report an error and open nothing when no language is chosen", async () => {
 		choose(undefined);
 		await newQuartoReprexCommand(context);
