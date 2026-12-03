@@ -446,7 +446,11 @@ suite("Extension Tree Data Provider Test Suite", () => {
 			assert.ok(tooltip.includes("Updates from: latest tag"), tooltip);
 		});
 
-		function trackedItem(source: string, track: "tag" | "branch" | undefined, commit?: string): ExtensionTreeItem {
+		function trackedItem(
+			source: string,
+			track: "tag" | "branch" | "commit" | undefined,
+			commit?: string,
+		): ExtensionTreeItem {
 			const extension: InstalledExtension = {
 				...createExtension({ source, sourceType: "github" }),
 				record: {
@@ -473,10 +477,12 @@ suite("Extension Tree Data Provider Test Suite", () => {
 			assert.ok(!tooltip.includes("branch"), tooltip);
 		});
 
-		test("tooltip of a tag-mode extension that holds a commit follows the default branch until the first tag", () => {
-			const tooltip = String(trackedItem("quarto-ext/demo", "tag", "fed9876543210abcdef").tooltip);
+		test("describes a pinned install", () => {
+			const tooltip = String(
+				trackedItem("quarto-ext/demo@fed9876", "commit", "fed9876543210abcdef0123456789abcdef01234").tooltip,
+			);
 
-			assert.ok(tooltip.includes("Updates from: default branch until the first version tag"), tooltip);
+			assert.ok(tooltip.includes("Updates from: none, pinned to fed9876"), tooltip);
 		});
 
 		test("tooltip of an extension with a record that names no mode says it updates from the latest tag", () => {

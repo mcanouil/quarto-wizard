@@ -855,6 +855,30 @@ suite("Extensions Installed Commands Test Suite", () => {
 			assert.ok(messages.includes(`Extension "${SWITCH_ID}" now updates from the latest tag.`), messages.join("\n"));
 		});
 
+		test("asks which source a pinned install switches to", async () => {
+			stubNetwork({ repositories: { [SWITCH_ID]: { githubTags: ["v1.3.0"] } } });
+			const picks: string[][] = [];
+			const original = vscode.window.showQuickPick;
+			vscode.window.showQuickPick = (async (items: readonly vscode.QuickPickItem[]) => {
+				picks.push(items.map((entry) => entry.label));
+				return items[0];
+			}) as unknown as typeof vscode.window.showQuickPick;
+			try {
+				await runCommand(
+					"changeUpdateSource",
+					await switchItem(`${SWITCH_ID}@${HEAD}`, { track: "commit", commit: HEAD }),
+				);
+			} finally {
+				vscode.window.showQuickPick = original;
+			}
+
+			assert.deepStrictEqual(picks, [["Latest tag", "Default branch"]]);
+			assert.deepStrictEqual(
+				installs.map((install) => [install.source, install.track]),
+				[[`${SWITCH_ID}@v1.3.0`, "tag"]],
+			);
+		});
+
 		test("an unknown installed version leaves out the now part", async () => {
 			stubNetwork({ repositories: { [SWITCH_ID]: { latestCommit: HEAD } } });
 

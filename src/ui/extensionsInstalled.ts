@@ -502,7 +502,27 @@ export class ExtensionsInstalled {
 					}
 					const failureMessage = `Failed to change the update source of extension "${item.label}".`;
 					const auth = await getAuthConfig(context);
-					const to = recordedTrack(extension.record) === "tag" ? "branch" : "tag";
+					const track = recordedTrack(extension.record);
+					let to: "tag" | "branch";
+					if (track === "commit") {
+						const choice = await vscode.window.showQuickPick(
+							[
+								{ label: "Latest tag", description: "Follow the version tags of the repository.", to: "tag" as const },
+								{
+									label: "Default branch",
+									description: "Follow the head of the default branch.",
+									to: "branch" as const,
+								},
+							],
+							{ title: `Change the update source of "${item.label}"`, placeHolder: "Switch the pinned install to ..." },
+						);
+						if (!choice) {
+							return;
+						}
+						to = choice.to;
+					} else {
+						to = track === "tag" ? "branch" : "tag";
+					}
 					const plan = await withProgressNotification(`Checking "${item.label}" ...`, async (token) => {
 						try {
 							const planned = await withAbortSignal(token, (signal) =>
