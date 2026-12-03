@@ -836,7 +836,12 @@ suite("Extensions Installed Commands Test Suite", () => {
 			assert.deepStrictEqual(dialogs, []);
 			assert.deepStrictEqual(installs, []);
 			assert.deepStrictEqual(errors, []);
-			assert.ok(messages.includes(`${SWITCH_ID} has no version tag yet.`), messages.join("\n"));
+			assert.ok(
+				messages.includes(
+					`Cannot switch "${SWITCH_ID}" to the latest tag: ${SWITCH_ID} has no version tag yet. The update source is unchanged.`,
+				),
+				messages.join("\n"),
+			);
 		});
 
 		test("branch to tag asks with the exact copy and installs the latest tag", async () => {

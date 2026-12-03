@@ -109,9 +109,7 @@ export function reinstallTarget(extension: InstalledExtension): InstallTarget | 
 			return { source: atCommit(commit), recordSource: source, track };
 		}
 		const { ref } = splitSourceRef(source);
-		if (ref !== undefined) {
-			return { source: atCommit(ref), track };
-		}
+		return ref === undefined ? null : { source: atCommit(ref), track };
 	}
 	if (track === "branch") {
 		if (commit) {

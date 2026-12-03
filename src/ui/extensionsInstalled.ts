@@ -537,7 +537,9 @@ export class ExtensionsInstalled {
 								return null;
 							}
 							if (error instanceof NoVersionTagError) {
-								vscode.window.showInformationMessage(error.message);
+								vscode.window.showInformationMessage(
+									`Cannot switch "${item.label}" to the latest tag: ${error.message} The update source is unchanged.`,
+								);
 								return null;
 							}
 							logMessage(`${failureMessage} ${getErrorMessage(error)}`, "error");

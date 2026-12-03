@@ -108,6 +108,10 @@ describe("reinstallTarget", () => {
 		});
 	});
 
+	it("does not turn a pinned install with no commit and no ref into a tag install", () => {
+		expect(reinstallTarget(installed("o/ext", { track: "commit" }))).toBeNull();
+	});
+
 	it("reinstalls the pinned ref of a pinned install that recorded no commit", () => {
 		expect(reinstallTarget(installed("o/ext@abc1234", { track: "commit" }))).toEqual({
 			source: { type: "github", owner: "o", repo: "ext", version: { type: "commit", commit: "abc1234" } },

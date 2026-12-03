@@ -27,7 +27,9 @@ The record holds these items:
 
 - The source that you installed from, for example `owner/repository@v1.2.0`.
 - The type of the source: GitHub, URL, local folder or local archive.
-- For a GitHub source, the update source in the `track` key, and the full commit in the `commit` key when the install knows it.
+- For a GitHub source, the update source in the `track` key.
+- The full commit in the `commit` key, when the archive names one.
+  A local folder has no commit.
 - A checksum for each file of the extension.
 
 The Extensions Installed view reads the source from the record.
