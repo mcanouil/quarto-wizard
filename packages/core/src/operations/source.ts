@@ -101,7 +101,7 @@ export function reinstallTarget(extension: InstalledExtension): InstallTarget | 
 	const source = extension.manifest.source as string;
 	const { locator } = parsed;
 	const track = recordedTrack(extension.record);
-	const commit = extension.record?.quartoWizard?.commit;
+	const commit = extension.record?.commit;
 	const atCommit = (commitRef: string) => githubInstallSource(locator, { type: "commit", commit: commitRef });
 
 	if (track === "branch") {

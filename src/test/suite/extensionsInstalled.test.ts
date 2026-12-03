@@ -645,7 +645,7 @@ suite("Extensions Installed Commands Test Suite", () => {
 			writeSourceRecord(extensionDir, {
 				source,
 				kind: "github",
-				...(commit && { quartoWizard: { commit } }),
+				...(commit && { commit }),
 			});
 			setRoots([makeRoot(makeFolder("unpinned", unpinnedRoot))]);
 			const installed = await getInstalledExtensionsRecord(unpinnedRoot);
@@ -779,7 +779,7 @@ suite("Extensions Installed Commands Test Suite", () => {
 
 		async function switchItem(
 			source: string,
-			quartoWizard: { track: InstallTrack; commit?: string },
+			recorded: { track: InstallTrack; commit?: string },
 			version: string | null = "1.0.0",
 		): Promise<ExtensionTreeItem> {
 			const extensionDir = path.join(switchRoot, "_extensions", "acme", "switch-demo");
@@ -788,7 +788,7 @@ suite("Extensions Installed Commands Test Suite", () => {
 				path.join(extensionDir, "_extension.yml"),
 				`title: Switch demo\nauthor: Acme\n${version ? `version: ${version}\n` : ""}contributes: {}\n`,
 			);
-			writeSourceRecord(extensionDir, { source, kind: "github", quartoWizard });
+			writeSourceRecord(extensionDir, { source, kind: "github", ...recorded });
 			setRoots([makeRoot(makeFolder("switch", switchRoot))]);
 			const installed = await getInstalledExtensionsRecord(switchRoot);
 			return new ExtensionTreeItem(
@@ -973,7 +973,8 @@ suite("Extensions Installed Commands Test Suite", () => {
 			writeSourceRecord(extensionDir, {
 				source: "acme/branch-demo@dev",
 				kind: "github",
-				quartoWizard: { track: "branch", commit },
+				track: "branch",
+				commit,
 			});
 			setRoots([makeRoot(makeFolder("branch", root))]);
 			const installed = await getInstalledExtensionsRecord(root);

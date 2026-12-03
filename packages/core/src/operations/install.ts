@@ -735,7 +735,7 @@ function formatLocalRecordSource(projectDir: string, sourcePath: string): string
  *
  * `source` is `recordSource` when set, else the source as typed, with the tag it resolved to
  * when it has no ref. `ref` is the text after the last `@` of `source`.
- * A GitHub record always holds `quarto-wizard.track`. It holds `quarto-wizard.commit` when the
+ * A GitHub record always holds `track`. It holds `commit` when the
  * download resolved to a commit that the recorded ref does not name: the head of a branch, or
  * the head of the default branch when the repository has no version tag.
  */
@@ -763,18 +763,14 @@ function sourceRecordData(
 	}
 	const { recorded, track, commit } = githubRecordSource(source, context);
 	const { ref } = splitSourceRef(recorded);
-	const quartoWizard: NonNullable<SourceRecordData["quartoWizard"]> = { track };
-	if (context.sourceType === "registry") {
-		quartoWizard.sourceType = "registry";
-	}
-	if (commit && (ref === undefined || shortCommit(ref) !== shortCommit(commit))) {
-		quartoWizard.commit = commit;
-	}
+	const keepCommit = commit && (ref === undefined || shortCommit(ref) !== shortCommit(commit));
 	return {
 		source: recorded,
 		kind: "github",
 		...(ref !== undefined && { ref }),
-		quartoWizard,
+		track,
+		...(keepCommit && { commit }),
+		...(context.sourceType === "registry" && { quartoWizard: { sourceType: "registry" as const } }),
 	};
 }
 

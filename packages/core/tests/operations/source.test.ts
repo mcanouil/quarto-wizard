@@ -47,39 +47,43 @@ function installed(
 	source: string | undefined,
 	options: {
 		version?: string;
-		quartoWizard?: SourceRecord["quartoWizard"];
+		track?: SourceRecord["track"];
+		commit?: string;
 		kind?: SourceRecord["kind"];
 		noRecord?: boolean;
 	} = {},
 ): InstalledExtension {
-	const { version = "1.4.0", quartoWizard, kind = "github", noRecord = false } = options;
+	const { version = "1.4.0", track, commit, kind = "github", noRecord = false } = options;
 	return {
 		id: { owner: "o", name: "ext" },
 		manifest: { title: "ext", version, source, sourceType: kind === "github" ? undefined : kind },
 		manifestPath: "/p/_extensions/o/ext/_extension.yml",
 		directory: "/p/_extensions/o/ext",
-		record: noRecord || !source ? null : { version: 1, source, kind, files: {}, ...(quartoWizard && { quartoWizard }) },
+		record:
+			noRecord || !source
+				? null
+				: { version: 1, source, kind, files: {}, ...(track && { track }), ...(commit && { commit }) },
 		recordStatus: noRecord ? "absent" : "ok",
 	} as unknown as InstalledExtension;
 }
 
 describe("reinstallTarget", () => {
 	it("installs the recorded tag in tag mode", () => {
-		expect(reinstallTarget(installed("o/ext@v1.4.0", { quartoWizard: { track: "tag" } }))).toEqual({
+		expect(reinstallTarget(installed("o/ext@v1.4.0", { track: "tag" }))).toEqual({
 			source: githubSource("o/ext@v1.4.0"),
 			track: "tag",
 		});
 	});
 
 	it.each(["2", "20240101"])("installs the dotless tag %s as a tag", (ref) => {
-		expect(reinstallTarget(installed(`o/ext@${ref}`, { quartoWizard: { track: "tag" } }))).toEqual({
+		expect(reinstallTarget(installed(`o/ext@${ref}`, { track: "tag" }))).toEqual({
 			source: { type: "github", owner: "o", repo: "ext", version: { type: "tag", tag: ref } },
 			track: "tag",
 		});
 	});
 
 	it("installs a ref that is not a version as written in tag mode", () => {
-		expect(reinstallTarget(installed("o/ext@abc1234", { quartoWizard: { track: "tag" } }))).toEqual({
+		expect(reinstallTarget(installed("o/ext@abc1234", { track: "tag" }))).toEqual({
 			source: githubSource("o/ext@abc1234"),
 			track: "tag",
 		});
@@ -90,7 +94,7 @@ describe("reinstallTarget", () => {
 	});
 
 	it("installs the recorded commit of a tag-mode install without a version tag", () => {
-		expect(reinstallTarget(installed("o/ext", { quartoWizard: { track: "tag", commit: FULL_SHA } }))).toEqual({
+		expect(reinstallTarget(installed("o/ext", { track: "tag", commit: FULL_SHA }))).toEqual({
 			source: githubSource(`o/ext@${FULL_SHA}`),
 			recordSource: "o/ext",
 			track: "tag",
@@ -98,7 +102,7 @@ describe("reinstallTarget", () => {
 	});
 
 	it("installs the base, which is the latest tag, when the record names no ref and no commit", () => {
-		expect(reinstallTarget(installed("o/ext", { quartoWizard: { track: "tag" } }))).toEqual({
+		expect(reinstallTarget(installed("o/ext", { track: "tag" }))).toEqual({
 			source: githubSource("o/ext"),
 			track: "tag",
 		});
@@ -113,7 +117,7 @@ describe("reinstallTarget", () => {
 	});
 
 	it("installs the recorded commit in branch mode and keeps the recorded source", () => {
-		expect(reinstallTarget(installed("o/ext", { quartoWizard: { track: "branch", commit: FULL_SHA } }))).toEqual({
+		expect(reinstallTarget(installed("o/ext", { track: "branch", commit: FULL_SHA }))).toEqual({
 			source: githubSource(`o/ext@${FULL_SHA}`),
 			recordSource: "o/ext",
 			track: "branch",
@@ -121,7 +125,7 @@ describe("reinstallTarget", () => {
 	});
 
 	it("keeps an explicit branch in the record", () => {
-		expect(reinstallTarget(installed("o/ext@dev", { quartoWizard: { track: "branch", commit: FULL_SHA } }))).toEqual({
+		expect(reinstallTarget(installed("o/ext@dev", { track: "branch", commit: FULL_SHA }))).toEqual({
 			source: githubSource(`o/ext@${FULL_SHA}`),
 			recordSource: "o/ext@dev",
 			track: "branch",
@@ -129,7 +133,7 @@ describe("reinstallTarget", () => {
 	});
 
 	it("installs the recorded source in branch mode when no commit was recorded", () => {
-		expect(reinstallTarget(installed("o/ext@dev", { quartoWizard: { track: "branch" } }))).toEqual({
+		expect(reinstallTarget(installed("o/ext@dev", { track: "branch" }))).toEqual({
 			source: githubSource("o/ext@dev"),
 			track: "branch",
 		});
@@ -137,16 +141,16 @@ describe("reinstallTarget", () => {
 
 	it("reads a branch ref as a branch in branch mode, even when it looks like a commit or a tag", () => {
 		for (const branch of ["cafe123", "v2-dev"]) {
-			const target = reinstallTarget(installed(`o/ext@${branch}`, { quartoWizard: { track: "branch" } }));
+			const target = reinstallTarget(installed(`o/ext@${branch}`, { track: "branch" }));
 			expect(target?.track).toBe("branch");
 			expect(target?.source).toMatchObject({ type: "github", version: { type: "branch", branch } });
 		}
 	});
 
 	it("keeps a subdirectory in the base", () => {
-		expect(
-			reinstallTarget(installed("o/ext/sub", { quartoWizard: { track: "branch", commit: FULL_SHA } }))?.source,
-		).toEqual(githubSource(`o/ext/sub@${FULL_SHA}`));
+		expect(reinstallTarget(installed("o/ext/sub", { track: "branch", commit: FULL_SHA }))?.source).toEqual(
+			githubSource(`o/ext/sub@${FULL_SHA}`),
+		);
 	});
 
 	it("returns null for a source that is not on GitHub", () => {
@@ -166,7 +170,7 @@ describe("planSourceChange", () => {
 	});
 
 	it("targets the default branch head from tag mode and drops the tag", async () => {
-		const change = await planSourceChange(installed("o/ext@v1.4.0", { quartoWizard: { track: "tag" } }), {});
+		const change = await planSourceChange(installed("o/ext@v1.4.0", { track: "tag" }), {});
 		expect(change).toEqual({
 			source: githubSource(`o/ext@${FULL_SHA}`),
 			recordSource: "o/ext",
@@ -210,7 +214,7 @@ describe("planSourceChange", () => {
 	it("targets the latest tag from branch mode and drops an explicit branch", async () => {
 		vi.mocked(fetchTags).mockResolvedValue([tag("v1.5.0"), tag("v1.2.0")]);
 		const change = await planSourceChange(
-			installed("o/ext@dev", { version: "1.4.0", quartoWizard: { track: "branch", commit: FULL_SHA } }),
+			installed("o/ext@dev", { version: "1.4.0", track: "branch", commit: FULL_SHA }),
 			{},
 		);
 		expect(change).toEqual({
@@ -225,7 +229,7 @@ describe("planSourceChange", () => {
 	it("flags a downgrade when the latest tag is below the installed version", async () => {
 		vi.mocked(fetchTags).mockResolvedValue([tag("v1.2.0")]);
 		const change = await planSourceChange(
-			installed("o/ext", { version: "1.4.0", quartoWizard: { track: "branch", commit: FULL_SHA } }),
+			installed("o/ext", { version: "1.4.0", track: "branch", commit: FULL_SHA }),
 			{},
 		);
 		expect(change?.isDowngrade).toBe(true);
@@ -234,18 +238,12 @@ describe("planSourceChange", () => {
 
 	it("ignores prereleases for a stable install", async () => {
 		vi.mocked(fetchTags).mockResolvedValue([tag("v2.0.0-beta.1"), tag("v1.5.0")]);
-		const change = await planSourceChange(
-			installed("o/ext", { quartoWizard: { track: "branch", commit: FULL_SHA } }),
-			{},
-		);
+		const change = await planSourceChange(installed("o/ext", { track: "branch", commit: FULL_SHA }), {});
 		expect(change?.targetLabel).toBe("v1.5.0");
 	});
 
 	it("installs the head in tag mode when the repository has no version tag", async () => {
-		const change = await planSourceChange(
-			installed("o/ext", { quartoWizard: { track: "branch", commit: FULL_SHA } }),
-			{},
-		);
+		const change = await planSourceChange(installed("o/ext", { track: "branch", commit: FULL_SHA }), {});
 		expect(change).toEqual({
 			source: githubSource(`o/ext@${FULL_SHA}`),
 			recordSource: "o/ext",
@@ -259,7 +257,7 @@ describe("planSourceChange", () => {
 	it("lets a prerelease install follow a prerelease tag", async () => {
 		vi.mocked(fetchTags).mockResolvedValue([tag("v2.0.0-beta.1"), tag("v1.5.0")]);
 		const change = await planSourceChange(
-			installed("o/ext", { version: "2.0.0-alpha.1", quartoWizard: { track: "branch", commit: FULL_SHA } }),
+			installed("o/ext", { version: "2.0.0-alpha.1", track: "branch", commit: FULL_SHA }),
 			{},
 		);
 		expect(change?.targetLabel).toBe("v2.0.0-beta.1");
@@ -271,7 +269,7 @@ describe("planSourceChange", () => {
 			ref === "v1.0.0" && filePath === "sub/_extension.yml" ? "title: ext\nversion: 2.0.0\n" : null,
 		);
 		const change = await planSourceChange(
-			installed("o/ext/sub", { version: "1.4.0", quartoWizard: { track: "branch", commit: FULL_SHA } }),
+			installed("o/ext/sub", { version: "1.4.0", track: "branch", commit: FULL_SHA }),
 			{},
 		);
 		expect(change?.isDowngrade).toBe(false);
@@ -283,7 +281,7 @@ describe("planSourceChange", () => {
 			ref === "v3.0.0" && filePath === "sub/_extension.yml" ? "title: ext\nversion: 1.0.0\n" : null,
 		);
 		const change = await planSourceChange(
-			installed("o/ext/sub", { version: "1.4.0", quartoWizard: { track: "branch", commit: FULL_SHA } }),
+			installed("o/ext/sub", { version: "1.4.0", track: "branch", commit: FULL_SHA }),
 			{},
 		);
 		expect(change?.isDowngrade).toBe(true);
@@ -292,7 +290,7 @@ describe("planSourceChange", () => {
 	it("does not flag a downgrade when the subdirectory manifest cannot be read", async () => {
 		vi.mocked(fetchTags).mockResolvedValue([tag("v0.1.0")]);
 		const change = await planSourceChange(
-			installed("o/ext/sub", { version: "1.4.0", quartoWizard: { track: "branch", commit: FULL_SHA } }),
+			installed("o/ext/sub", { version: "1.4.0", track: "branch", commit: FULL_SHA }),
 			{},
 		);
 		expect(change?.isDowngrade).toBe(false);
@@ -301,7 +299,7 @@ describe("planSourceChange", () => {
 	it("flags a downgrade to the tag equal to the first parts of an extended installed version", async () => {
 		vi.mocked(fetchTags).mockResolvedValue([tag("v1.0.0")]);
 		const change = await planSourceChange(
-			installed("o/ext", { version: "1.0.0.9000", quartoWizard: { track: "branch", commit: FULL_SHA } }),
+			installed("o/ext", { version: "1.0.0.9000", track: "branch", commit: FULL_SHA }),
 			{},
 		);
 		expect(change?.isDowngrade).toBe(true);

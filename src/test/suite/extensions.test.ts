@@ -306,7 +306,7 @@ contributes:\n`;
 					source: "quarto-ext/mono/dir/sub",
 					kind: "github" as const,
 					files: {},
-					quartoWizard: { commit: "4F3C2A1B9D8E7F60123456789ABCDEF012345678" },
+					commit: "4F3C2A1B9D8E7F60123456789ABCDEF012345678",
 				},
 				recordStatus: "ok" as const,
 			};

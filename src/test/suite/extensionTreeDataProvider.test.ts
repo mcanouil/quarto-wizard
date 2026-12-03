@@ -454,7 +454,7 @@ suite("Extension Tree Data Provider Test Suite", () => {
 					source,
 					kind: "github",
 					files: {},
-					...(track && { quartoWizard: { track, ...(commit && { commit }) } }),
+					...(track && { track, ...(commit && { commit }) }),
 				},
 				recordStatus: "ok",
 			};

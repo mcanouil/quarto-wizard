@@ -90,7 +90,7 @@ function extensionCapabilities(
 function describeUpdateSource(extension: InstalledExtension | undefined): string {
 	const { ref } = splitSourceRef(extension?.manifest.source ?? "");
 	if (!extension || recordedTrack(extension.record) === "tag") {
-		return !ref && extension?.record?.quartoWizard?.commit
+		return !ref && extension?.record?.commit
 			? "Updates from: default branch until the first version tag"
 			: "Updates from: latest tag";
 	}

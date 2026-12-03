@@ -3,6 +3,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { trackAndCommit } from "../recordFields.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
@@ -771,7 +772,7 @@ describe("install from a repository subdirectory", () => {
 		const record = readSourceRecord(path.join(projectDir, "_extensions", "owner", "y"));
 		expect(record).toMatchObject({
 			status: "ok",
-			record: { source: "owner/repo/b", quartoWizard: { commit: "fed9876" } },
+			record: { source: "owner/repo/b", commit: "fed9876" },
 		});
 	});
 
@@ -867,7 +868,8 @@ describe("install record", () => {
 
 		const record = recordOf(installedDir());
 		expect(record.kind).toBe("github");
-		expect(record.quartoWizard).toEqual({ track: "tag", sourceType: "registry" });
+		expect(trackAndCommit(record)).toEqual({ track: "tag" });
+		expect(record.quartoWizard).toEqual({ sourceType: "registry" });
 		expect(result.extension.manifest.sourceType).toBe("registry");
 	});
 
@@ -891,7 +893,7 @@ describe("install record", () => {
 		const result = await install(parseInstallSource("owner/repo"), { projectDir });
 
 		expect(result.unchanged).toBeUndefined();
-		expect(recordOf(installedDir()).quartoWizard).toEqual({ track: "tag", commit: "abc1234" });
+		expect(trackAndCommit(recordOf(installedDir()))).toEqual({ track: "tag", commit: "abc1234" });
 	});
 
 	it("a reinstall of an unpinned source that moved to a new commit refuses a locally edited copy", async () => {
@@ -901,7 +903,7 @@ describe("install record", () => {
 		mockGitHubDownload({ tagName: "abc1234", commitSha: "abc1234" });
 
 		await expect(install(parseInstallSource("owner/repo"), { projectDir })).rejects.toBeInstanceOf(LocalEditsError);
-		expect(recordOf(installedDir()).quartoWizard).toEqual({ track: "tag", commit: "fed9876" });
+		expect(trackAndCommit(recordOf(installedDir()))).toEqual({ track: "tag", commit: "fed9876" });
 	});
 
 	it("an install pinned to another commit at the same version replaces the copy", async () => {
@@ -949,7 +951,7 @@ describe("install record", () => {
 		const record = recordOf(installedDir());
 		expect(record.source).toBe("owner/repo");
 		expect(record).not.toHaveProperty("ref");
-		expect(record.quartoWizard).toEqual({ track: "tag", commit: "abc1234" });
+		expect(trackAndCommit(record)).toEqual({ track: "tag", commit: "abc1234" });
 	});
 
 	it("an update keeps the record keys that Quarto Wizard does not own", async () => {
@@ -957,17 +959,15 @@ describe("install record", () => {
 		await install(parseInstallSource("owner/repo"), { projectDir });
 		const recordPath = path.join(installedDir(), SOURCE_RECORD_FILENAME);
 		const content = fs.readFileSync(recordPath, "utf-8");
-		fs.writeFileSync(
-			recordPath,
-			content.replace("quarto-wizard:\n", "other-tool:\n  pinned: true\nquarto-wizard:\n  future: kept\n"),
-		);
+		fs.writeFileSync(recordPath, content + "other-tool:\n  pinned: true\nquarto-wizard:\n  future: kept\n");
 		mockGitHubDownload({ tagName: "abc1234", commitSha: "abc1234" });
 
 		await install(parseInstallSource("owner/repo"), { projectDir });
 
 		const updated = fs.readFileSync(recordPath, "utf-8");
 		expect(updated).toContain("other-tool:\n  pinned: true\n");
-		expect(updated).toContain("quarto-wizard:\n  track: tag\n  commit: abc1234\n  future: kept\n");
+		expect(updated).toContain("track: tag\ncommit: abc1234\nfiles:");
+		expect(updated).toContain("quarto-wizard:\n  future: kept\n");
 	});
 
 	it("a forced install keeps the keys of a record it cannot read", async () => {
@@ -980,7 +980,7 @@ describe("install record", () => {
 		await install(parseInstallSource("owner/repo"), { projectDir, force: true });
 
 		expect(fs.readFileSync(recordPath, "utf-8")).toContain("other-tool: kept\n");
-		expect(recordOf(installedDir()).quartoWizard).toEqual({ track: "tag", commit: "abc1234" });
+		expect(trackAndCommit(recordOf(installedDir()))).toEqual({ track: "tag", commit: "abc1234" });
 	});
 
 	it("a Quarto Wizard 3 copy at the same commit is unchanged", async () => {
@@ -1015,7 +1015,7 @@ describe("install record", () => {
 			const record = recordOf(installedDir());
 			expect(record.source).toBe("owner/repo@v1.4.0");
 			expect(record.ref).toBe("v1.4.0");
-			expect(record.quartoWizard).toEqual({ track: "tag" });
+			expect(trackAndCommit(record)).toEqual({ track: "tag" });
 			expect(downloadGitHubArchive).toHaveBeenCalledWith(
 				"owner",
 				"repo",
@@ -1032,7 +1032,7 @@ describe("install record", () => {
 			const record = recordOf(installedDir());
 			expect(record.source).toBe("owner/repo");
 			expect(record).not.toHaveProperty("ref");
-			expect(record.quartoWizard).toEqual({ track: "branch", commit: SHA });
+			expect(trackAndCommit(record)).toEqual({ track: "branch", commit: SHA });
 			expect(downloadGitHubArchive).toHaveBeenCalledWith(
 				"owner",
 				"repo",
@@ -1049,7 +1049,7 @@ describe("install record", () => {
 			const record = recordOf(installedDir());
 			expect(record.source).toBe("owner/repo@dev");
 			expect(record.ref).toBe("dev");
-			expect(record.quartoWizard).toEqual({ track: "branch", commit: SHA });
+			expect(trackAndCommit(record)).toEqual({ track: "branch", commit: SHA });
 		});
 
 		it("an explicit tag records the tag in tag mode without a commit", async () => {
@@ -1060,10 +1060,10 @@ describe("install record", () => {
 			const record = recordOf(installedDir());
 			expect(record.source).toBe("owner/repo@v1.2.0");
 			expect(record.ref).toBe("v1.2.0");
-			expect(record.quartoWizard).toEqual({ track: "tag" });
+			expect(trackAndCommit(record)).toEqual({ track: "tag" });
 		});
 
-		it("an explicit commit records the commit in tag mode without quarto-wizard.commit", async () => {
+		it("an explicit commit records the commit in tag mode without a separate commit", async () => {
 			mockGitHubDownload({ tagName: "fed9876", commitSha: SHA, fromTag: false });
 
 			await install(parseInstallSource("owner/repo@fed9876"), { projectDir });
@@ -1071,7 +1071,7 @@ describe("install record", () => {
 			const record = recordOf(installedDir());
 			expect(record.source).toBe("owner/repo@fed9876");
 			expect(record.ref).toBe("fed9876");
-			expect(record.quartoWizard).toEqual({ track: "tag" });
+			expect(trackAndCommit(record)).toEqual({ track: "tag" });
 		});
 
 		it("tag mode without a version tag records the default branch head commit", async () => {
@@ -1082,7 +1082,7 @@ describe("install record", () => {
 			const record = recordOf(installedDir());
 			expect(record.source).toBe("owner/repo");
 			expect(record).not.toHaveProperty("ref");
-			expect(record.quartoWizard).toEqual({ track: "tag", commit: SHA });
+			expect(trackAndCommit(record)).toEqual({ track: "tag", commit: SHA });
 		});
 
 		it("an explicit branch without a resolved commit records the branch mode and no commit", async () => {
@@ -1092,7 +1092,7 @@ describe("install record", () => {
 
 			const record = recordOf(installedDir());
 			expect(record.source).toBe("owner/repo@dev");
-			expect(record.quartoWizard).toEqual({ track: "branch" });
+			expect(trackAndCommit(record)).toEqual({ track: "branch" });
 		});
 
 		it("the mode option does not change a source with a ref", async () => {
@@ -1100,7 +1100,7 @@ describe("install record", () => {
 
 			await install(parseInstallSource("owner/repo@v1.2.0"), { projectDir, track: "branch" });
 
-			expect(recordOf(installedDir()).quartoWizard).toEqual({ track: "tag" });
+			expect(trackAndCommit(recordOf(installedDir()))).toEqual({ track: "tag" });
 		});
 
 		it.each(["2", "20240101"])("a tag source installs a ref without a dot, %s, as a tag", async (ref) => {
@@ -1122,7 +1122,7 @@ describe("install record", () => {
 			);
 			const record = recordOf(installedDir());
 			expect(record.source).toBe(`owner/repo@${ref}`);
-			expect(record.quartoWizard).toEqual({ track: "tag" });
+			expect(trackAndCommit(record)).toEqual({ track: "tag" });
 		});
 
 		it("a branch ref records branch mode whatever the mode option says, as a reinstall of a record without a mode does", async () => {
@@ -1130,7 +1130,7 @@ describe("install record", () => {
 
 			await install(parseInstallSource("owner/repo@dev"), { projectDir, track: "tag" });
 
-			expect(recordOf(installedDir()).quartoWizard).toEqual({ track: "branch", commit: SHA });
+			expect(trackAndCommit(recordOf(installedDir()))).toEqual({ track: "branch", commit: SHA });
 		});
 
 		it("a subdirectory source in branch mode records its path commit", async () => {
@@ -1153,7 +1153,7 @@ describe("install record", () => {
 			const record = recordOf(path.join(projectDir, "_extensions", "owner", "y"));
 			expect(record.source).toBe("owner/repo/b");
 			expect(record).not.toHaveProperty("ref");
-			expect(record.quartoWizard).toEqual({ track: "branch", commit: SHA });
+			expect(trackAndCommit(record)).toEqual({ track: "branch", commit: SHA });
 		});
 
 		it("an install of the commit a check saw downloads that commit, not the moved branch head", async () => {
@@ -1174,7 +1174,7 @@ describe("install record", () => {
 			const record = recordOf(installedDir());
 			expect(record.source).toBe("owner/repo@dev");
 			expect(record.ref).toBe("dev");
-			expect(record.quartoWizard).toEqual({ track: "branch", commit: SHA });
+			expect(trackAndCommit(record)).toEqual({ track: "branch", commit: SHA });
 		});
 
 		it("a record source takes the mode from the option, tag by default", async () => {
@@ -1182,17 +1182,17 @@ describe("install record", () => {
 
 			await install(parseInstallSource(`owner/repo@${SHA}`), { projectDir, recordSource: "owner/repo" });
 
-			expect(recordOf(installedDir()).quartoWizard).toEqual({ track: "tag", commit: SHA });
+			expect(trackAndCommit(recordOf(installedDir()))).toEqual({ track: "tag", commit: SHA });
 		});
 
-		it("a record source pinned to the downloaded commit records no quarto-wizard.commit", async () => {
+		it("a record source pinned to the downloaded commit records no separate commit", async () => {
 			mockGitHubDownload({ tagName: "fed9876", commitSha: SHA, fromTag: false });
 
 			await install(parseInstallSource(`owner/repo@${SHA}`), { projectDir, recordSource: "owner/repo@fed9876" });
 
 			const record = recordOf(installedDir());
 			expect(record.ref).toBe("fed9876");
-			expect(record.quartoWizard).toEqual({ track: "tag" });
+			expect(trackAndCommit(record)).toEqual({ track: "tag" });
 		});
 
 		it("a reinstall at the full commit of a seven-character record is unchanged", async () => {
@@ -1268,7 +1268,8 @@ describe("install record", () => {
 		for (const name of ["one", "two"]) {
 			const record = recordOf(path.join(projectDir, "_extensions", "owner", name));
 			expect(record.source).toBe("owner/repo@v1.2.0");
-			expect(record.quartoWizard).toEqual({ track: "tag", sourceType: "registry" });
+			expect(trackAndCommit(record)).toEqual({ track: "tag" });
+			expect(record.quartoWizard).toEqual({ sourceType: "registry" });
 		}
 		expect(result.additionalInstalls?.[0].extension.recordStatus).toBe("ok");
 	});

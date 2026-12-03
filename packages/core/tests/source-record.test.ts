@@ -13,7 +13,7 @@ import {
 	readSourceRecordKeys,
 	writeSourceRecord,
 } from "../src/filesystem/sourceRecord.js";
-import { recordedTrack } from "../src/types/manifest.js";
+import { recordedCommit, recordedTrack } from "../src/types/manifest.js";
 
 const FIXTURE_DIR = path.join(__dirname, "fixtures", "q2-record");
 
@@ -90,39 +90,155 @@ describe("sourceRecord.ts", () => {
 	describe("track", () => {
 		const FULL_COMMIT = "3f9c2e1a4b5d6c7e8f90123456789abcdef01234";
 
-		it("writes track, source-type, commit in that order and reads them back", () => {
+		it("writes track and commit after ref and before files", () => {
+			writeFile("_extension.yml", "title: Demo\n");
+
+			writeSourceRecord(
+				tempDir,
+				{
+					source: "acme/demo@v1.0.0",
+					kind: "github",
+					ref: "v1.0.0",
+					track: "tag",
+					commit: FULL_COMMIT,
+					quartoWizard: { sourceType: "registry" },
+				},
+				{ installed: "2026-11-11" },
+			);
+			const content = fs.readFileSync(path.join(tempDir, SOURCE_RECORD_FILENAME), "utf-8");
+
+			expect(topLevelKeys(content)).toEqual([
+				"version",
+				"source",
+				"kind",
+				"ref",
+				"track",
+				"commit",
+				"files",
+				"installed",
+				"quarto-wizard",
+			]);
+			expect(content).toContain(`track: tag\ncommit: ${FULL_COMMIT}\nfiles:`);
+		});
+
+		it("writes quarto-wizard with source-type only", () => {
+			writeFile("_extension.yml", "title: Demo\n");
+
+			writeSourceRecord(tempDir, {
+				source: "acme/demo",
+				kind: "github",
+				track: "branch",
+				commit: FULL_COMMIT,
+				quartoWizard: { sourceType: "registry" },
+			});
+			const content = fs.readFileSync(path.join(tempDir, SOURCE_RECORD_FILENAME), "utf-8");
+
+			expect(content.endsWith("quarto-wizard:\n  source-type: registry\n")).toBe(true);
+		});
+
+		it("drops track and commit from a kept quarto-wizard block", () => {
+			writeFile("_extension.yml", "title: Demo\n");
+
+			writeSourceRecord(
+				tempDir,
+				{ source: "acme/demo", kind: "github", track: "tag", quartoWizard: { sourceType: "registry" } },
+				{ "quarto-wizard": { track: "branch", commit: FULL_COMMIT, other: 1 } },
+			);
+			const content = fs.readFileSync(path.join(tempDir, SOURCE_RECORD_FILENAME), "utf-8");
+			const block = (yaml.load(content) as Record<string, unknown>)["quarto-wizard"];
+
+			expect(block).toEqual({ "source-type": "registry", other: 1 });
+			expect(content).not.toContain(FULL_COMMIT);
+		});
+
+		it("reads track and commit from the top level", () => {
 			writeFile("_extension.yml", "title: Demo\n");
 
 			const written = writeSourceRecord(tempDir, {
 				source: "acme/demo",
 				kind: "github",
-				quartoWizard: { track: "branch", sourceType: "registry", commit: FULL_COMMIT },
+				track: "branch",
+				commit: FULL_COMMIT,
 			});
-			const content = fs.readFileSync(path.join(tempDir, SOURCE_RECORD_FILENAME), "utf-8");
+			const result = readSourceRecord(tempDir);
 
-			expect(content).toContain(`quarto-wizard:\n  track: branch\n  source-type: registry\n  commit: ${FULL_COMMIT}\n`);
-			expect(readSourceRecord(tempDir)).toEqual({ status: "ok", record: written });
+			expect(result).toEqual({ status: "ok", record: written });
+			if (result.status !== "ok") return;
+			expect(result.record.track).toBe("branch");
+			expect(result.record.commit).toBe(FULL_COMMIT);
+			expect(result.record).not.toHaveProperty("quartoWizard");
 		});
 
-		it("reads an unknown track as absent", () => {
+		it("ignores quarto-wizard.track and quarto-wizard.commit", () => {
 			writeFile("_extension.yml", "title: Demo\n");
-			writeSourceRecord(tempDir, { source: "acme/demo", kind: "github", quartoWizard: { track: "branch" } });
-			const file = path.join(tempDir, SOURCE_RECORD_FILENAME);
-			fs.writeFileSync(file, fs.readFileSync(file, "utf-8").replace("track: branch", "track: other"));
+			writeFile(
+				SOURCE_RECORD_FILENAME,
+				[
+					"version: 1",
+					"source: acme/demo",
+					"kind: github",
+					"files: {}",
+					"quarto-wizard:",
+					"  track: branch",
+					`  commit: ${FULL_COMMIT}`,
+					"",
+				].join("\n"),
+			);
 
 			const result = readSourceRecord(tempDir);
 
 			expect(result.status).toBe("ok");
 			if (result.status !== "ok") return;
-			expect(result.record.quartoWizard).toBeUndefined();
+			expect(result.record).not.toHaveProperty("track");
+			expect(result.record).not.toHaveProperty("commit");
+			expect(result.record).not.toHaveProperty("quartoWizard");
+			expect(recordedTrack(result.record)).toBe("tag");
+			expect(recordedCommit(result.record)).toBeNull();
 		});
 
-		it("recordedTrack is tag unless a GitHub record says branch", () => {
+		it("reads an unknown track as tag", () => {
+			writeFile("_extension.yml", "title: Demo\n");
+			writeSourceRecord(tempDir, { source: "acme/demo", kind: "github", track: "branch" });
+			const file = path.join(tempDir, SOURCE_RECORD_FILENAME);
+			fs.writeFileSync(file, fs.readFileSync(file, "utf-8").replace("track: branch", "track: release"));
+
+			const result = readSourceRecord(tempDir);
+
+			expect(result.status).toBe("ok");
+			if (result.status !== "ok") return;
+			expect(result.record).not.toHaveProperty("track");
+			expect(recordedTrack(result.record)).toBe("tag");
+			expect(recordedTrack({ kind: "github", track: "release" })).toBe("tag");
+		});
+
+		it("keeps the q2 keys", () => {
+			writeFile("_extension.yml", "title: Demo\n");
+			writeSourceRecord(tempDir, {
+				source: "acme/demo@v1.0.0",
+				kind: "github",
+				ref: "v1.0.0",
+				track: "tag",
+				commit: FULL_COMMIT,
+			});
+			const file = path.join(tempDir, SOURCE_RECORD_FILENAME);
+			const before = fs.readFileSync(file, "utf-8");
+			const result = readSourceRecord(tempDir);
+			expect(result.status).toBe("ok");
+			if (result.status !== "ok") return;
+			const { files: _files, version: _version, ...data } = result.record;
+
+			writeSourceRecord(tempDir, data, readSourceRecordKeys(tempDir));
+
+			expect(fs.readFileSync(file, "utf-8")).toBe(before);
+		});
+
+		it("recordedTrack is tag unless a GitHub record says branch or commit", () => {
 			expect(recordedTrack(null)).toBe("tag");
 			expect(recordedTrack({ kind: "github" })).toBe("tag");
-			expect(recordedTrack({ kind: "url", quartoWizard: { track: "branch" } })).toBe("tag");
-			expect(recordedTrack({ kind: "github", quartoWizard: { track: "tag" } })).toBe("tag");
-			expect(recordedTrack({ kind: "github", quartoWizard: { track: "branch" } })).toBe("branch");
+			expect(recordedTrack({ kind: "url", track: "branch" })).toBe("tag");
+			expect(recordedTrack({ kind: "github", track: "tag" })).toBe("tag");
+			expect(recordedTrack({ kind: "github", track: "branch" })).toBe("branch");
+			expect(recordedTrack({ kind: "github", track: "commit" })).toBe("commit");
 		});
 	});
 
@@ -135,7 +251,8 @@ describe("sourceRecord.ts", () => {
 				source: "acme/demo@v1.0.0",
 				kind: "github",
 				ref: "v1.0.0",
-				quartoWizard: { sourceType: "registry", commit: "3f9c2e1" },
+				commit: "3f9c2e1",
+				quartoWizard: { sourceType: "registry" },
 			});
 			const content = fs.readFileSync(path.join(tempDir, SOURCE_RECORD_FILENAME), "utf-8");
 			const read = readSourceRecord(tempDir);
@@ -153,12 +270,12 @@ describe("sourceRecord.ts", () => {
 				source: "acme/demo@v1.0.0",
 				kind: "github",
 				ref: "v1.0.0",
-				quartoWizard: { sourceType: "registry", commit: "3f9c2e1" },
+				quartoWizard: { sourceType: "registry" },
 			});
 			const content = fs.readFileSync(path.join(tempDir, SOURCE_RECORD_FILENAME), "utf-8");
 
 			expect(topLevelKeys(content)).toEqual(["version", "source", "kind", "ref", "files", "quarto-wizard"]);
-			expect(content).toContain("quarto-wizard:\n  source-type: registry\n  commit: 3f9c2e1\n");
+			expect(content).toContain("quarto-wizard:\n  source-type: registry\n");
 		});
 
 		it("omits ref and quarto-wizard when absent", () => {
@@ -239,12 +356,12 @@ describe("sourceRecord.ts", () => {
 
 			writeSourceRecord(
 				tempDir,
-				{ source: "acme/demo", kind: "github", quartoWizard: { track: "branch" } },
-				{ "quarto-wizard": { future: "kept", track: "tag" } },
+				{ source: "acme/demo", kind: "github", quartoWizard: { sourceType: "registry" } },
+				{ "quarto-wizard": { future: "kept", "source-type": "other" } },
 			);
 			const content = fs.readFileSync(path.join(tempDir, SOURCE_RECORD_FILENAME), "utf-8");
 
-			expect(content).toContain("quarto-wizard:\n  track: branch\n  future: kept\n");
+			expect(content).toContain("quarto-wizard:\n  source-type: registry\n  future: kept\n");
 		});
 
 		it("replaces a quarto-wizard value that is not a mapping", () => {

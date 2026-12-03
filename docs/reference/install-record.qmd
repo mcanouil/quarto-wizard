@@ -27,7 +27,7 @@ The record holds these items:
 
 - The source that you installed from, for example `owner/repository@v1.2.0`.
 - The type of the source: GitHub, URL, local folder or local archive.
-- For a GitHub source, the update source, under the `quarto-wizard` key: `track`, and the full `commit` in some cases.
+- For a GitHub source, the update source in the `track` key, and the full commit in the `commit` key in some cases.
 - A checksum for each file of the extension.
 
 The Extensions Installed view reads the source from the record.
@@ -47,14 +47,14 @@ A GitHub extension follows one of two update sources:
 - `branch`: the latest commit of a branch.
   This is the default branch, unless the source names a branch.
 
-Quarto Wizard saves the choice as `quarto-wizard.track` in the record.
+Quarto Wizard saves the choice as `track` in the record.
 An update follows the saved value, and not the current setting.
 The `@ref` in the source only says where the files came from.
 It never stops an update.
 
 The `commit` item is the full 40-character commit, in lower case.
 The Extensions Installed view shows the first seven characters.
-Quarto 2 ignores the `quarto-wizard` key.
+Quarto 2 keeps the `track` and `commit` keys when it writes the record again.
 
 This table shows what a GitHub install records:
 

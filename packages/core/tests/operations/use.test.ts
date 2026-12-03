@@ -3,6 +3,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { trackAndCommit } from "../recordFields.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
@@ -687,7 +688,8 @@ describe("use from a repository subdirectory", () => {
 		for (const name of ["c", "x", "y"]) {
 			expect(recordIn("owner", name)).toMatchObject({
 				source: "owner/repo",
-				quartoWizard: { track: "branch", commit: sha },
+				track: "branch",
+				commit: sha,
 			});
 		}
 	});
@@ -709,7 +711,7 @@ describe("use from a repository subdirectory", () => {
 			selectFiles: async () => ({ selectedFiles: [], overwriteExisting: false }),
 		});
 
-		expect(recordIn("owner", "y").quartoWizard).toEqual({ track: "branch", commit: sha });
+		expect(trackAndCommit(recordIn("owner", "y"))).toEqual({ track: "branch", commit: sha });
 	});
 
 	it("use template writes a record for each extension when the files are selected first", async () => {
@@ -733,7 +735,8 @@ describe("use from a repository subdirectory", () => {
 			expect(recordIn("owner", name)).toMatchObject({
 				source: "owner/repo",
 				kind: "github",
-				quartoWizard: { sourceType: "registry", commit: "fed9876" },
+				commit: "fed9876",
+				quartoWizard: { sourceType: "registry" },
 			});
 		}
 		expect(result.install.extension.recordStatus).toBe("ok");

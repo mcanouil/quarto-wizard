@@ -391,16 +391,16 @@ function toCandidate(extension: InstalledExtension, projectDir: string): UpdateC
 	}
 
 	const track = recordedTrack(extension.record);
-	const quartoWizard = extension.record?.quartoWizard;
+	const commit = extension.record?.commit;
 	// A branch ref is never a commit, even when its name looks like one.
-	const branchCommit = quartoWizard?.commit ? shortCommit(quartoWizard.commit) : null;
+	const branchCommit = commit ? shortCommit(commit) : null;
 	return {
 		extension,
 		projectDir,
 		base,
 		...locator,
 		fullName: `${locator.owner}/${locator.repo}`,
-		currentCommit: track === "branch" ? branchCommit : recordedCommit({ source, quartoWizard }),
+		currentCommit: track === "branch" ? branchCommit : recordedCommit({ source, commit }),
 		track,
 		...(track === "branch" && ref !== undefined && { branch: ref }),
 	};
