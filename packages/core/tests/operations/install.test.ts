@@ -922,6 +922,25 @@ describe("install record", () => {
 		expect(fs.readFileSync(path.join(installedDir(), "demo.lua"), "utf-8")).toBe("-- edited\n");
 	});
 
+	it("a tag reinstall over a record that names no commit is unchanged and keeps local edits", async () => {
+		mockGitHubDownload({ tagName: "v1.2.0", fromTag: true, commitSha: FED_SHA });
+		await install(parseInstallSource("owner/repo"), { projectDir });
+		const recordPath = path.join(installedDir(), SOURCE_RECORD_FILENAME);
+		const withoutCommit = fs
+			.readFileSync(recordPath, "utf-8")
+			.split("\n")
+			.filter((line) => !line.startsWith("commit:") && !line.startsWith("track:"))
+			.join("\n");
+		fs.writeFileSync(recordPath, withoutCommit);
+		fs.writeFileSync(path.join(installedDir(), "demo.lua"), "-- edited\n");
+		mockGitHubDownload({ tagName: "v1.2.0", fromTag: true, commitSha: FED_SHA });
+
+		const result = await install(parseInstallSource("owner/repo"), { projectDir });
+
+		expect(result.unchanged).toBe(true);
+		expect(fs.readFileSync(path.join(installedDir(), "demo.lua"), "utf-8")).toBe("-- edited\n");
+	});
+
 	it("a reinstall of an unpinned source that moved to a new commit at the same version is an update", async () => {
 		mockGitHubDownload({ tagName: "fed9876", commitSha: FED_SHA });
 		await install(parseInstallSource("owner/repo"), { projectDir });

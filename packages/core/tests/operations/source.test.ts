@@ -226,7 +226,7 @@ describe("planSourceChange", () => {
 		vi.mocked(fetchTags).mockResolvedValue([tag("v1.5.0"), tag("v1.2.0")]);
 		const change = await planSourceChange(
 			installed("o/ext@dev", { version: "1.4.0", track: "branch", commit: FULL_SHA }),
-			{},
+			{ to: "tag" },
 		);
 		expect(change).toEqual({
 			source: githubSource("o/ext@v1.5.0"),
@@ -239,10 +239,9 @@ describe("planSourceChange", () => {
 
 	it("flags a downgrade when the latest tag is below the installed version", async () => {
 		vi.mocked(fetchTags).mockResolvedValue([tag("v1.2.0")]);
-		const change = await planSourceChange(
-			installed("o/ext", { version: "1.4.0", track: "branch", commit: FULL_SHA }),
-			{},
-		);
+		const change = await planSourceChange(installed("o/ext", { version: "1.4.0", track: "branch", commit: FULL_SHA }), {
+			to: "tag",
+		});
 		expect(change?.isDowngrade).toBe(true);
 		expect(change?.source).toEqual(githubSource("o/ext@v1.2.0"));
 	});
@@ -292,7 +291,7 @@ describe("planSourceChange", () => {
 		vi.mocked(fetchTags).mockResolvedValue([tag("v2.0.0-beta.1"), tag("v1.5.0")]);
 		const change = await planSourceChange(
 			installed("o/ext", { version: "2.0.0-alpha.1", track: "branch", commit: FULL_SHA }),
-			{},
+			{ to: "tag" },
 		);
 		expect(change?.targetLabel).toBe("v2.0.0-beta.1");
 	});
@@ -304,7 +303,7 @@ describe("planSourceChange", () => {
 		);
 		const change = await planSourceChange(
 			installed("o/ext/sub", { version: "1.4.0", track: "branch", commit: FULL_SHA }),
-			{},
+			{ to: "tag" },
 		);
 		expect(change?.isDowngrade).toBe(false);
 	});
@@ -316,7 +315,7 @@ describe("planSourceChange", () => {
 		);
 		const change = await planSourceChange(
 			installed("o/ext/sub", { version: "1.4.0", track: "branch", commit: FULL_SHA }),
-			{},
+			{ to: "tag" },
 		);
 		expect(change?.isDowngrade).toBe(true);
 	});
@@ -325,7 +324,7 @@ describe("planSourceChange", () => {
 		vi.mocked(fetchTags).mockResolvedValue([tag("v0.1.0")]);
 		const change = await planSourceChange(
 			installed("o/ext/sub", { version: "1.4.0", track: "branch", commit: FULL_SHA }),
-			{},
+			{ to: "tag" },
 		);
 		expect(change?.isDowngrade).toBe(false);
 	});
@@ -334,7 +333,7 @@ describe("planSourceChange", () => {
 		vi.mocked(fetchTags).mockResolvedValue([tag("v1.0.0")]);
 		const change = await planSourceChange(
 			installed("o/ext", { version: "1.0.0.9000", track: "branch", commit: FULL_SHA }),
-			{},
+			{ to: "tag" },
 		);
 		expect(change?.isDowngrade).toBe(true);
 	});

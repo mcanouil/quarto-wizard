@@ -27,7 +27,7 @@ The record holds these items:
 
 - The source that you installed from, for example `owner/repository@v1.2.0`.
 - The type of the source: GitHub, URL, local folder or local archive.
-- For a GitHub source, the update source in the `track` key, and the full commit in the `commit` key in some cases.
+- For a GitHub source, the update source in the `track` key, and the full commit in the `commit` key when the install knows it.
 - A checksum for each file of the extension.
 
 The Extensions Installed view reads the source from the record.
@@ -40,12 +40,14 @@ The next update of the extension writes a record.
 
 ## Update Source
 
-A GitHub extension follows one of two update sources:
+A GitHub extension follows one of three update sources:
 
 - `tag`: the latest version tag of the repository.
   This is the default.
 - `branch`: the latest commit of a branch.
   This is the default branch, unless the source names a branch.
+- `commit`: one commit.
+  An install from a commit, such as `owner/repo@abc1234`, stays on that commit.
 
 Quarto Wizard saves the choice as `track` in the record.
 An update follows the saved value, and not the current setting.
@@ -53,6 +55,8 @@ The `@ref` in the source only says where the files came from.
 It never stops an update.
 
 The `commit` item is the full 40-character commit, in lower case.
+It is the commit that the downloaded archive names.
+If the archive names no commit, for example an archive from another host, the record has no `commit` item.
 The Extensions Installed view shows the first seven characters.
 Quarto 2 keeps the `track` and `commit` keys when it writes the record again.
 
@@ -60,16 +64,16 @@ This table shows what a GitHub install records:
 
 | Case                                       | `source`             | `track`  | `commit`    |
 | ------------------------------------------ | -------------------- | -------- | ----------- |
-| Tag mode, latest tag `v1.4.0`              | `owner/repo@v1.4.0`  | `tag`    | none        |
+| Tag mode, latest tag `v1.4.0`              | `owner/repo@v1.4.0`  | `tag`    | full commit |
 | Branch mode, default branch                | `owner/repo`         | `branch` | full commit |
 | Branch `dev`                               | `owner/repo@dev`     | `branch` | full commit |
-| Tag `v1.2.0`                               | `owner/repo@v1.2.0`  | `tag`    | none        |
-| Commit `abc1234`                           | `owner/repo@abc1234` | `tag`    | none        |
-| Tag mode, no version tag in the repository | `owner/repo`         | `tag`    | full commit |
+| Tag `v1.2.0`                               | `owner/repo@v1.2.0`  | `tag`    | full commit |
+| Commit `abc1234`                           | `owner/repo@abc1234` | `commit` | full commit |
+| Tag mode, no version tag in the repository | `owner/repo`         | `branch` | full commit |
 
-A commit has nothing to follow, so the next update of an extension that you installed from a commit goes to the latest tag.
-If the repository has no version tag, the update goes to the head of the default branch.
-Update then compares commits until the repository has a version tag.
+A commit has nothing to follow.
+Update and Update All never offer a version to an extension that you installed from a commit.
+To move it, use **Change Update Source** and choose the latest tag or the default branch.
 An extension from a subdirectory (`owner/repo/subdirectory@ref`) follows the same table.
 
 A record that has no `track` item, for example a record that Quarto 2 wrote, counts as `tag`.
@@ -79,6 +83,7 @@ An extension that has no record also counts as `tag`.
 A URL source, a local folder and a local archive have no update source.
 
 To change the update source of an installed extension, use **Change Update Source** in the Extensions Installed view.
+If the repository has no version tag, Quarto Wizard says so and changes nothing.
 To set the update source of new installs, use the `quartoWizard.install.updateSource` setting.
 See [Configuration](configuration.qmd).
 
@@ -126,6 +131,7 @@ The record tells Reinstall what to install:
 - In tag mode, Reinstall installs the recorded tag again.
 - In branch mode, Reinstall installs the recorded commit again.
   The extension keeps following the branch.
+- For an extension that you installed from a commit, Reinstall installs the recorded commit again.
 - If the record has no tag and no commit, Reinstall installs the latest tag.
   This version can be newer than the installed version.
 

@@ -835,7 +835,9 @@ function installedCommit(result: SourceRecordReadResult, installed: ExtensionMan
 }
 
 /**
- * Whether an install resolved to a commit, and the installed copy has no commit or another one.
+ * Whether an install resolved to a commit, and the installed copy has another one.
+ * A copy that names no commit counts as another one, unless the install follows a tag:
+ * a tag names the version, so a same-version copy stays as it is.
  * Commits are compared on their first seven characters, without regard to case.
  * The commit of the install comes from the download resolution, which checked a commit ref before it downloaded it.
  */
@@ -845,7 +847,11 @@ function movesToAnotherCommit(
 	recordData: SourceRecordData,
 ): boolean {
 	const incoming = recordedCommit(recordData);
-	return incoming !== null && installedCommit(installedRecord, installed) !== incoming;
+	if (incoming === null) {
+		return false;
+	}
+	const current = installedCommit(installedRecord, installed);
+	return current === null ? recordData.track !== "tag" : current !== incoming;
 }
 
 /**

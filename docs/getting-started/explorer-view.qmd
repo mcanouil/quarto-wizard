@@ -227,8 +227,10 @@ For each installed extension, you can:
 - **Update**: Check GitHub and install the update that the update source gives.
   In tag mode, this is a newer tag.
   In branch mode, this is a newer commit.
+  A pinned extension, installed from a commit, has no update.
   When nothing is newer, the message `Extension "<name>" is up to date.` appears.
 - **Change Update Source**: Switch a GitHub extension between the latest tag and the default branch.
+  A pinned extension asks which one.
   See [Update Source](installing-extensions.qmd#update-source).
 - **Remove**: Delete the extension from the `_extensions` directory.
 - **Open Source**: View the extension's GitHub repository (if source is available).
