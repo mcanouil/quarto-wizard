@@ -101,18 +101,36 @@ function createUstarHeader(name: string, typeflag: string, linkname: string): Bu
  * @param typeflag - "1" for a hard link, "2" for a symbolic link
  * @param linkName - Name of the link entry
  * @param targetName - Name of the file the link points at
+ * @param trailingName - Name of a regular file written after the link entry, if any
  */
 async function createTarWithLinkEntry(
 	tarPath: string,
 	typeflag: "1" | "2",
 	linkName: string,
 	targetName: string,
+	trailingName?: string,
 ): Promise<void> {
+	const blocks = [
+		...createUstarFileEntry(targetName),
+		createUstarHeader(linkName, typeflag, targetName),
+		...(trailingName ? createUstarFileEntry(trailingName) : []),
+		// Two zero blocks mark the end of the archive.
+		Buffer.alloc(USTAR_BLOCK_SIZE * 2),
+	];
+	await fs.promises.writeFile(tarPath, Buffer.concat(blocks));
+}
+
+/**
+ * Build the header and padded content blocks of a small regular file entry.
+ *
+ * @param name - Entry name
+ */
+function createUstarFileEntry(name: string): Buffer[] {
 	const content = Buffer.from("link-target\n", "utf8");
 	const paddedContent = Buffer.alloc(Math.ceil(content.length / USTAR_BLOCK_SIZE) * USTAR_BLOCK_SIZE);
 	content.copy(paddedContent);
 
-	const fileHeader = createUstarHeader(targetName, "0", "");
+	const fileHeader = createUstarHeader(name, "0", "");
 	fileHeader.write(`${content.length.toString(8).padStart(11, "0")}\0`, 124, 12, "utf8");
 	// Rewriting the size invalidates the checksum computed for a zero-length entry.
 	fileHeader.fill(" ", USTAR_CHECKSUM_OFFSET, USTAR_CHECKSUM_OFFSET + USTAR_CHECKSUM_WIDTH);
@@ -122,16 +140,7 @@ async function createTarWithLinkEntry(
 	}
 	fileHeader.write(`${checksum.toString(8).padStart(6, "0")}\0 `, USTAR_CHECKSUM_OFFSET, USTAR_CHECKSUM_WIDTH, "utf8");
 
-	await fs.promises.writeFile(
-		tarPath,
-		Buffer.concat([
-			fileHeader,
-			paddedContent,
-			createUstarHeader(linkName, typeflag, targetName),
-			// Two zero blocks mark the end of the archive.
-			Buffer.alloc(USTAR_BLOCK_SIZE * 2),
-		]),
-	);
+	return [fileHeader, paddedContent];
 }
 
 describe("detectArchiveFormat", () => {
@@ -388,6 +397,21 @@ describe("ZIP extraction", () => {
 		const destDir = path.join(tempDir, "dest-hardlink");
 
 		await expect(extractTar(hardLinkTarPath, destDir)).rejects.toThrow(SecurityError);
+	});
+
+	it("writes and reports no tar entry after a refused one", async () => {
+		const linkTarPath = path.join(tempDir, "link-then-file.tar");
+		await createTarWithLinkEntry(linkTarPath, "2", "link.txt", "original.txt", "after.txt");
+
+		const destDir = path.join(tempDir, "dest-link-then-file");
+		const progressFiles: string[] = [];
+
+		await expect(extractTar(linkTarPath, destDir, { onProgress: (file) => progressFiles.push(file) })).rejects.toThrow(
+			SecurityError,
+		);
+		expect(progressFiles).toEqual(["original.txt"]);
+		expect(fs.existsSync(path.join(destDir, "link.txt"))).toBe(false);
+		expect(fs.existsSync(path.join(destDir, "after.txt"))).toBe(false);
 	});
 });
 
