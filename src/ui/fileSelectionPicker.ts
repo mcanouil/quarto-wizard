@@ -316,11 +316,6 @@ export function createFileSelectionCallback(): (
 		quickPick.selectedItems = items.filter((item) => item.picked);
 
 		// Add buttons for convenience
-		const expandToggle: vscode.QuickInputButton = {
-			iconPath: new vscode.ThemeIcon("expand-all"),
-			tooltip: "Expand/Collapse All",
-			toggle: { checked: false },
-		};
 		quickPick.buttons = [
 			{
 				iconPath: new vscode.ThemeIcon("check-all"),
@@ -332,7 +327,11 @@ export function createFileSelectionCallback(): (
 				tooltip: "Deselect All",
 				location: vscode.QuickInputButtonLocation.Inline,
 			},
-			expandToggle,
+			{
+				iconPath: new vscode.ThemeIcon("expand-all"),
+				tooltip: "Expand/Collapse All",
+				toggle: { checked: false },
+			},
 		];
 
 		// Track previous selection for directory toggle detection

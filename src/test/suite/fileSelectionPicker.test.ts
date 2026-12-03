@@ -6,10 +6,8 @@ import { Stubs } from "./stubs";
 type PickItem = vscode.QuickPickItem & { path: string; isDirectory: boolean };
 
 interface FakePicker {
-	title?: string;
 	placeholder?: string;
 	prompt?: string;
-	canSelectMany?: boolean;
 	items: PickItem[];
 	selectedItems: PickItem[];
 	buttons: vscode.QuickInputButton[];
@@ -65,9 +63,9 @@ suite("File Selection Picker Test Suite", () => {
 	});
 
 	test("shows file and folder icons", () => {
-		const expanded = picker.buttons.find((button) => button.toggle !== undefined);
-		assert.ok(expanded);
-		picker.triggerButton({ ...expanded, toggle: { checked: true } });
+		const toggle = picker.buttons.find((button) => button.toggle !== undefined);
+		assert.ok(toggle);
+		picker.triggerButton({ ...toggle, toggle: { checked: true } });
 		assert.ok(picker.items.length > 0);
 		for (const item of picker.items) {
 			assert.ok(item.resourceUri, `${item.path} has no resourceUri`);
