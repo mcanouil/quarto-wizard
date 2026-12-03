@@ -89,7 +89,7 @@ function createUstarHeader(name: string, typeflag: string, linkname: string): Bu
 }
 
 /**
- * Write an uncompressed tar containing one regular file and one link entry.
+ * Write an uncompressed tar with a regular file, a link entry and, optionally, a second regular file after the link.
  *
  * The header is assembled by hand rather than by archiving a real link with `tar.create`:
  * node-tar's writer emits a late, unhandled stream error when it walks a hard link, which
@@ -389,6 +389,27 @@ describe("ZIP extraction", () => {
 
 		expect(progressFiles.length).toBeGreaterThan(0);
 	});
+});
+
+describe("TAR extraction", () => {
+	let tempDir: string;
+	let tarPath: string;
+
+	beforeEach(async () => {
+		tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "tar-test-"));
+
+		const sourceDir = path.join(tempDir, "source");
+		await fs.promises.mkdir(sourceDir);
+		await fs.promises.writeFile(path.join(sourceDir, "_extension.yml"), "title: Test Extension\nversion: 1.0.0");
+		await fs.promises.writeFile(path.join(sourceDir, "filter.lua"), "-- filter code");
+
+		tarPath = path.join(tempDir, "test.tar.gz");
+		await createTarArchive(sourceDir, tarPath);
+	});
+
+	afterEach(async () => {
+		await fs.promises.rm(tempDir, { recursive: true, force: true });
+	});
 
 	it("rejects hard links in tar archives", async () => {
 		const hardLinkTarPath = path.join(tempDir, "hardlink.tar");
@@ -412,27 +433,6 @@ describe("ZIP extraction", () => {
 		expect(progressFiles).toEqual(["original.txt"]);
 		expect(fs.existsSync(path.join(destDir, "link.txt"))).toBe(false);
 		expect(fs.existsSync(path.join(destDir, "after.txt"))).toBe(false);
-	});
-});
-
-describe("TAR extraction", () => {
-	let tempDir: string;
-	let tarPath: string;
-
-	beforeEach(async () => {
-		tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "tar-test-"));
-
-		const sourceDir = path.join(tempDir, "source");
-		await fs.promises.mkdir(sourceDir);
-		await fs.promises.writeFile(path.join(sourceDir, "_extension.yml"), "title: Test Extension\nversion: 1.0.0");
-		await fs.promises.writeFile(path.join(sourceDir, "filter.lua"), "-- filter code");
-
-		tarPath = path.join(tempDir, "test.tar.gz");
-		await createTarArchive(sourceDir, tarPath);
-	});
-
-	afterEach(async () => {
-		await fs.promises.rm(tempDir, { recursive: true, force: true });
 	});
 
 	it("extracts tar.gz archive", async () => {
