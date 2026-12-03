@@ -24,24 +24,35 @@ export interface ZipExtractOptions {
 }
 
 /**
+ * Files written by an extraction, and the comment the archive carries.
+ */
+export interface ExtractedArchive {
+	/** Paths of the extracted files. */
+	files: string[];
+	/** Archive comment, such as the commit that `git archive` writes, or `undefined`. */
+	comment?: string;
+}
+
+/**
  * Extract a ZIP archive to a directory.
  *
  * @param archivePath - Path to the ZIP file
  * @param destDir - Destination directory
  * @param options - Extraction options
- * @returns List of extracted file paths
+ * @returns Extracted file paths and the archive comment
  */
 export async function extractZip(
 	archivePath: string,
 	destDir: string,
 	options: ZipExtractOptions = {},
-): Promise<string[]> {
+): Promise<ExtractedArchive> {
 	const { maxSize = DEFAULT_MAX_SIZE, onProgress } = options;
 
 	const stats = await fs.promises.stat(archivePath);
 	const compressedSize = stats.size;
 
-	const directory = await unzipper.Open.file(archivePath);
+	// unzipper sets the archive comment on the central directory, but @types/unzipper leaves it out.
+	const directory: unzipper.CentralDirectory & { comment?: string } = await unzipper.Open.file(archivePath);
 
 	if (directory.files.length > MAX_FILE_COUNT) {
 		throw new SecurityError(
@@ -110,5 +121,5 @@ export async function extractZip(
 		extractedFiles.push(destPath);
 	}
 
-	return extractedFiles;
+	return { files: extractedFiles, comment: directory.comment || undefined };
 }

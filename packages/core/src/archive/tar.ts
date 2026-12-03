@@ -11,6 +11,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as tar from "tar";
 import { SecurityError } from "../errors.js";
+import type { ExtractedArchive } from "./zip.js";
 import { checkPathTraversal, formatSize, DEFAULT_MAX_SIZE, MAX_COMPRESSION_RATIO, MAX_FILE_COUNT } from "./security.js";
 
 /**
@@ -29,13 +30,13 @@ export interface TarExtractOptions {
  * @param archivePath - Path to the TAR.GZ file
  * @param destDir - Destination directory
  * @param options - Extraction options
- * @returns List of extracted file paths
+ * @returns Extracted file paths and the comment of the pax global header
  */
 export async function extractTar(
 	archivePath: string,
 	destDir: string,
 	options: TarExtractOptions = {},
-): Promise<string[]> {
+): Promise<ExtractedArchive> {
 	const { maxSize = DEFAULT_MAX_SIZE, onProgress } = options;
 
 	const stats = await fs.promises.stat(archivePath);
@@ -46,6 +47,7 @@ export async function extractTar(
 	const extractedFiles: string[] = [];
 	let totalSize = 0;
 	let entryCount = 0;
+	let comment: string | undefined;
 	// tar 8 awaits onEntry before its own checks and keeps the first error it sees,
 	// so a SecurityError thrown here stops the extraction and rejects tar.extract().
 	await tar.extract({
@@ -53,6 +55,7 @@ export async function extractTar(
 		cwd: destDir,
 		onEntry: (entry) => {
 			const entryPath = entry.path;
+			comment ??= entry.globalExtended?.comment;
 			checkPathTraversal(entryPath);
 			if (entry.type === "SymbolicLink" || entry.type === "Link") {
 				const linkType = entry.type === "Link" ? "hard link" : "symbolic link";
@@ -91,5 +94,5 @@ export async function extractTar(
 		},
 	});
 
-	return extractedFiles;
+	return { files: extractedFiles, comment };
 }
