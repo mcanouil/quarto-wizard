@@ -715,10 +715,11 @@ describe("use from a repository subdirectory", () => {
 	});
 
 	it("use template writes a record for each extension when the files are selected first", async () => {
+		const sha = "fed9876543210fedcba9876543210fedcba98765";
 		vi.mocked(downloadGitHubArchive).mockImplementation(async () => ({
 			archivePath: await createSubdirectoryRepositoryArchive(tempDir),
 			tagName: "fed9876",
-			commitSha: "fed9876",
+			commitSha: sha,
 			format: "tarball",
 		}));
 
@@ -735,7 +736,7 @@ describe("use from a repository subdirectory", () => {
 			expect(recordIn("owner", name)).toMatchObject({
 				source: "owner/repo",
 				kind: "github",
-				commit: "fed9876",
+				commit: sha,
 				quartoWizard: { sourceType: "registry" },
 			});
 		}

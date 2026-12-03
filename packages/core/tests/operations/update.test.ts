@@ -2411,7 +2411,7 @@ describe("applyUpdates", () => {
 		it("an update of an unpinned extension to a commit records the commit", async () => {
 			const { update, installedDir } = githubUpdate(
 				"acme/repo",
-				{ tagName: "fed9876", commitSha: "fed9876" },
+				{ tagName: "fed9876", commitSha: FULL_COMMIT },
 				"github",
 				TAG_MODE_COMMIT,
 			);
@@ -2421,13 +2421,13 @@ describe("applyUpdates", () => {
 			const record = recordIn(installedDir);
 			expect(record.source).toBe("acme/repo");
 			expect(record).not.toHaveProperty("ref");
-			expect(trackAndCommit(record)).toEqual({ track: "tag", commit: "fed9876" });
+			expect(trackAndCommit(record)).toEqual({ track: "tag", commit: FULL_COMMIT });
 		});
 
 		it("a commit update with an equal manifest version writes the new copy and its commit", async () => {
 			const { update, installedDir } = githubUpdate(
 				"acme/repo",
-				{ tagName: "fed9876", commitSha: "fed9876" },
+				{ tagName: "fed9876", commitSha: FULL_COMMIT },
 				"github",
 				TAG_MODE_COMMIT,
 			);
@@ -2440,13 +2440,13 @@ describe("applyUpdates", () => {
 			expect(result.skipped).toEqual([]);
 			expect(result.updated).toHaveLength(1);
 			expect(fs.readFileSync(path.join(installedDir, "x.lua"), "utf-8")).toBe("-- x\n");
-			expect(trackAndCommit(recordIn(installedDir))).toEqual({ track: "tag", commit: "fed9876" });
+			expect(trackAndCommit(recordIn(installedDir))).toEqual({ track: "tag", commit: FULL_COMMIT });
 		});
 
 		it("a commit update of an extension pinned to a commit at an equal version writes the new copy", async () => {
 			const { update, installedDir } = githubUpdate(
 				"acme/repo@aaaaaaa",
-				{ tagName: "fed9876", commitSha: "fed9876" },
+				{ tagName: "fed9876", commitSha: FULL_COMMIT },
 				"github",
 				TAG_MODE_COMMIT,
 			);
@@ -2461,7 +2461,7 @@ describe("applyUpdates", () => {
 			expect(result.updated).toHaveLength(1);
 			const record = recordIn(installedDir);
 			expect(record.source).toBe("acme/repo");
-			expect(trackAndCommit(record)).toEqual({ track: "tag", commit: "fed9876" });
+			expect(trackAndCommit(record)).toEqual({ track: "tag", commit: FULL_COMMIT });
 		});
 
 		it("moves a tag-mode record with a commit to the first version tag and drops the commit", async () => {

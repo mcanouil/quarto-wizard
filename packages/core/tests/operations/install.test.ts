@@ -8,6 +8,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
 import * as tar from "tar";
+import { ZipArchive } from "archiver";
 import { install, parseInstallSource, formatInstallSource, type InstallSource } from "../../src/operations/install.js";
 import { ExtensionError, LocalEditsError } from "../../src/errors.js";
 import {
@@ -21,7 +22,7 @@ import {
 // Internal exports for testing only
 import { normaliseSubdirectory } from "../../src/archive/security.js";
 import { resolveExtensionId } from "../../src/operations/internal.js";
-import { downloadGitHubArchive } from "../../src/github/download.js";
+import { downloadGitHubArchive, downloadFromUrl } from "../../src/github/download.js";
 import {
 	createSubdirectoryRepositoryArchive,
 	SUBDIRECTORY_REPOSITORY_TAG,
@@ -30,7 +31,12 @@ import {
 vi.mock("../../src/github/download.js", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../../src/github/download.js")>()),
 	downloadGitHubArchive: vi.fn(),
+	downloadFromUrl: vi.fn(),
 }));
+
+/** Full commits whose short forms are `fed9876` and `abc1234`. */
+const FED_SHA = "fed9876543210fedcba9876543210fedcba98765";
+const ABC_SHA = "abc1234567890abcdef1234567890abcdef12345";
 
 describe("parseInstallSource", () => {
 	describe("GitHub sources", () => {
@@ -758,7 +764,7 @@ describe("install from a repository subdirectory", () => {
 			archivePath: await createSubdirectoryRepositoryArchive(tempDir),
 			tagName: "fed9876",
 			format: "tarball",
-			commitSha: "fed9876",
+			commitSha: FED_SHA,
 		}));
 
 		await installFrom("owner/repo/b");
@@ -772,7 +778,7 @@ describe("install from a repository subdirectory", () => {
 		const record = readSourceRecord(path.join(projectDir, "_extensions", "owner", "y"));
 		expect(record).toMatchObject({
 			status: "ok",
-			record: { source: "owner/repo/b", commit: "fed9876" },
+			record: { source: "owner/repo/b", commit: FED_SHA },
 		});
 	});
 
@@ -814,13 +820,44 @@ describe("install record", () => {
 		return root;
 	}
 
-	function mockGitHubDownload(resolution: { tagName: string; commitSha?: string; fromTag?: boolean }): void {
+	/**
+	 * Write a zip of an extension source, with `comment` as its archive comment, as `git archive` writes it.
+	 */
+	async function commentedZip(comment: string): Promise<string> {
+		const workDir = fs.mkdtempSync(path.join(tempDir, "archive-"));
+		const sourceDir = extensionSource(path.join(workDir, "repo-main"));
+		const archivePath = path.join(workDir, "repo.zip");
+		await new Promise<void>((resolve, reject) => {
+			const output = fs.createWriteStream(archivePath);
+			const archive = new ZipArchive({ comment });
+			output.on("close", () => resolve());
+			archive.on("error", reject);
+			archive.pipe(output);
+			archive.directory(sourceDir, "repo-main");
+			archive.finalize();
+		});
+		return archivePath;
+	}
+
+	/**
+	 * Mock the GitHub download. `archiveCommit` makes the archive a zip that names that commit.
+	 */
+	function mockGitHubDownload(resolution: {
+		tagName: string;
+		commitSha?: string;
+		fromTag?: boolean;
+		archiveCommit?: string;
+	}): void {
+		const { archiveCommit, ...resolved } = resolution;
 		vi.mocked(downloadGitHubArchive).mockImplementation(async () => {
+			if (archiveCommit !== undefined) {
+				return { archivePath: await commentedZip(archiveCommit), format: "zip", ...resolved };
+			}
 			const workDir = fs.mkdtempSync(path.join(tempDir, "archive-"));
 			extensionSource(path.join(workDir, "repo-main"));
 			const archivePath = path.join(workDir, "repo.tar.gz");
 			await tar.create({ gzip: true, file: archivePath, cwd: workDir }, ["repo-main"]);
-			return { archivePath, format: "tarball", ...resolution };
+			return { archivePath, format: "tarball", ...resolved };
 		});
 	}
 
@@ -874,10 +911,10 @@ describe("install record", () => {
 	});
 
 	it("a reinstall of an unpinned source at the recorded commit and the same version is unchanged", async () => {
-		mockGitHubDownload({ tagName: "fed9876", commitSha: "fed9876" });
+		mockGitHubDownload({ tagName: "fed9876", commitSha: FED_SHA });
 		await install(parseInstallSource("owner/repo"), { projectDir });
 		fs.writeFileSync(path.join(installedDir(), "demo.lua"), "-- edited\n");
-		mockGitHubDownload({ tagName: "FED9876abc", commitSha: "FED9876abc" });
+		mockGitHubDownload({ tagName: "FED9876abc", commitSha: FED_SHA.toUpperCase() });
 
 		const result = await install(parseInstallSource("owner/repo"), { projectDir });
 
@@ -886,30 +923,30 @@ describe("install record", () => {
 	});
 
 	it("a reinstall of an unpinned source that moved to a new commit at the same version is an update", async () => {
-		mockGitHubDownload({ tagName: "fed9876", commitSha: "fed9876" });
+		mockGitHubDownload({ tagName: "fed9876", commitSha: FED_SHA });
 		await install(parseInstallSource("owner/repo"), { projectDir });
-		mockGitHubDownload({ tagName: "abc1234", commitSha: "abc1234" });
+		mockGitHubDownload({ tagName: "abc1234", commitSha: ABC_SHA });
 
 		const result = await install(parseInstallSource("owner/repo"), { projectDir });
 
 		expect(result.unchanged).toBeUndefined();
-		expect(trackAndCommit(recordOf(installedDir()))).toEqual({ track: "tag", commit: "abc1234" });
+		expect(trackAndCommit(recordOf(installedDir()))).toEqual({ track: "branch", commit: ABC_SHA });
 	});
 
 	it("a reinstall of an unpinned source that moved to a new commit refuses a locally edited copy", async () => {
-		mockGitHubDownload({ tagName: "fed9876", commitSha: "fed9876" });
+		mockGitHubDownload({ tagName: "fed9876", commitSha: FED_SHA });
 		await install(parseInstallSource("owner/repo"), { projectDir });
 		fs.writeFileSync(path.join(installedDir(), "demo.lua"), "-- edited\n");
-		mockGitHubDownload({ tagName: "abc1234", commitSha: "abc1234" });
+		mockGitHubDownload({ tagName: "abc1234", commitSha: ABC_SHA });
 
 		await expect(install(parseInstallSource("owner/repo"), { projectDir })).rejects.toBeInstanceOf(LocalEditsError);
-		expect(trackAndCommit(recordOf(installedDir()))).toEqual({ track: "tag", commit: "fed9876" });
+		expect(trackAndCommit(recordOf(installedDir()))).toEqual({ track: "branch", commit: FED_SHA });
 	});
 
 	it("an install pinned to another commit at the same version replaces the copy", async () => {
-		mockGitHubDownload({ tagName: "fed9876", commitSha: "fed9876" });
+		mockGitHubDownload({ tagName: "fed9876", commitSha: FED_SHA });
 		await install(parseInstallSource("owner/repo@fed9876"), { projectDir });
-		mockGitHubDownload({ tagName: "abc1234", commitSha: "abc1234" });
+		mockGitHubDownload({ tagName: "abc1234", commitSha: ABC_SHA });
 
 		const result = await install(parseInstallSource("owner/repo@abc1234"), { projectDir });
 
@@ -918,9 +955,9 @@ describe("install record", () => {
 	});
 
 	it("an install pinned to a commit replaces an unpinned copy at another commit", async () => {
-		mockGitHubDownload({ tagName: "fed9876", commitSha: "fed9876" });
+		mockGitHubDownload({ tagName: "fed9876", commitSha: FED_SHA });
 		await install(parseInstallSource("owner/repo"), { projectDir });
-		mockGitHubDownload({ tagName: "abc1234", commitSha: "abc1234" });
+		mockGitHubDownload({ tagName: "abc1234", commitSha: ABC_SHA });
 
 		const result = await install(parseInstallSource("owner/repo@abc1234"), { projectDir });
 
@@ -929,10 +966,10 @@ describe("install record", () => {
 	});
 
 	it("an install pinned to another commit refuses a locally edited copy", async () => {
-		mockGitHubDownload({ tagName: "fed9876", commitSha: "fed9876" });
+		mockGitHubDownload({ tagName: "fed9876", commitSha: FED_SHA });
 		await install(parseInstallSource("owner/repo@fed9876"), { projectDir });
 		fs.writeFileSync(path.join(installedDir(), "demo.lua"), "-- edited\n");
-		mockGitHubDownload({ tagName: "abc1234", commitSha: "abc1234" });
+		mockGitHubDownload({ tagName: "abc1234", commitSha: ABC_SHA });
 
 		await expect(install(parseInstallSource("owner/repo@abc1234"), { projectDir })).rejects.toBeInstanceOf(
 			LocalEditsError,
@@ -941,9 +978,9 @@ describe("install record", () => {
 	});
 
 	it("an update recorded unpinned keeps the record unpinned with the new commit", async () => {
-		mockGitHubDownload({ tagName: "fed9876", commitSha: "fed9876" });
+		mockGitHubDownload({ tagName: "fed9876", commitSha: FED_SHA });
 		await install(parseInstallSource("owner/repo"), { projectDir });
-		mockGitHubDownload({ tagName: "abc1234", commitSha: "abc1234" });
+		mockGitHubDownload({ tagName: "abc1234", commitSha: ABC_SHA });
 
 		const result = await install(parseInstallSource("owner/repo@abc1234"), { projectDir, recordSource: "owner/repo" });
 
@@ -951,41 +988,41 @@ describe("install record", () => {
 		const record = recordOf(installedDir());
 		expect(record.source).toBe("owner/repo");
 		expect(record).not.toHaveProperty("ref");
-		expect(trackAndCommit(record)).toEqual({ track: "tag", commit: "abc1234" });
+		expect(trackAndCommit(record)).toEqual({ track: "tag", commit: ABC_SHA });
 	});
 
 	it("an update keeps the record keys that Quarto Wizard does not own", async () => {
-		mockGitHubDownload({ tagName: "fed9876", commitSha: "fed9876" });
+		mockGitHubDownload({ tagName: "fed9876", commitSha: FED_SHA });
 		await install(parseInstallSource("owner/repo"), { projectDir });
 		const recordPath = path.join(installedDir(), SOURCE_RECORD_FILENAME);
 		const content = fs.readFileSync(recordPath, "utf-8");
 		fs.writeFileSync(recordPath, content + "other-tool:\n  pinned: true\nquarto-wizard:\n  future: kept\n");
-		mockGitHubDownload({ tagName: "abc1234", commitSha: "abc1234" });
+		mockGitHubDownload({ tagName: "abc1234", commitSha: ABC_SHA });
 
 		await install(parseInstallSource("owner/repo"), { projectDir });
 
 		const updated = fs.readFileSync(recordPath, "utf-8");
 		expect(updated).toContain("other-tool:\n  pinned: true\n");
-		expect(updated).toContain("track: tag\ncommit: abc1234\nfiles:");
+		expect(updated).toContain(`track: branch\ncommit: ${ABC_SHA}\nfiles:`);
 		expect(updated).toContain("quarto-wizard:\n  future: kept\n");
 	});
 
 	it("a forced install keeps the keys of a record it cannot read", async () => {
-		mockGitHubDownload({ tagName: "fed9876", commitSha: "fed9876" });
+		mockGitHubDownload({ tagName: "fed9876", commitSha: FED_SHA });
 		await install(parseInstallSource("owner/repo"), { projectDir });
 		const recordPath = path.join(installedDir(), SOURCE_RECORD_FILENAME);
 		fs.writeFileSync(recordPath, "version: 1\nother-tool: kept\n");
-		mockGitHubDownload({ tagName: "abc1234", commitSha: "abc1234" });
+		mockGitHubDownload({ tagName: "abc1234", commitSha: ABC_SHA });
 
 		await install(parseInstallSource("owner/repo"), { projectDir, force: true });
 
 		expect(fs.readFileSync(recordPath, "utf-8")).toContain("other-tool: kept\n");
-		expect(trackAndCommit(recordOf(installedDir()))).toEqual({ track: "tag", commit: "abc1234" });
+		expect(trackAndCommit(recordOf(installedDir()))).toEqual({ track: "branch", commit: ABC_SHA });
 	});
 
 	it("a Quarto Wizard 3 copy at the same commit is unchanged", async () => {
 		writeQuartoWizard3Copy("owner/repo@fed9876");
-		mockGitHubDownload({ tagName: "fed9876", commitSha: "fed9876" });
+		mockGitHubDownload({ tagName: "fed9876", commitSha: FED_SHA });
 
 		const result = await install(parseInstallSource("owner/repo@FED9876abc"), { projectDir });
 
@@ -995,7 +1032,7 @@ describe("install record", () => {
 
 	it("a Quarto Wizard 3 copy at another commit is replaced", async () => {
 		writeQuartoWizard3Copy("owner/repo@fed9876");
-		mockGitHubDownload({ tagName: "abc1234", commitSha: "abc1234" });
+		mockGitHubDownload({ tagName: "abc1234", commitSha: ABC_SHA });
 
 		const result = await install(parseInstallSource("owner/repo@abc1234"), { projectDir });
 
@@ -1063,7 +1100,7 @@ describe("install record", () => {
 			expect(trackAndCommit(record)).toEqual({ track: "tag" });
 		});
 
-		it("an explicit commit records the commit in tag mode without a separate commit", async () => {
+		it("an explicit commit records commit mode and the full commit", async () => {
 			mockGitHubDownload({ tagName: "fed9876", commitSha: SHA, fromTag: false });
 
 			await install(parseInstallSource("owner/repo@fed9876"), { projectDir });
@@ -1071,10 +1108,10 @@ describe("install record", () => {
 			const record = recordOf(installedDir());
 			expect(record.source).toBe("owner/repo@fed9876");
 			expect(record.ref).toBe("fed9876");
-			expect(trackAndCommit(record)).toEqual({ track: "tag" });
+			expect(trackAndCommit(record)).toEqual({ track: "commit", commit: SHA });
 		});
 
-		it("tag mode without a version tag records the default branch head commit", async () => {
+		it("tag mode without a version tag records branch mode and the default branch head commit", async () => {
 			mockGitHubDownload({ tagName: "fed9876", commitSha: SHA, fromTag: false });
 
 			await install(parseInstallSource("owner/repo"), { projectDir });
@@ -1082,7 +1119,7 @@ describe("install record", () => {
 			const record = recordOf(installedDir());
 			expect(record.source).toBe("owner/repo");
 			expect(record).not.toHaveProperty("ref");
-			expect(trackAndCommit(record)).toEqual({ track: "tag", commit: SHA });
+			expect(trackAndCommit(record)).toEqual({ track: "branch", commit: SHA });
 		});
 
 		it("an explicit branch without a resolved commit records the branch mode and no commit", async () => {
@@ -1185,25 +1222,150 @@ describe("install record", () => {
 			expect(trackAndCommit(recordOf(installedDir()))).toEqual({ track: "tag", commit: SHA });
 		});
 
-		it("a record source pinned to the downloaded commit records no separate commit", async () => {
+		it("a record source pinned to the downloaded commit also records the full commit", async () => {
 			mockGitHubDownload({ tagName: "fed9876", commitSha: SHA, fromTag: false });
 
 			await install(parseInstallSource(`owner/repo@${SHA}`), { projectDir, recordSource: "owner/repo@fed9876" });
 
 			const record = recordOf(installedDir());
 			expect(record.ref).toBe("fed9876");
-			expect(trackAndCommit(record)).toEqual({ track: "tag" });
+			expect(trackAndCommit(record)).toEqual({ track: "tag", commit: SHA });
 		});
 
 		it("a reinstall at the full commit of a seven-character record is unchanged", async () => {
-			mockGitHubDownload({ tagName: "fed9876", commitSha: "fed9876", fromTag: false });
+			mockGitHubDownload({ tagName: "fed9876", commitSha: SHA, fromTag: false });
 			await install(parseInstallSource("owner/repo"), { projectDir });
+			const recordPath = path.join(installedDir(), SOURCE_RECORD_FILENAME);
+			fs.writeFileSync(recordPath, fs.readFileSync(recordPath, "utf-8").replace(`commit: ${SHA}`, "commit: fed9876"));
 			fs.writeFileSync(path.join(installedDir(), "demo.lua"), "-- edited\n");
 			mockGitHubDownload({ tagName: "fed9876", commitSha: SHA, fromTag: false });
 
 			const result = await install(parseInstallSource("owner/repo"), { projectDir });
 
 			expect(result.unchanged).toBe(true);
+		});
+	});
+
+	describe("record rules", () => {
+		const ARCHIVE_SHA = "0123456789abcdef0123456789abcdef01234567";
+		const HEAD_SHA = "fed9876543210fedcba9876543210fedcba98765";
+
+		it("records the latest tag in tag mode", async () => {
+			mockGitHubDownload({ tagName: "v1.2.0", fromTag: true, archiveCommit: ARCHIVE_SHA });
+
+			await install(parseInstallSource("owner/repo"), { projectDir });
+
+			const record = recordOf(installedDir());
+			expect(record.ref).toBe("v1.2.0");
+			expect(trackAndCommit(record)).toEqual({ track: "tag", commit: ARCHIVE_SHA });
+		});
+
+		it("records the default branch when no version tag exists", async () => {
+			mockGitHubDownload({ tagName: "fed9876", commitSha: HEAD_SHA, fromTag: false, archiveCommit: HEAD_SHA });
+
+			await install(parseInstallSource("owner/repo"), { projectDir, track: "tag" });
+
+			const record = recordOf(installedDir());
+			expect(record).not.toHaveProperty("ref");
+			expect(trackAndCommit(record)).toEqual({ track: "branch", commit: HEAD_SHA });
+		});
+
+		it("records the default branch in branch mode", async () => {
+			mockGitHubDownload({ tagName: "fed9876", commitSha: HEAD_SHA, fromTag: false, archiveCommit: HEAD_SHA });
+
+			await install(parseInstallSource("owner/repo"), { projectDir, track: "branch" });
+
+			const record = recordOf(installedDir());
+			expect(record).not.toHaveProperty("ref");
+			expect(trackAndCommit(record)).toEqual({ track: "branch", commit: HEAD_SHA });
+		});
+
+		it("records an explicit tag", async () => {
+			mockGitHubDownload({ tagName: "v1.2.0", fromTag: true, archiveCommit: ARCHIVE_SHA });
+
+			await install(parseInstallSource("owner/repo@v1.2.0"), { projectDir });
+
+			const record = recordOf(installedDir());
+			expect(record.ref).toBe("v1.2.0");
+			expect(trackAndCommit(record)).toEqual({ track: "tag", commit: ARCHIVE_SHA });
+		});
+
+		it("records an explicit branch", async () => {
+			mockGitHubDownload({ tagName: "dev", commitSha: HEAD_SHA, fromTag: false, archiveCommit: HEAD_SHA });
+
+			await install(parseInstallSource("owner/repo@dev"), { projectDir });
+
+			const record = recordOf(installedDir());
+			expect(record.ref).toBe("dev");
+			expect(trackAndCommit(record)).toEqual({ track: "branch", commit: HEAD_SHA });
+		});
+
+		it("records a short commit pin with the full commit", async () => {
+			mockGitHubDownload({ tagName: "0123456", commitSha: "0123456", fromTag: false, archiveCommit: ARCHIVE_SHA });
+
+			await install(parseInstallSource("owner/repo@0123456"), { projectDir });
+
+			const record = recordOf(installedDir());
+			expect(record.source).toBe("owner/repo@0123456");
+			expect(record.ref).toBe("0123456");
+			expect(trackAndCommit(record)).toEqual({ track: "commit", commit: ARCHIVE_SHA });
+		});
+
+		it("records the commit of a url archive", async () => {
+			const archivePath = await commentedZip(ARCHIVE_SHA);
+			vi.mocked(downloadFromUrl).mockResolvedValue(archivePath);
+
+			await install(parseInstallSource("https://example.com/demo.zip"), { projectDir });
+
+			const record = recordOf(path.join(projectDir, "_extensions", "demo"));
+			expect(record.kind).toBe("url");
+			expect(record).not.toHaveProperty("ref");
+			expect(trackAndCommit(record)).toEqual({ commit: ARCHIVE_SHA });
+		});
+
+		it("records the commit of a local archive", async () => {
+			const archivePath = await commentedZip(ARCHIVE_SHA);
+
+			await install(parseInstallSource(archivePath), { projectDir });
+
+			const record = recordOf(path.join(projectDir, "_extensions", "demo"));
+			expect(record.kind).toBe("local-archive");
+			expect(trackAndCommit(record)).toEqual({ commit: ARCHIVE_SHA });
+		});
+
+		it("records no commit for a local directory", async () => {
+			const source = extensionSource(path.join(tempDir, "source"));
+
+			await install(parseInstallSource(source), { projectDir });
+
+			const record = recordOf(path.join(projectDir, "_extensions", "demo"));
+			expect(record.kind).toBe("local-dir");
+			expect(trackAndCommit(record)).toEqual({});
+		});
+
+		it("installs without a commit when none is known", async () => {
+			mockGitHubDownload({ tagName: "v1.2.0", fromTag: true });
+
+			const result = await install(parseInstallSource("owner/repo@v1.2.0"), { projectDir });
+
+			expect(result.success).toBe(true);
+			expect(trackAndCommit(recordOf(installedDir()))).toEqual({ track: "tag" });
+		});
+
+		it("records no commit when the resolver has only a short commit and the archive none", async () => {
+			mockGitHubDownload({ tagName: "0123456", commitSha: "0123456", fromTag: false });
+
+			await install(parseInstallSource("owner/repo@0123456"), { projectDir });
+
+			expect(trackAndCommit(recordOf(installedDir()))).toEqual({ track: "commit" });
+		});
+
+		it("records the commit of the archive over the commit of the resolver", async () => {
+			mockGitHubDownload({ tagName: "dev", commitSha: HEAD_SHA, fromTag: false, archiveCommit: ARCHIVE_SHA });
+
+			await install(parseInstallSource("owner/repo@dev"), { projectDir });
+
+			expect(trackAndCommit(recordOf(installedDir()))).toEqual({ track: "branch", commit: ARCHIVE_SHA });
 		});
 	});
 
