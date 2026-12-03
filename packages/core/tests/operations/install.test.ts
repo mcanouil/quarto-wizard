@@ -25,6 +25,7 @@ import { resolveExtensionId } from "../../src/operations/internal.js";
 import { downloadGitHubArchive, downloadFromUrl } from "../../src/github/download.js";
 import {
 	createSubdirectoryRepositoryArchive,
+	SUBDIRECTORY_REPOSITORY_FILES,
 	SUBDIRECTORY_REPOSITORY_TAG,
 } from "../fixtures/subdirectory-repository.js";
 
@@ -1328,6 +1329,59 @@ describe("install record", () => {
 			expect(record.source).toBe("owner/repo@0123456");
 			expect(record.ref).toBe("0123456");
 			expect(trackAndCommit(record)).toEqual({ track: "commit", commit: ARCHIVE_SHA });
+		});
+
+		it("a subdirectory source in branch mode keeps its path commit over the archive commit", async () => {
+			const workDir = fs.mkdtempSync(path.join(tempDir, "archive-"));
+			const wrapper = "repo-main";
+			for (const [relativePath, content] of Object.entries(SUBDIRECTORY_REPOSITORY_FILES)) {
+				const fullPath = path.join(workDir, wrapper, relativePath);
+				fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+				fs.writeFileSync(fullPath, content);
+			}
+			const archivePath = path.join(workDir, "repo.zip");
+			await new Promise<void>((resolve, reject) => {
+				const output = fs.createWriteStream(archivePath);
+				const archive = new ZipArchive({ comment: HEAD_SHA });
+				output.on("close", () => resolve());
+				archive.on("error", reject);
+				archive.pipe(output);
+				archive.directory(path.join(workDir, wrapper), wrapper);
+				archive.finalize();
+			});
+			vi.mocked(downloadGitHubArchive).mockImplementation(async () => ({
+				archivePath,
+				tagName: "fed9876",
+				commitSha: ARCHIVE_SHA,
+				fromTag: false,
+				format: "zip",
+			}));
+
+			await install(parseInstallSource("owner/repo/b"), { projectDir, track: "branch" });
+
+			const record = recordOf(path.join(projectDir, "_extensions", "owner", "y"));
+			expect(trackAndCommit(record)).toEqual({ track: "branch", commit: ARCHIVE_SHA });
+		});
+
+		it("a local archive reinstall over a record that names no commit is unchanged", async () => {
+			const archivePath = await commentedZip(ARCHIVE_SHA);
+			await install(parseInstallSource(archivePath), { projectDir });
+			const dir = path.join(projectDir, "_extensions", "demo");
+			const recordPath = path.join(dir, SOURCE_RECORD_FILENAME);
+			fs.writeFileSync(
+				recordPath,
+				fs
+					.readFileSync(recordPath, "utf-8")
+					.split("\n")
+					.filter((line) => !line.startsWith("commit:"))
+					.join("\n"),
+			);
+			fs.writeFileSync(path.join(dir, "demo.lua"), "-- edited\n");
+
+			const result = await install(parseInstallSource(archivePath), { projectDir });
+
+			expect(result.unchanged).toBe(true);
+			expect(fs.readFileSync(path.join(dir, "demo.lua"), "utf-8")).toBe("-- edited\n");
 		});
 
 		it("records the commit of a url archive", async () => {

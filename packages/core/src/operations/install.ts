@@ -17,6 +17,7 @@ import {
 	formatGitHubLocator,
 	parseGitHubLocator,
 	recordedCommit,
+	recordedTrack,
 	shortCommit,
 	splitSourceRef,
 } from "../types/manifest.js";
@@ -445,7 +446,10 @@ export async function install(source: InstallSource, options: InstallOptions): P
 			track,
 			tagName,
 			fromTag,
-			commit: archiveCommit ?? parseArchiveCommit(commitSha),
+			commit:
+				source.type === "github" && source.subdirectory
+					? (parseArchiveCommit(commitSha) ?? archiveCommit)
+					: (archiveCommit ?? parseArchiveCommit(commitSha)),
 			isDirectory: archiveStats.isDirectory(),
 		});
 
@@ -851,7 +855,7 @@ function movesToAnotherCommit(
 		return false;
 	}
 	const current = installedCommit(installedRecord, installed);
-	return current === null ? recordData.track !== "tag" : current !== incoming;
+	return current === null ? recordedTrack(recordData) !== "tag" : current !== incoming;
 }
 
 /**

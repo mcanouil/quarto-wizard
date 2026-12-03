@@ -1621,6 +1621,21 @@ describe("checkForUpdates", () => {
 			expect(found?.target.recordSource).toBe("quarto-ext/fontawesome");
 		});
 
+		it("keeps an install of an explicit tag on tags when the repository has no usable version tag", async () => {
+			setupRecordedExtension(
+				"quarto-ext",
+				"fontawesome",
+				"1.0.0",
+				githubRecord("quarto-ext/fontawesome@v1.0.0-beta", "tag", INSTALLED_COMMIT),
+			);
+			vi.mocked(fetchTags).mockResolvedValue([tag("nightly")]);
+			vi.mocked(fetchDefaultBranchHead).mockResolvedValue(LATEST_COMMIT);
+
+			const result = await checkForUpdates({ projectDirs: [tempDir], source: "github" });
+
+			expect(result.updates).toHaveLength(0);
+		});
+
 		it("follows the default branch on GitHub when a stable install sees only prerelease tags", async () => {
 			setupRecordedExtension(
 				"quarto-ext",
