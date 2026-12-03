@@ -226,7 +226,9 @@ export function createFileSelectionCallback(): (
 					}
 
 					items.push({
-						label: `${"    ".repeat(depth)}$(folder) ${node.name}/`,
+						label: `${"    ".repeat(depth)}${node.name}/`,
+						iconPath: vscode.ThemeIcon.Folder,
+						resourceUri: vscode.Uri.from({ scheme: "file", path: `/${node.path}` }),
 						path: node.path,
 						isDirectory: true,
 						depth,
@@ -280,7 +282,9 @@ export function createFileSelectionCallback(): (
 						const description = statusParts.join(" · ");
 
 						items.push({
-							label: `${"    ".repeat(fileDepth)}$(file) ${fileName}`,
+							label: `${"    ".repeat(fileDepth)}${fileName}`,
+							iconPath: vscode.ThemeIcon.File,
+							resourceUri: vscode.Uri.from({ scheme: "file", path: `/${filePath}` }),
 							path: filePath,
 							isDirectory: false,
 							depth: fileDepth,
@@ -305,29 +309,30 @@ export function createFileSelectionCallback(): (
 		// Create QuickPick
 		const quickPick = vscode.window.createQuickPick<TreeQuickPickItem>();
 		quickPick.title = "Select Template Files to Copy";
-		quickPick.placeholder = "Select files/folders to copy (Space to toggle, Enter to confirm, Escape to cancel)";
+		quickPick.placeholder = "Select files and folders to copy";
+		quickPick.prompt = "Space to toggle, Enter to confirm, Escape to cancel";
 		quickPick.canSelectMany = true;
 		quickPick.items = items;
 		quickPick.selectedItems = items.filter((item) => item.picked);
 
 		// Add buttons for convenience
+		const expandToggle: vscode.QuickInputButton = {
+			iconPath: new vscode.ThemeIcon("expand-all"),
+			tooltip: "Expand/Collapse All",
+			toggle: { checked: false },
+		};
 		quickPick.buttons = [
 			{
 				iconPath: new vscode.ThemeIcon("check-all"),
 				tooltip: "Select All",
+				location: vscode.QuickInputButtonLocation.Inline,
 			},
 			{
 				iconPath: new vscode.ThemeIcon("close-all"),
 				tooltip: "Deselect All",
+				location: vscode.QuickInputButtonLocation.Inline,
 			},
-			{
-				iconPath: new vscode.ThemeIcon("expand-all"),
-				tooltip: "Expand All",
-			},
-			{
-				iconPath: new vscode.ThemeIcon("collapse-all"),
-				tooltip: "Collapse All",
-			},
+			expandToggle,
 		];
 
 		// Track previous selection for directory toggle detection
@@ -374,14 +379,12 @@ export function createFileSelectionCallback(): (
 				} else if (button.tooltip === "Deselect All") {
 					selectedPaths.clear();
 					rebuildItems();
-				} else if (button.tooltip === "Expand All") {
-					collapsedDirs.clear();
-					rebuildItems();
-				} else if (button.tooltip === "Collapse All") {
-					// Collapse all directories
-					for (const item of items) {
-						if (item.isDirectory && item.hasChildren) {
-							collapsedDirs.add(item.path);
+				} else if (button.toggle) {
+					if (button.toggle.checked) {
+						collapsedDirs.clear();
+					} else {
+						for (const dirPath of collectDirectoryPaths(root)) {
+							collapsedDirs.add(dirPath);
 						}
 					}
 					rebuildItems();
