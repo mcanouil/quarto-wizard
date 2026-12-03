@@ -62,16 +62,16 @@ export async function extractTar(
 					securityError = error instanceof SecurityError ? error : new SecurityError(String(error));
 					return false;
 				}
-				if ("type" in entry && (entry.type === "SymbolicLink" || entry.type === "Link")) {
+				if (entry.type === "SymbolicLink" || entry.type === "Link") {
 					const linkType = entry.type === "SymbolicLink" ? "symbolic link" : "hard link";
 					securityError = new SecurityError(`Archive contains a ${linkType} ("${entryPath}"), which is not permitted.`);
 					return false;
 				}
 				return true;
 			},
-			onReadEntry: (entry) => {
+			// tar 8 calls onEntry before filter, so a failure found here also refuses the entry.
+			onEntry: (entry) => {
 				if (securityError) {
-					entry.resume();
 					return;
 				}
 
@@ -80,7 +80,6 @@ export async function extractTar(
 					securityError = new SecurityError(
 						`Archive contains too many entries: ${entryCount} > ${MAX_FILE_COUNT}. This may indicate a file bomb.`,
 					);
-					entry.resume();
 					return;
 				}
 
@@ -90,7 +89,6 @@ export async function extractTar(
 					securityError = new SecurityError(
 						`Archive exceeds maximum size: ${formatSize(totalSize)} > ${formatSize(maxSize)}`,
 					);
-					entry.resume();
 					return;
 				}
 
@@ -101,7 +99,6 @@ export async function extractTar(
 						securityError = new SecurityError(
 							`Suspicious compression ratio detected: ${ratio.toFixed(1)}:1. ` + "This may indicate a tar bomb.",
 						);
-						entry.resume();
 						return;
 					}
 				}
@@ -117,9 +114,8 @@ export async function extractTar(
 			},
 		});
 	} catch (error) {
-		// A security violation aborts the extraction by returning false from `filter`,
-		// which can leave the gzip stream partially consumed. node-tar then surfaces a
-		// late Z_STREAM_ERROR from minizlib. Prefer the original security failure.
+		// A security violation makes `filter` refuse every later entry, and node-tar can
+		// still fail on the rest of the stream. Prefer the original security failure.
 		if (!securityError) {
 			throw error;
 		}
