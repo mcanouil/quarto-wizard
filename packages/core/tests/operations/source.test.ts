@@ -25,7 +25,7 @@ vi.mock("../../src/github/releases.js", async () => {
 
 import { fetchRawFile } from "../../src/github/raw.js";
 import { fetchDefaultBranchHead, fetchLatestCommit, fetchReleases, fetchTags } from "../../src/github/releases.js";
-import { NetworkError, RepositoryNotFoundError } from "../../src/errors.js";
+import { NetworkError, NoVersionTagError, RepositoryNotFoundError } from "../../src/errors.js";
 
 const FULL_SHA = "abcdef0123456789abcdef0123456789abcdef01";
 const PATH_SHA = "1234567890abcdef1234567890abcdef12345678";
@@ -93,11 +93,25 @@ describe("reinstallTarget", () => {
 		expect(reinstallTarget(installed("o/ext@dev"))).toEqual({ source: githubSource("o/ext@dev"), track: "tag" });
 	});
 
-	it("installs the recorded commit of a tag-mode install without a version tag", () => {
+	it("installs the latest tag in tag mode, even when the record names a commit", () => {
 		expect(reinstallTarget(installed("o/ext", { track: "tag", commit: FULL_SHA }))).toEqual({
-			source: githubSource(`o/ext@${FULL_SHA}`),
-			recordSource: "o/ext",
+			source: githubSource("o/ext"),
 			track: "tag",
+		});
+	});
+
+	it("reinstalls the recorded commit of a pinned install", () => {
+		expect(reinstallTarget(installed("o/ext@abc1234", { track: "commit", commit: FULL_SHA }))).toEqual({
+			source: githubSource(`o/ext@${FULL_SHA}`),
+			recordSource: "o/ext@abc1234",
+			track: "commit",
+		});
+	});
+
+	it("reinstalls the pinned ref of a pinned install that recorded no commit", () => {
+		expect(reinstallTarget(installed("o/ext@abc1234", { track: "commit" }))).toEqual({
+			source: { type: "github", owner: "o", repo: "ext", version: { type: "commit", commit: "abc1234" } },
+			track: "commit",
 		});
 	});
 
@@ -116,7 +130,7 @@ describe("reinstallTarget", () => {
 		});
 	});
 
-	it("installs the recorded commit in branch mode and keeps the recorded source", () => {
+	it("reinstalls the recorded commit in branch mode", () => {
 		expect(reinstallTarget(installed("o/ext", { track: "branch", commit: FULL_SHA }))).toEqual({
 			source: githubSource(`o/ext@${FULL_SHA}`),
 			recordSource: "o/ext",
@@ -170,7 +184,7 @@ describe("planSourceChange", () => {
 	});
 
 	it("targets the default branch head from tag mode and drops the tag", async () => {
-		const change = await planSourceChange(installed("o/ext@v1.4.0", { track: "tag" }), {});
+		const change = await planSourceChange(installed("o/ext@v1.4.0", { track: "tag" }), { to: "branch" });
 		expect(change).toEqual({
 			source: githubSource(`o/ext@${FULL_SHA}`),
 			recordSource: "o/ext",
@@ -181,20 +195,15 @@ describe("planSourceChange", () => {
 		});
 	});
 
-	it("treats a q2-written record as tag mode", async () => {
-		const change = await planSourceChange(installed("o/ext"), {});
-		expect(change?.track).toBe("branch");
-	});
-
 	it("uses the head for a root source", async () => {
-		const change = await planSourceChange(installed("o/ext"), {});
+		const change = await planSourceChange(installed("o/ext"), { to: "branch" });
 		expect(fetchLatestCommit).not.toHaveBeenCalled();
 		expect(change?.source).toEqual(githubSource(`o/ext@${FULL_SHA}`));
 	});
 
 	it("uses the path commit at the head for a subdirectory", async () => {
 		vi.mocked(fetchLatestCommit).mockResolvedValue(PATH_SHA);
-		const change = await planSourceChange(installed("o/ext/sub"), {});
+		const change = await planSourceChange(installed("o/ext/sub"), { to: "branch" });
 		expect(fetchLatestCommit).toHaveBeenCalledWith("o", "ext", expect.objectContaining({ path: "sub", ref: FULL_SHA }));
 		expect(change?.source).toEqual(githubSource(`o/ext/sub@${PATH_SHA}`));
 		expect(change?.targetLabel).toBe("default branch @ 1234567");
@@ -202,13 +211,15 @@ describe("planSourceChange", () => {
 
 	it("falls back to the head when the path lookup fails", async () => {
 		vi.mocked(fetchLatestCommit).mockRejectedValue(new NetworkError("HTTP 500", { statusCode: 500 }));
-		const change = await planSourceChange(installed("o/ext/sub"), {});
+		const change = await planSourceChange(installed("o/ext/sub"), { to: "branch" });
 		expect(change?.source).toEqual(githubSource(`o/ext/sub@${FULL_SHA}`));
 	});
 
 	it("fails when the head lookup fails", async () => {
 		vi.mocked(fetchDefaultBranchHead).mockRejectedValue(new RepositoryNotFoundError("Repository not found: o/ext"));
-		await expect(planSourceChange(installed("o/ext"), {})).rejects.toBeInstanceOf(RepositoryNotFoundError);
+		await expect(planSourceChange(installed("o/ext"), { to: "branch" })).rejects.toBeInstanceOf(
+			RepositoryNotFoundError,
+		);
 	});
 
 	it("targets the latest tag from branch mode and drops an explicit branch", async () => {
@@ -238,16 +249,39 @@ describe("planSourceChange", () => {
 
 	it("ignores prereleases for a stable install", async () => {
 		vi.mocked(fetchTags).mockResolvedValue([tag("v2.0.0-beta.1"), tag("v1.5.0")]);
-		const change = await planSourceChange(installed("o/ext", { track: "branch", commit: FULL_SHA }), {});
+		const change = await planSourceChange(installed("o/ext", { track: "branch", commit: FULL_SHA }), { to: "tag" });
 		expect(change?.targetLabel).toBe("v1.5.0");
 	});
 
-	it("installs the head in tag mode when the repository has no version tag", async () => {
-		const change = await planSourceChange(installed("o/ext", { track: "branch", commit: FULL_SHA }), {});
+	it("refuses tag mode when the repository has no version tag", async () => {
+		const pending = planSourceChange(installed("o/ext", { track: "branch", commit: FULL_SHA }), { to: "tag" });
+		await expect(pending).rejects.toBeInstanceOf(NoVersionTagError);
+		await expect(pending).rejects.toThrow("o/ext has no version tag yet.");
+		expect(fetchDefaultBranchHead).not.toHaveBeenCalled();
+	});
+
+	it("switches a pinned install to the latest tag", async () => {
+		vi.mocked(fetchTags).mockResolvedValue([tag("v1.5.0")]);
+		const change = await planSourceChange(installed("o/ext@abc1234", { track: "commit", commit: FULL_SHA }), {
+			to: "tag",
+		});
+		expect(change).toEqual({
+			source: githubSource("o/ext@v1.5.0"),
+			track: "tag",
+			targetLabel: "v1.5.0",
+			currentVersion: "1.4.0",
+			isDowngrade: false,
+		});
+	});
+
+	it("switches a pinned install to the default branch head", async () => {
+		const change = await planSourceChange(installed("o/ext@abc1234", { track: "commit", commit: FULL_SHA }), {
+			to: "branch",
+		});
 		expect(change).toEqual({
 			source: githubSource(`o/ext@${FULL_SHA}`),
 			recordSource: "o/ext",
-			track: "tag",
+			track: "branch",
 			targetLabel: "default branch @ abcdef0",
 			currentVersion: "1.4.0",
 			isDowngrade: false,
@@ -307,13 +341,15 @@ describe("planSourceChange", () => {
 
 	it("lower-cases the head commit in the source", async () => {
 		vi.mocked(fetchDefaultBranchHead).mockResolvedValue(FULL_SHA.toUpperCase());
-		const change = await planSourceChange(installed("o/ext"), {});
+		const change = await planSourceChange(installed("o/ext"), { to: "branch" });
 		expect(change?.source).toEqual(githubSource(`o/ext@${FULL_SHA}`));
 		expect(change?.targetLabel).toBe("default branch @ abcdef0");
 	});
 
 	it("returns null for a source that is not on GitHub", async () => {
-		expect(await planSourceChange(installed("https://example.test/ext.zip", { kind: "url" }), {})).toBeNull();
+		expect(
+			await planSourceChange(installed("https://example.test/ext.zip", { kind: "url" }), { to: "branch" }),
+		).toBeNull();
 		expect(fetchDefaultBranchHead).not.toHaveBeenCalled();
 	});
 });

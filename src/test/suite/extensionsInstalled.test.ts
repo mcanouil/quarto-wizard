@@ -703,10 +703,10 @@ suite("Extensions Installed Commands Test Suite", () => {
 			assert.deepStrictEqual(recorded, [{ source: `${UNPINNED_ID}@v1.3.0`, recordSource: undefined, track: "tag" }]);
 		});
 
-		test("reinstall installs the recorded commit and records the source without a ref", async () => {
+		test("reinstall in tag mode installs the latest tag, even when the record names a commit", async () => {
 			await runCommand("reinstall", await unpinnedItem(UNPINNED_ID, "fed9876"));
 
-			assert.deepStrictEqual(recorded, [{ source: `${UNPINNED_ID}@fed9876`, recordSource: UNPINNED_ID, track: "tag" }]);
+			assert.deepStrictEqual(recorded, [{ source: UNPINNED_ID, recordSource: undefined, track: "tag" }]);
 		});
 
 		test("reinstall of a tagged extension installs the source as recorded", async () => {
@@ -828,23 +828,15 @@ suite("Extensions Installed Commands Test Suite", () => {
 			);
 		});
 
-		test("a repository with no version tag asks without claiming a tag", async () => {
+		test("a repository with no version tag says so and changes nothing", async () => {
 			stubNetwork({ repositories: { [SWITCH_ID]: { latestCommit: HEAD } } });
 
 			await runCommand("changeUpdateSource", await switchItem(SWITCH_ID, { track: "branch", commit: HEAD }));
 
-			assert.deepStrictEqual(
-				dialogs.map((dialog) => dialog.message),
-				[
-					`Switch "${SWITCH_ID}" to the latest tag: the repository has no version tag yet, so install default branch @ fed9876 (now 1.0.0)?`,
-				],
-			);
-			assert.ok(
-				messages.includes(
-					`Extension "${SWITCH_ID}" now updates from the latest tag, and follows the default branch until the first version tag.`,
-				),
-				messages.join("\n"),
-			);
+			assert.deepStrictEqual(dialogs, []);
+			assert.deepStrictEqual(installs, []);
+			assert.deepStrictEqual(errors, []);
+			assert.ok(messages.includes(`${SWITCH_ID} has no version tag yet.`), messages.join("\n"));
 		});
 
 		test("branch to tag asks with the exact copy and installs the latest tag", async () => {

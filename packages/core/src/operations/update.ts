@@ -391,6 +391,9 @@ function toCandidate(extension: InstalledExtension, projectDir: string): UpdateC
 	}
 
 	const track = recordedTrack(extension.record);
+	if (track === "commit") {
+		return null;
+	}
 	const commit = extension.record?.commit;
 	// A branch ref is never a commit, even when its name looks like one.
 	const branchCommit = commit ? shortCommit(commit) : null;

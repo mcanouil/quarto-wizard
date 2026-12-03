@@ -86,6 +86,23 @@ export class LocalEditsError extends ExtensionError {
 }
 
 /**
+ * Error thrown when a change to tag mode finds no version tag in the repository.
+ */
+export class NoVersionTagError extends ExtensionError {
+	/** Repository, as "owner/repo". */
+	readonly repository: string;
+
+	constructor(repository: string) {
+		super(`${repository} has no version tag yet.`, {
+			code: "NO_VERSION_TAG",
+			suggestion: "Keep the current update source until the repository publishes a version tag",
+		});
+		this.name = "NoVersionTagError";
+		this.repository = repository;
+	}
+}
+
+/**
  * Error when authentication is required or failed.
  */
 export class AuthenticationError extends QuartoWizardError {

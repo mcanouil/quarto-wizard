@@ -185,7 +185,7 @@ describe("checkForUpdates", () => {
 	}
 
 	/** Install record of a GitHub source, with its update mode and its commit when set. */
-	function githubRecord(source: string, track: "tag" | "branch", commit?: string): string {
+	function githubRecord(source: string, track: "tag" | "branch" | "commit", commit?: string): string {
 		const ref = source.includes("@") ? `ref: ${source.slice(source.lastIndexOf("@") + 1)}\n` : "";
 		const commitLine = commit ? `commit: ${commit}\n` : "";
 		return `version: 1\nsource: ${source}\nkind: github\n${ref}track: ${track}\n${commitLine}files: {}\n`;
@@ -1755,6 +1755,31 @@ describe("checkForUpdates", () => {
 			expect(fetchReleases).toHaveBeenCalledTimes(1);
 			expect(fetchLatestCommit).not.toHaveBeenCalled();
 			expect(result.updates).toHaveLength(0);
+		});
+	});
+
+	describe("pinned to a commit", () => {
+		const PINNED_COMMIT = "abc1234567890abcdef1234567890abcdef12345";
+
+		it("skips a pinned install", async () => {
+			setupRecordedExtension(
+				"quarto-ext",
+				"fontawesome",
+				"1.0.0",
+				githubRecord("quarto-ext/fontawesome@abc1234", "commit", PINNED_COMMIT),
+			);
+			vi.mocked(fetchReleases).mockResolvedValue([release("v2.0.0")]);
+			vi.mocked(fetchTags).mockResolvedValue([tag("v2.0.0")]);
+			vi.mocked(fetchDefaultBranchHead).mockResolvedValue("def5678901234567890abcdef1234567890abcd");
+
+			const result = await checkForUpdates({ projectDirs: [tempDir], auth: TOKEN });
+
+			expect(result.updates).toHaveLength(0);
+			expect(result.checkFailure).toBeUndefined();
+			expect(result.repositoryFailures).toEqual([]);
+			expect(fetchReleases).not.toHaveBeenCalled();
+			expect(fetchTags).not.toHaveBeenCalled();
+			expect(fetchDefaultBranchHead).not.toHaveBeenCalled();
 		});
 	});
 

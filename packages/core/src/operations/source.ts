@@ -26,6 +26,7 @@ import { fetchRawFile } from "../github/raw.js";
 import { installedVersionFloor, readSubdirectoryVersion } from "./versions.js";
 import type { GitHubOptions } from "../github/releases.js";
 import { resolveDefaultBranchCommit } from "../github/resolve.js";
+import { NoVersionTagError } from "../errors.js";
 
 /**
  * What an install of a GitHub extension downloads and what it records.
@@ -65,7 +66,6 @@ export interface SourceChange extends InstallTarget {
 interface GitHubSource {
 	locator: GitHubLocator;
 	base: string;
-	hasRef: boolean;
 }
 
 function parseGitHubSource(extension: InstalledExtension): GitHubSource | null {
@@ -78,17 +78,17 @@ function parseGitHubSource(extension: InstalledExtension): GitHubSource | null {
 	if (sourceType !== "github" && sourceType !== "registry") {
 		return null;
 	}
-	const { base, hasRef } = splitSourceRef(source);
+	const { base } = splitSourceRef(source);
 	const locator = tryParseGitHubLocator(base);
-	return locator ? { locator, base, hasRef } : null;
+	return locator ? { locator, base } : null;
 }
 
 /**
  * Compute the target of a reinstall, which keeps the update mode and the files.
  *
- * In tag mode it installs the recorded ref, or the recorded commit of an
- * install that had no version tag, or the latest tag when the record names
- * neither. In branch mode it installs the recorded commit.
+ * In tag mode it installs the recorded ref, or the latest tag when the record
+ * names none. In branch mode and for a pinned install it installs the recorded
+ * commit.
  *
  * @param extension - Installed extension
  * @returns Target to install, or null when the source is not on GitHub
@@ -104,6 +104,15 @@ export function reinstallTarget(extension: InstalledExtension): InstallTarget | 
 	const commit = extension.record?.commit;
 	const atCommit = (commitRef: string) => githubInstallSource(locator, { type: "commit", commit: commitRef });
 
+	if (track === "commit") {
+		if (commit) {
+			return { source: atCommit(commit), recordSource: source, track };
+		}
+		const { ref } = splitSourceRef(source);
+		if (ref !== undefined) {
+			return { source: atCommit(ref), track };
+		}
+	}
 	if (track === "branch") {
 		if (commit) {
 			return { source: atCommit(commit), recordSource: source, track };
@@ -113,10 +122,7 @@ export function reinstallTarget(extension: InstalledExtension): InstallTarget | 
 		const version: VersionSpec = ref === undefined ? { type: "latest" } : { type: "branch", branch: ref };
 		return { source: githubInstallSource(locator, version), track };
 	}
-	if (commit && !parsed.hasRef) {
-		return { source: atCommit(commit), recordSource: parsed.base, track };
-	}
-	return { source: githubInstallSource(locator, recordedVersion(source)), track };
+	return { source: githubInstallSource(locator, recordedVersion(source)), track: "tag" };
 }
 
 /**
@@ -137,19 +143,19 @@ function recordedVersion(source: string): VersionSpec {
 /**
  * Compute the target of a change of update source.
  *
- * Tag to branch targets the head of the default branch. Branch to tag targets
- * the latest version tag, which can be below the installed version, and drops
- * an explicit branch. A repository without a version tag targets the head of
- * the default branch in tag mode, as a first install in tag mode would.
+ * Branch mode targets the head of the default branch. Tag mode targets the
+ * latest version tag, which can be below the installed version, and drops an
+ * explicit branch or a pinned commit.
  *
  * @param extension - Installed extension
- * @param options - GitHub options
+ * @param options - GitHub options, and the update mode to change to
  * @returns Target to install, or null when the source is not on GitHub
+ * @throws NoVersionTagError when tag mode finds no version tag in the repository
  * @throws RepositoryNotFoundError or NetworkError when the head of the default branch cannot be read
  */
 export async function planSourceChange(
 	extension: InstalledExtension,
-	options: GitHubOptions,
+	options: GitHubOptions & { to: "tag" | "branch" },
 ): Promise<SourceChange | null> {
 	const parsed = parseGitHubSource(extension);
 	if (!parsed) {
@@ -158,32 +164,32 @@ export async function planSourceChange(
 	const installed = extension.manifest.version;
 	const currentVersion = installed || null;
 
-	if (recordedTrack(extension.record) === "tag") {
-		return headTarget(parsed, "branch", currentVersion, options);
+	const { to, ...githubOptions } = options;
+	if (to === "branch") {
+		return headTarget(parsed, currentVersion, githubOptions);
 	}
 
 	const { locator } = parsed;
-	const latest = await resolveLatestTag(locator.owner, locator.repo, { ...options, currentVersion: installed });
+	const latest = await resolveLatestTag(locator.owner, locator.repo, { ...githubOptions, currentVersion: installed });
 	if (!latest) {
-		return headTarget(parsed, "tag", currentVersion, options);
+		throw new NoVersionTagError(`${locator.owner}/${locator.repo}`);
 	}
 	return {
 		source: githubInstallSource(locator, { type: "tag", tag: latest.tagName }),
 		track: "tag",
 		targetLabel: latest.tagName,
 		currentVersion,
-		isDowngrade: await isBelowInstalled(extension, parsed, latest, options),
+		isDowngrade: await isBelowInstalled(extension, parsed, latest, githubOptions),
 	};
 }
 
 /**
- * Target of a change of update source to the head of the default branch, in the given update mode.
+ * Target of a change of update source to the head of the default branch.
  *
  * @throws RepositoryNotFoundError or NetworkError when the head of the default branch cannot be read
  */
 async function headTarget(
 	{ locator, base }: GitHubSource,
-	track: InstallTrack,
 	currentVersion: string | null,
 	options: GitHubOptions,
 ): Promise<SourceChange> {
@@ -194,7 +200,7 @@ async function headTarget(
 	return {
 		source: githubInstallSource(locator, { type: "commit", commit }),
 		recordSource: base,
-		track,
+		track: "branch",
 		targetLabel: `default branch @ ${shortCommit(commit)}`,
 		currentVersion,
 		isDowngrade: false,
