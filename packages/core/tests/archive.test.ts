@@ -420,6 +420,19 @@ describe("TAR extraction", () => {
 		await expect(extractTar(hardLinkTarPath, destDir)).rejects.toThrow(SecurityError);
 	});
 
+	it("rejects a tar entry whose path leaves the destination", async () => {
+		const traversalTarPath = path.join(tempDir, "traversal.tar");
+		await fs.promises.writeFile(
+			traversalTarPath,
+			Buffer.concat([createUstarHeader("../escape.txt", "0", ""), Buffer.alloc(USTAR_BLOCK_SIZE * 2)]),
+		);
+
+		const destDir = path.join(tempDir, "dest-traversal");
+
+		await expect(extractTar(traversalTarPath, destDir)).rejects.toThrow(SecurityError);
+		expect(fs.existsSync(path.join(tempDir, "escape.txt"))).toBe(false);
+	});
+
 	it("writes and reports no tar entry after a refused one", async () => {
 		const linkTarPath = path.join(tempDir, "link-then-file.tar");
 		await createTarWithLinkEntry(linkTarPath, "2", "link.txt", "original.txt", "after.txt");
