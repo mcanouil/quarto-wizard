@@ -89,15 +89,19 @@ function extensionCapabilities(
  * Line of the tooltip that says where updates of a GitHub or registry extension come from.
  */
 function describeUpdateSource(extension: InstalledExtension | undefined): string {
-	const track = recordedTrack(extension?.record ?? null);
-	if (extension && track === "commit") {
-		const commit = recordedCommit({ source: extension.manifest.source ?? "", commit: extension.record?.commit });
-		return commit ? `Updates from: none, pinned to ${commit}` : "Updates from: none, pinned";
-	}
-	if (!extension || track === "tag") {
+	if (!extension) {
 		return "Updates from: latest tag";
 	}
-	const { ref } = splitSourceRef(extension.manifest.source ?? "");
+	const source = extension.manifest.source ?? "";
+	const track = recordedTrack(extension.record);
+	if (track === "commit") {
+		const commit = recordedCommit({ source, commit: extension.record?.commit });
+		return commit ? `Updates from: none, pinned to ${commit}` : "Updates from: none, pinned";
+	}
+	if (track === "tag") {
+		return "Updates from: latest tag";
+	}
+	const { ref } = splitSourceRef(source);
 	return ref ? `Updates from: ${ref} branch` : "Updates from: default branch";
 }
 

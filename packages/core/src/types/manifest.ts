@@ -195,18 +195,18 @@ export function shortCommit(commit: string): string {
 	return normaliseCommit(commit).slice(0, 7);
 }
 
+const INSTALL_TRACKS = ["tag", "branch", "commit"] as const;
+
 /**
  * What a GitHub install fetched: the latest tag, the head of a branch, or one commit.
  */
-export type InstallTrack = "tag" | "branch" | "commit";
-
-const INSTALL_TRACKS: readonly string[] = ["tag", "branch", "commit"];
+export type InstallTrack = (typeof INSTALL_TRACKS)[number];
 
 /**
  * Whether a value is an `InstallTrack`.
  */
 export function isInstallTrack(value: unknown): value is InstallTrack {
-	return typeof value === "string" && INSTALL_TRACKS.includes(value);
+	return typeof value === "string" && (INSTALL_TRACKS as readonly string[]).includes(value);
 }
 
 /**

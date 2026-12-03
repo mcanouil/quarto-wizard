@@ -549,7 +549,7 @@ export class ExtensionsInstalled {
 						return;
 					}
 
-					const toBranch = plan.track === "branch";
+					const toBranch = to === "branch";
 					const installed = plan.currentVersion ? ` (now ${plan.currentVersion})` : "";
 					const question = `Switch "${item.label}" to ${toBranch ? "the default branch" : "the latest tag"}: install ${plan.targetLabel}${installed}?`;
 					const answer = await vscode.window.showWarningMessage(
