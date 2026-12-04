@@ -44,4 +44,18 @@ describe("trusted authors", () => {
 		addTrustedAuthor(dir, "MCanouil");
 		expect(readTrustedAuthors(dir)).toEqual(["mcanouil"]);
 	});
+
+	it("an invalid trusted-authors.yml is an error that names the file", () => {
+		fs.mkdirSync(dir, { recursive: true });
+		fs.writeFileSync(path.join(dir, "trusted-authors.yml"), "authors: [\n");
+		expect(() => readTrustedAuthors(dir)).toThrow(/trusted-authors\.yml/);
+	});
+
+	it("addTrustedAuthor refuses to overwrite a file it cannot parse", () => {
+		fs.mkdirSync(dir, { recursive: true });
+		const broken = "authors:\n\t- mcanouil\n";
+		fs.writeFileSync(path.join(dir, "trusted-authors.yml"), broken);
+		expect(() => addTrustedAuthor(dir, "quarto-ext")).toThrow(/trusted-authors\.yml/);
+		expect(fs.readFileSync(path.join(dir, "trusted-authors.yml"), "utf8")).toBe(broken);
+	});
 });

@@ -66,6 +66,11 @@ const defaultHandlers: CommandHandlers = {
 	configList: configListCommand,
 };
 
+function missingSubcommandMessage(argv: string[]): string {
+	const words = argv.filter((word) => !word.startsWith("-"));
+	return words.length === 0 ? "Missing command." : `Missing subcommand for ${words.join(" ")}.`;
+}
+
 const HELP_CODES = new Set(["commander.helpDisplayed", "commander.help", "commander.version"]);
 
 const EXAMPLES = `
@@ -191,7 +196,12 @@ export async function run(argv: string[], io: CliIO, handlers: Partial<CommandHa
 			}
 			if (jsonRequested) {
 				fallbackOutput().error(
-					new CliError(usageMessage ?? error.message, ExitCode.Usage, "Run quarto-wizard --help.", "USAGE"),
+					new CliError(
+						usageMessage ?? missingSubcommandMessage(argv),
+						ExitCode.Usage,
+						"Run quarto-wizard --help.",
+						"USAGE",
+					),
 				);
 			}
 			return ExitCode.Usage;

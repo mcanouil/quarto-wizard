@@ -36,6 +36,17 @@ describe("config path", () => {
 	});
 });
 
+describe("default handlers", () => {
+	it("config path and config list are wired without injected handlers", async () => {
+		const path1 = fakeIO({ env: env(), cwd: path.join(root, "project") });
+		expect(await run(["config", "path"], path1.io)).toBe(0);
+		expect(path1.stdout().trim()).toBe(path.join(root, "xdg", "quarto-wizard", "config.yml"));
+		const list = fakeIO({ env: env({ GH_TOKEN: "tok" }), cwd: path.join(root, "project") });
+		expect(await run(["config", "list", "--json"], list.io)).toBe(0);
+		expect(JSON.parse(list.stdout()).tokenSource).toBe("GH_TOKEN");
+	});
+});
+
 describe("config list", () => {
 	it("never prints the token", async () => {
 		const fake = fakeIO({ env: env({ GH_TOKEN: "secret-token-value" }), cwd: path.join(root, "project") });

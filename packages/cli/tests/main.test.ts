@@ -122,7 +122,9 @@ describe("run", () => {
 	it("a command group without a subcommand under --json writes one JSON error to stderr", async () => {
 		const fake = fakeIO();
 		expect(await run(["--json", "config"], fake.io)).toBe(ExitCode.Usage);
-		expect(JSON.parse(fake.stderr()).error.code).toBe("USAGE");
+		const error = JSON.parse(fake.stderr()).error;
+		expect(error.code).toBe("USAGE");
+		expect(error.message).toBe("Missing subcommand for config.");
 		expect(fake.stdout()).toBe("");
 	});
 });

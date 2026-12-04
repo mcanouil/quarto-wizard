@@ -1,13 +1,34 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as yaml from "js-yaml";
+import { CliError } from "../errors";
+import { ExitCode } from "../exitCodes";
 import { TRUSTED_AUTHORS_FILE } from "./paths";
 
 function readYaml(file: string): unknown {
+	let text: string;
 	try {
-		return yaml.load(fs.readFileSync(file, "utf8"));
-	} catch {
-		return undefined;
+		text = fs.readFileSync(file, "utf8");
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+			return undefined;
+		}
+		throw new CliError(
+			`Cannot read ${file}: ${(error as Error).message}`,
+			ExitCode.Error,
+			undefined,
+			"TRUST_FILE_UNREADABLE",
+		);
+	}
+	try {
+		return yaml.load(text);
+	} catch (error) {
+		throw new CliError(
+			`${file} is not valid YAML: ${(error as Error).message}`,
+			ExitCode.Error,
+			"Fix the file, or remove it.",
+			"TRUST_FILE_INVALID",
+		);
 	}
 }
 
