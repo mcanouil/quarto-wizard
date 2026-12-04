@@ -4,6 +4,7 @@ import {
 	findProjectRoot,
 	getDefaultRegistryUrl,
 	loadProjectConfig,
+	type ProjectConfig,
 	type UpdatePolicy,
 	type UpdateStrategy,
 } from "@quarto-wizard/core";
@@ -26,7 +27,7 @@ export interface Settings {
 	cacheTtlMinutes: Setting<number>;
 	confirmInstall: Setting<"ask" | "never">;
 	trustedAuthors: string[];
-	update: Setting<UpdatePolicy>;
+	update: { value: UpdatePolicy; sources: Record<keyof UpdatePolicy, SettingSource> };
 	projectDir: string;
 	projectConfigPath: string | null;
 	userConfigPath: string;
@@ -92,13 +93,28 @@ function readUserConfig(file: string, warnings: string[]): Record<string, unknow
 			warnings.push(`${file}: ignored unknown key ${key}.`);
 			continue;
 		}
-		if (isMapping(value)) {
-			for (const sub of Object.keys(value).filter((sub) => !known.includes(sub))) {
-				warnings.push(`${file}: ignored unknown key ${key}.${sub}.`);
-			}
+		if (!isMapping(value)) {
+			warnings.push(`${file}: ignored ${key}: not a mapping.`);
+			continue;
+		}
+		for (const sub of Object.keys(value).filter((sub) => !known.includes(sub))) {
+			warnings.push(`${file}: ignored unknown key ${key}.${sub}.`);
 		}
 	}
 	return raw;
+}
+
+function loadProject(startDir: string): ProjectConfig {
+	try {
+		return loadProjectConfig(startDir);
+	} catch (error) {
+		throw new CliError(
+			(error as Error).message,
+			ExitCode.Error,
+			"Fix the .quarto-wizard.yml file, or remove it.",
+			"PROJECT_CONFIG_INVALID",
+		);
+	}
 }
 
 function userValue(raw: Record<string, unknown>, section: string, key: string): unknown {
@@ -171,26 +187,32 @@ export function resolveSettings(io: CliIO, startDir: string, flags: UpdateFlags 
 		}
 	}
 
-	const project = loadProjectConfig(startDir);
+	const project = loadProject(startDir);
 	warnings.push(...project.warnings);
-	const base = project.update;
-	const flagged = flags.strategy !== undefined || flags.include !== undefined || flags.exclude !== undefined;
-	const policy: UpdatePolicy = {
-		strategy: flags.strategy ?? base.strategy,
-		include: flags.include ?? base.include,
-		exclude: flags.exclude ?? base.exclude,
-	};
-	const projectSet = JSON.stringify(base) !== JSON.stringify(DEFAULT_UPDATE_POLICY);
-	const update: Setting<UpdatePolicy> = {
-		value: policy,
-		source: flagged ? "flag" : projectSet ? "project" : "default",
+	const fromProject = project.update;
+	const update: Settings["update"] = {
+		value: {
+			strategy: flags.strategy ?? fromProject.strategy,
+			include: flags.include ?? fromProject.include,
+			exclude: flags.exclude ?? fromProject.exclude,
+		},
+		sources: {
+			strategy:
+				flags.strategy !== undefined
+					? "flag"
+					: fromProject.strategy !== DEFAULT_UPDATE_POLICY.strategy
+						? "project"
+						: "default",
+			include: flags.include !== undefined ? "flag" : fromProject.include.length > 0 ? "project" : "default",
+			exclude: flags.exclude !== undefined ? "flag" : fromProject.exclude.length > 0 ? "project" : "default",
+		},
 	};
 
 	return {
 		registryUrl,
 		cacheTtlMinutes,
 		confirmInstall,
-		trustedAuthors: readTrustedAuthors(dir),
+		trustedAuthors: readTrustedAuthors(dir, user),
 		update,
 		projectDir: findProjectRoot(startDir),
 		projectConfigPath: project.path,

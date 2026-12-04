@@ -56,14 +56,44 @@ describe("resolveSettings", () => {
 		projectFile("update:\n  strategy: minor\n");
 		expect(settingsWith().update).toEqual({
 			value: { strategy: "minor", include: [], exclude: [] },
-			source: "project",
+			sources: { strategy: "project", include: "default", exclude: "default" },
 		});
 		expect(settingsWith({}, { strategy: "patch" }).update).toEqual({
 			value: { strategy: "patch", include: [], exclude: [] },
-			source: "flag",
+			sources: { strategy: "flag", include: "default", exclude: "default" },
 		});
 		fs.rmSync(path.join(project, ".quarto-wizard.yml"));
-		expect(settingsWith().update.source).toBe("default");
+		expect(settingsWith().update.sources.strategy).toBe("default");
+	});
+
+	it("each update key has its own source", () => {
+		projectFile("update:\n  strategy: minor\n  include: [a/b]\n");
+		const { update } = settingsWith({}, { exclude: ["c/d"] });
+		expect(update.sources).toEqual({ strategy: "project", include: "project", exclude: "flag" });
+		expect(update.value).toEqual({ strategy: "minor", include: ["a/b"], exclude: ["c/d"] });
+	});
+
+	it("a known user key with the wrong shape is a warning", () => {
+		userFile("registry: https://example.org/r.json\ntrust: mcanouil\n");
+		const { warnings, registryUrl } = settingsWith();
+		expect(registryUrl.source).toBe("default");
+		expect(warnings.some((warning) => warning.includes("registry"))).toBe(true);
+		expect(warnings.some((warning) => warning.includes("trust"))).toBe(true);
+	});
+
+	it("invalid YAML in the project file is a CliError with its own code", () => {
+		projectFile("update: [\n");
+		expect(() => settingsWith()).toThrow(
+			expect.objectContaining({
+				code: "PROJECT_CONFIG_INVALID",
+				message: expect.stringContaining(".quarto-wizard.yml"),
+			}),
+		);
+	});
+
+	it("trust.authors of config.yml is part of trustedAuthors", () => {
+		userFile("trust:\n  authors: [mcanouil]\n");
+		expect(settingsWith().trustedAuthors).toEqual(["mcanouil"]);
 	});
 
 	it("a registry key in the project file is ignored with a warning", () => {
