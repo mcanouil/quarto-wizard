@@ -31,7 +31,7 @@ const FULL_SHA = "abcdef0123456789abcdef0123456789abcdef01";
 const PATH_SHA = "1234567890abcdef1234567890abcdef12345678";
 
 function githubSource(text: string) {
-	return parseInstallSource(text, () => false);
+	return parseInstallSource(text);
 }
 
 function tag(name: string) {
