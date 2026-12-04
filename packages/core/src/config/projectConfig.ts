@@ -12,7 +12,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as yaml from "js-yaml";
-import { ExtensionError } from "../errors.js";
+import { ExtensionError, getErrorMessage } from "../errors.js";
 import { isInside } from "../filesystem/walk.js";
 
 /** Name of the project configuration file. */
@@ -52,15 +52,6 @@ export const DEFAULT_UPDATE_POLICY: UpdatePolicy = { strategy: "all", include: [
 
 const UPDATE_STRATEGIES: readonly UpdateStrategy[] = ["all", "minor", "patch"];
 const TRUST_KEY = /^trust/i;
-const REGISTRY_KEY = "registry";
-
-function defaultPolicy(): UpdatePolicy {
-	return {
-		strategy: DEFAULT_UPDATE_POLICY.strategy,
-		include: [...DEFAULT_UPDATE_POLICY.include],
-		exclude: [...DEFAULT_UPDATE_POLICY.exclude],
-	};
-}
 
 function isMapping(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -74,7 +65,7 @@ function forbiddenKeyReason(key: string): string {
 	if (TRUST_KEY.test(key)) {
 		return "a repository cannot trust authors";
 	}
-	if (key === REGISTRY_KEY) {
+	if (key === "registry") {
 		return "a repository cannot choose the registry";
 	}
 	return "unknown key";
@@ -104,8 +95,7 @@ function readConfigFile(file: string): unknown {
 	try {
 		documents = yaml.loadAll(fs.readFileSync(file, "utf-8"));
 	} catch (error) {
-		const reason = error instanceof Error ? error.message : String(error);
-		throw new ExtensionError(`Cannot read ${file}: ${reason}`, { cause: error });
+		throw new ExtensionError(`Cannot read ${file}: ${getErrorMessage(error)}`, { cause: error });
 	}
 	if (documents.length > 1) {
 		throw new ExtensionError(`Cannot read ${file}: the file holds more than one YAML document`);
@@ -144,57 +134,53 @@ function readDirectories(file: string, entries: string[], warn: (key: string, wh
  */
 export function loadProjectConfig(startDir: string): ProjectConfig {
 	const file = findProjectConfig(startDir);
-	const config: ProjectConfig = { path: file, update: defaultPolicy(), directories: [], warnings: [] };
+	const config: ProjectConfig = {
+		path: file,
+		update: { ...DEFAULT_UPDATE_POLICY, include: [], exclude: [] },
+		directories: [],
+		warnings: [],
+	};
 	if (file === null) {
 		return config;
 	}
 
 	const warn = (key: string, why: string) => config.warnings.push(`${file}: ignored ${key}: ${why}`);
 	const raw = readConfigFile(file);
-	if (raw === null || raw === undefined) {
+	if (raw == null) {
 		return config;
 	}
 	if (!isMapping(raw)) {
 		warn("the file", "not a mapping");
 		return config;
 	}
+	for (const key of Object.keys(raw).filter((key) => key !== "update")) {
+		warn(key, forbiddenKeyReason(key));
+	}
 
-	for (const [key, value] of Object.entries(raw)) {
-		if (key !== "update") {
-			warn(key, forbiddenKeyReason(key));
-			continue;
-		}
-		if (value === null || value === undefined) {
-			continue;
-		}
-		if (!isMapping(value)) {
-			warn("update", "not a mapping");
-			continue;
-		}
-		for (const [updateKey, updateValue] of Object.entries(value)) {
-			const label = `update.${updateKey}`;
-			switch (updateKey) {
-				case "strategy":
-					if (UPDATE_STRATEGIES.includes(updateValue as UpdateStrategy)) {
-						config.update.strategy = updateValue as UpdateStrategy;
-					} else {
-						warn(label, `${JSON.stringify(updateValue)} is not all, minor or patch`);
-					}
-					break;
-				case "include":
-				case "exclude":
-				case "directories":
-					if (!isStringList(updateValue)) {
-						warn(label, "not a list of strings");
-					} else if (updateKey === "directories") {
-						config.directories = readDirectories(file, updateValue, warn);
-					} else {
-						config.update[updateKey] = [...updateValue];
-					}
-					break;
-				default:
-					warn(label, forbiddenKeyReason(updateKey));
+	const update = raw.update;
+	if (update == null) {
+		return config;
+	}
+	if (!isMapping(update)) {
+		warn("update", "not a mapping");
+		return config;
+	}
+	for (const [key, value] of Object.entries(update)) {
+		const label = `update.${key}`;
+		if (key === "strategy") {
+			if (UPDATE_STRATEGIES.includes(value as UpdateStrategy)) {
+				config.update.strategy = value as UpdateStrategy;
+			} else {
+				warn(label, `${JSON.stringify(value)} is not all, minor or patch`);
 			}
+		} else if (key !== "include" && key !== "exclude" && key !== "directories") {
+			warn(label, forbiddenKeyReason(key));
+		} else if (!isStringList(value)) {
+			warn(label, "not a list of strings");
+		} else if (key === "directories") {
+			config.directories = readDirectories(file, value, warn);
+		} else {
+			config.update[key] = value;
 		}
 	}
 
