@@ -93,9 +93,10 @@ export class NoVersionTagError extends ExtensionError {
 	readonly repository: string;
 
 	constructor(repository: string) {
-		super(`${repository} has no version tag yet.`, {
+		super(`${repository} has no version tag that this install can follow.`, {
 			code: "NO_VERSION_TAG",
-			suggestion: "Keep the current update source until the repository publishes a version tag",
+			suggestion:
+				"Keep the current update source until the repository publishes a version tag. A stable install does not follow prerelease tags.",
 		});
 		this.name = "NoVersionTagError";
 		this.repository = repository;

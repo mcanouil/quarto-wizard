@@ -838,7 +838,7 @@ suite("Extensions Installed Commands Test Suite", () => {
 			assert.deepStrictEqual(errors, []);
 			assert.ok(
 				messages.includes(
-					`Cannot switch "${SWITCH_ID}" to the latest tag: ${SWITCH_ID} has no version tag yet. The update source is unchanged.`,
+					`Cannot switch "${SWITCH_ID}" to the latest tag: ${SWITCH_ID} has no version tag that this install can follow. The update source is unchanged.`,
 				),
 				messages.join("\n"),
 			);

@@ -57,8 +57,10 @@ The `@ref` in the source only says where the files came from.
 It never stops an update.
 
 The `commit` item is the full 40-character commit, in lower case.
-It is the commit that the downloaded archive names.
-If the archive names no commit, for example an archive from another host, the record has no `commit` item.
+It is the commit of the install.
+Quarto Wizard reads it from the downloaded archive, or from the resolved reference when the archive names none.
+For a source in a repository subdirectory, it is the last commit that changed that subdirectory.
+If no commit is known, for example for a local folder or an archive from another host, the record has no `commit` item.
 The Extensions Installed view shows the first seven characters.
 Quarto 2 keeps the `track` and `commit` keys when it writes the record again.
 

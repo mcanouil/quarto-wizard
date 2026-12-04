@@ -259,7 +259,7 @@ describe("planSourceChange", () => {
 	it("refuses tag mode when the repository has no version tag", async () => {
 		const pending = planSourceChange(installed("o/ext", { track: "branch", commit: FULL_SHA }), { to: "tag" });
 		await expect(pending).rejects.toBeInstanceOf(NoVersionTagError);
-		await expect(pending).rejects.toThrow("o/ext has no version tag yet.");
+		await expect(pending).rejects.toThrow("o/ext has no version tag that this install can follow.");
 		expect(fetchDefaultBranchHead).not.toHaveBeenCalled();
 	});
 
