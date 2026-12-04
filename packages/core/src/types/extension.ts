@@ -77,6 +77,9 @@ const ID_SEGMENT_PATTERN = /^[@a-zA-Z0-9._-]+$/;
  * Validate that an ID segment contains only allowed characters.
  */
 function validateIdSegment(segment: string, label: string): void {
+	if (segment === "." || segment === "..") {
+		throw new Error(`Invalid extension ${label} "${segment}": "." and ".." are not allowed`);
+	}
 	if (!ID_SEGMENT_PATTERN.test(segment)) {
 		throw new Error(
 			`Invalid extension ${label} "${segment}": only alphanumeric characters, hyphens, underscores, and dots are allowed`,
