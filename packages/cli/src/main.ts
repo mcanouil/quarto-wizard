@@ -1,6 +1,8 @@
 import * as path from "node:path";
 import { Command, CommanderError } from "commander";
 import packageJson from "../package.json";
+import { configListCommand, configPathCommand } from "./commands/config";
+import { userConfigDir } from "./config/paths";
 import { createDecider, type Decider } from "./decisions";
 import { CliError } from "./errors";
 import { ExitCode } from "./exitCodes";
@@ -60,8 +62,8 @@ const defaultHandlers: CommandHandlers = {
 	remove: notAvailable("remove"),
 	search: notAvailable("search"),
 	info: notAvailable("info"),
-	configPath: notAvailable("config path"),
-	configList: notAvailable("config list"),
+	configPath: configPathCommand,
+	configList: configListCommand,
 };
 
 const HELP_CODES = new Set(["commander.helpDisplayed", "commander.help", "commander.version"]);
@@ -73,8 +75,9 @@ Examples:
   $ quarto-wizard -C path/to/project list
 `;
 
-export function versionLine(): string {
-	return `quarto-wizard ${packageJson.version} (Node ${process.version})`;
+export function versionLine(io: CliIO): string {
+	const configFile = path.join(userConfigDir(io.env, process.platform), "config.yml");
+	return `quarto-wizard ${packageJson.version} (Node ${process.version})\nconfig: ${configFile}`;
 }
 
 /**
@@ -96,7 +99,7 @@ export async function run(argv: string[], io: CliIO, handlers: Partial<CommandHa
 		.option("--no-color", "turn colour off")
 		.option("-q, --quiet", "print no progress")
 		.option("--verbose", "print more detail")
-		.version(versionLine(), "-v, --version", "print the version")
+		.version(versionLine(io), "-v, --version", "print the version")
 		.helpOption("-h, --help", "show help")
 		.showSuggestionAfterError(true)
 		.exitOverride()

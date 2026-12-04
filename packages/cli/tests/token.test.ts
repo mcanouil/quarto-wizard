@@ -1,0 +1,67 @@
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { findGh, resolveToken } from "../src/config/token";
+import { fakeIO } from "./helpers";
+
+describe("resolveToken", () => {
+	it("falls back to gh and reports source gh", () => {
+		const { io } = fakeIO({ env: {} });
+		expect(resolveToken(io, () => "gho_abc")).toEqual({ token: "gho_abc", source: "gh" });
+	});
+
+	it("does not run gh when GITHUB_TOKEN is set", () => {
+		const { io } = fakeIO({ env: { GITHUB_TOKEN: "t" } });
+		const runGh = vi.fn(() => "gh-token");
+		expect(resolveToken(io, runGh)).toEqual({ token: "t", source: "GITHUB_TOKEN" });
+		expect(runGh).not.toHaveBeenCalled();
+	});
+
+	it("QUARTO_WIZARD_TOKEN wins over GH_TOKEN and GITHUB_TOKEN", () => {
+		const { io } = fakeIO({ env: { QUARTO_WIZARD_TOKEN: "a", GH_TOKEN: "b", GITHUB_TOKEN: "c" } });
+		expect(resolveToken(io, () => null).source).toBe("QUARTO_WIZARD_TOKEN");
+	});
+
+	it("reports none when gh is missing", () => {
+		const { io } = fakeIO({ env: {} });
+		expect(resolveToken(io, () => null)).toEqual({ source: "none" });
+	});
+
+	it("an empty gh answer is none", () => {
+		const { io } = fakeIO({ env: {} });
+		expect(resolveToken(io, () => "  \n")).toEqual({ source: "none" });
+	});
+});
+
+describe("findGh", () => {
+	let dir: string;
+	beforeEach(() => {
+		dir = fs.mkdtempSync(path.join(os.tmpdir(), "qw-gh-"));
+	});
+	afterEach(() => {
+		fs.rmSync(dir, { recursive: true, force: true });
+	});
+
+	it("skips a relative PATH entry, an empty entry and dot", () => {
+		const relative = path.join(dir, "rel");
+		fs.mkdirSync(relative);
+		fs.writeFileSync(path.join(relative, "gh"), "");
+		const found = findGh({ PATH: [".", "", "rel"].join(path.delimiter) }, "linux");
+		expect(found).toBeNull();
+	});
+
+	it("finds gh in an absolute PATH entry", () => {
+		const bin = path.join(dir, "bin");
+		fs.mkdirSync(bin);
+		fs.writeFileSync(path.join(bin, "gh"), "");
+		expect(findGh({ PATH: bin }, "linux")).toBe(path.join(bin, "gh"));
+	});
+
+	it("looks for gh.exe on win32", () => {
+		const bin = path.join(dir, "bin");
+		fs.mkdirSync(bin);
+		fs.writeFileSync(path.join(bin, "gh.exe"), "");
+		expect(findGh({ PATH: bin }, "win32")).toBe(path.join(bin, "gh.exe"));
+	});
+});
