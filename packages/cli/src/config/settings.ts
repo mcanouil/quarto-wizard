@@ -127,7 +127,7 @@ function userValue(raw: Record<string, unknown>, section: string, key: string): 
  * The order is flag, environment variable, project file (update policy only), user file, default.
  * The registry URL, the cache TTL and the confirmation setting never come from the project file.
  *
- * @throws CliError when the user file is not valid YAML, and ExtensionError when the project file is not.
+ * @throws CliError when the user file, the trusted authors file or the project file cannot be read or is not valid YAML.
  */
 export function resolveSettings(io: CliIO, startDir: string, flags: UpdateFlags = {}): Settings {
 	const warnings: string[] = [];
