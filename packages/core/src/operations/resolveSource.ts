@@ -18,7 +18,8 @@ import { isBareName, parseInstallSource, type InstallSource } from "./install.js
  *
  * A bare name, such as `lightbox@v1.0.0`, matches the repository segment of each registry key
  * (`quarto-ext/lightbox`), exactly and case-insensitively, not the display title.
- * A local source must exist. Any other input goes to `parseInstallSource`.
+ * A local source must exist, and `~/` in its path is expanded to the home directory.
+ * Any other input goes to `parseInstallSource`.
  *
  * @param input - Source string (bare name, GitHub ref, URL, or local path)
  * @param options - Registry options, used for a bare name only
@@ -32,10 +33,14 @@ export async function resolveInstallSource(input: string, options: RegistryOptio
 	}
 
 	const source = parseInstallSource(input);
-	if (source.type === "local" && !(await pathExists(expandHome(source.path)))) {
+	if (source.type !== "local") {
+		return source;
+	}
+	const localPath = expandHome(source.path);
+	if (!(await pathExists(localPath))) {
 		throw new ExtensionError(`Path not found: ${source.path}`);
 	}
-	return source;
+	return { type: "local", path: localPath };
 }
 
 async function resolveBareName(input: string, options: RegistryOptions): Promise<InstallSource> {

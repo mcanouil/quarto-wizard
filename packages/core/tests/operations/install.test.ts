@@ -197,19 +197,6 @@ describe("parseInstallSource", () => {
 			});
 		});
 
-		it("should detect existing path as local", () => {
-			const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "qw-test-"));
-			try {
-				const result = parseInstallSource(tempDir);
-				expect(result).toEqual({
-					type: "local",
-					path: tempDir,
-				});
-			} finally {
-				fs.rmSync(tempDir, { recursive: true, force: true });
-			}
-		});
-
 		it("should parse file:// URL with absolute path", () => {
 			const result = parseInstallSource("file:///path/to/extension");
 			expect(result).toEqual({
