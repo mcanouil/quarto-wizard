@@ -5,11 +5,12 @@
  * @module operations
  */
 
-import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { ExtensionError } from "../errors.js";
+import { pathExists } from "../filesystem/walk.js";
 import { fetchRegistry, type RegistryOptions } from "../registry/fetcher.js";
+import { splitSourceRef } from "../types/manifest.js";
 import { isBareName, parseInstallSource, type InstallSource } from "./install.js";
 
 /**
@@ -31,16 +32,15 @@ export async function resolveInstallSource(input: string, options: RegistryOptio
 	}
 
 	const source = parseInstallSource(input);
-	if (source.type === "local" && !fs.existsSync(expandHome(source.path))) {
+	if (source.type === "local" && !(await pathExists(expandHome(source.path)))) {
 		throw new ExtensionError(`Path not found: ${source.path}`);
 	}
 	return source;
 }
 
 async function resolveBareName(input: string, options: RegistryOptions): Promise<InstallSource> {
-	const at = input.indexOf("@");
-	const name = at === -1 ? input : input.slice(0, at);
-	const versionSuffix = at === -1 ? "" : input.slice(at);
+	const { base: name, ref } = splitSourceRef(input);
+	const versionSuffix = ref === undefined ? "" : `@${ref}`;
 	const wanted = name.toLowerCase();
 
 	const registry = await fetchRegistry(options);

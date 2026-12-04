@@ -309,15 +309,10 @@ export function parseInstallSource(input: string): InstallSource {
 		});
 	}
 
-	if (!input.includes("/")) {
-		if (isBareName(input)) {
-			throw new ExtensionError(`"${input}" is a bare name, not an install source`, {
-				code: "BARE_NAME",
-				suggestion: 'Use "owner/repo", or resolve the name through the registry',
-			});
-		}
-		throw new ExtensionError(`Invalid extension reference: "${input}"`, {
-			suggestion: 'Use format "owner/repo" or "owner/repo@version"',
+	if (BARE_NAME_PATTERN.test(input)) {
+		throw new ExtensionError(`"${input}" is a bare name, not an install source`, {
+			code: "BARE_NAME",
+			suggestion: 'Use "owner/repo", or resolve the name through the registry',
 		});
 	}
 
