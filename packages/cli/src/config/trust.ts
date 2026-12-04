@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as yaml from "js-yaml";
-import { TRUSTED_AUTHORS_FILE, USER_CONFIG_FILE } from "./paths";
+import { TRUSTED_AUTHORS_FILE } from "./paths";
 
 function readYaml(file: string): unknown {
 	try {
@@ -20,11 +20,11 @@ function mapping(value: unknown): Record<string, unknown> {
 }
 
 /**
- * Trusted authors from `trust.authors` of `config.yml` and `authors` of `trusted-authors.yml`.
+ * Trusted authors from `trust.authors` of the parsed `config.yml` and `authors` of `trusted-authors.yml`.
  * The merge ignores case and keeps the first spelling of each author.
  */
-export function readTrustedAuthors(dir: string): string[] {
-	const fromConfig = stringList(mapping(mapping(readYaml(path.join(dir, USER_CONFIG_FILE))).trust).authors);
+export function readTrustedAuthors(dir: string, userConfig: Record<string, unknown> = {}): string[] {
+	const fromConfig = stringList(mapping(userConfig.trust).authors);
 	const fromState = stringList(mapping(readYaml(path.join(dir, TRUSTED_AUTHORS_FILE))).authors);
 	const seen = new Set<string>();
 	const authors: string[] = [];

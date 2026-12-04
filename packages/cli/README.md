@@ -10,7 +10,7 @@ It needs Node 24 or newer.
 Run it without installing it:
 
 ```bash
-npx quarto-wizard@4 --help
+npx quarto-wizard --help
 ```
 
 Or install it once, which gives you two commands, `quarto-wizard` and its short form `qw`:

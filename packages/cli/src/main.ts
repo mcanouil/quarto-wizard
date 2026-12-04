@@ -104,7 +104,11 @@ export async function run(argv: string[], io: CliIO, handlers: Partial<CommandHa
 		.exitOverride()
 		.configureOutput({
 			writeOut: (text) => io.stdout.write(text),
-			writeErr: (text) => io.stderr.write(text),
+			writeErr: (text) => {
+				if (!jsonRequested) {
+					io.stderr.write(text);
+				}
+			},
 			outputError: (text, write) => {
 				if (jsonRequested) {
 					usageMessage = text.replace(/^error: /, "").trim();
@@ -182,7 +186,7 @@ export async function run(argv: string[], io: CliIO, handlers: Partial<CommandHa
 			return interrupted;
 		}
 		if (error instanceof CommanderError) {
-			if (HELP_CODES.has(error.code)) {
+			if (HELP_CODES.has(error.code) && error.exitCode === 0) {
 				return ExitCode.Success;
 			}
 			if (jsonRequested) {

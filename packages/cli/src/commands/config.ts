@@ -19,9 +19,9 @@ function settingsTable(settings: Settings): Record<string, { value: unknown; sou
 			value: settings.trustedAuthors,
 			source: settings.trustedAuthors.length > 0 ? "user" : "default",
 		},
-		"update.strategy": { value: settings.update.value.strategy, source: settings.update.source },
-		"update.include": { value: settings.update.value.include, source: settings.update.source },
-		"update.exclude": { value: settings.update.value.exclude, source: settings.update.source },
+		"update.strategy": { value: settings.update.value.strategy, source: settings.update.sources.strategy },
+		"update.include": { value: settings.update.value.include, source: settings.update.sources.include },
+		"update.exclude": { value: settings.update.value.exclude, source: settings.update.sources.exclude },
 	};
 }
 

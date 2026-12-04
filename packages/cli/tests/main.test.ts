@@ -104,4 +104,25 @@ describe("run", () => {
 		const code = await run(["list"], fake.io, { list: async () => ExitCode.Success });
 		expect(code).toBe(ExitCode.Interrupted);
 	});
+
+	it("a command group without a subcommand returns 2 and not 0", async () => {
+		for (const argv of [[], ["config"], ["use"]]) {
+			const fake = fakeIO();
+			expect(await run(argv, fake.io)).toBe(ExitCode.Usage);
+		}
+	});
+
+	it("an explicit help request still returns 0", async () => {
+		for (const argv of [["--help"], ["config", "--help"], ["help"]]) {
+			const fake = fakeIO();
+			expect(await run(argv, fake.io)).toBe(ExitCode.Success);
+		}
+	});
+
+	it("a command group without a subcommand under --json writes one JSON error to stderr", async () => {
+		const fake = fakeIO();
+		expect(await run(["--json", "config"], fake.io)).toBe(ExitCode.Usage);
+		expect(JSON.parse(fake.stderr()).error.code).toBe("USAGE");
+		expect(fake.stdout()).toBe("");
+	});
 });

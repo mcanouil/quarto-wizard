@@ -35,9 +35,8 @@ describe("trusted authors", () => {
 
 	it("readTrustedAuthors merges both files case-insensitively", () => {
 		fs.mkdirSync(dir, { recursive: true });
-		fs.writeFileSync(path.join(dir, "config.yml"), "trust:\n  authors: [MCanouil]\n");
 		fs.writeFileSync(path.join(dir, "trusted-authors.yml"), "authors:\n  - mcanouil\n  - Quarto-Ext\n");
-		expect(readTrustedAuthors(dir)).toEqual(["MCanouil", "Quarto-Ext"]);
+		expect(readTrustedAuthors(dir, { trust: { authors: ["MCanouil"] } })).toEqual(["MCanouil", "Quarto-Ext"]);
 	});
 
 	it("addTrustedAuthor does not add an author twice", () => {
