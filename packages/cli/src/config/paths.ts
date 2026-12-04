@@ -18,3 +18,8 @@ export function userConfigDir(env: NodeJS.ProcessEnv, platform: NodeJS.Platform)
 
 export const USER_CONFIG_FILE = "config.yml";
 export const TRUSTED_AUTHORS_FILE = "trusted-authors.yml";
+
+/** Path of the user `config.yml`. */
+export function userConfigFile(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string {
+	return path.join(userConfigDir(env, platform), USER_CONFIG_FILE);
+}

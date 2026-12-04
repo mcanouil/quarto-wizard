@@ -12,7 +12,7 @@ import * as yaml from "js-yaml";
 import { CliError } from "../errors";
 import { ExitCode } from "../exitCodes";
 import type { CliIO } from "../io";
-import { USER_CONFIG_FILE, userConfigDir } from "./paths";
+import { userConfigDir, userConfigFile } from "./paths";
 import { readTrustedAuthors } from "./trust";
 
 export type SettingSource = "flag" | "env" | "project" | "user" | "default";
@@ -117,7 +117,7 @@ function userValue(raw: Record<string, unknown>, section: string, key: string): 
 export function resolveSettings(io: CliIO, startDir: string, flags: UpdateFlags = {}): Settings {
 	const warnings: string[] = [];
 	const dir = userConfigDir(io.env, process.platform);
-	const userConfigPath = path.join(dir, USER_CONFIG_FILE);
+	const userConfigPath = userConfigFile(io.env, process.platform);
 	const user = readUserConfig(userConfigPath, warnings);
 
 	const registryEnv = io.env.QUARTO_WIZARD_REGISTRY_URL;
@@ -174,11 +174,7 @@ export function resolveSettings(io: CliIO, startDir: string, flags: UpdateFlags 
 
 	const project = loadProjectConfig(startDir);
 	warnings.push(...project.warnings);
-	const base: UpdatePolicy = {
-		...project.update,
-		include: [...project.update.include],
-		exclude: [...project.update.exclude],
-	};
+	const base = project.update;
 	const flagged = flags.strategy !== undefined || flags.include !== undefined || flags.exclude !== undefined;
 	const policy: UpdatePolicy = {
 		strategy: flags.strategy ?? base.strategy,

@@ -1,12 +1,11 @@
 import { resolveSettings, type Settings } from "../config/settings";
-import { userConfigDir } from "../config/paths";
+import { userConfigFile } from "../config/paths";
 import { resolveToken } from "../config/token";
 import { ExitCode } from "../exitCodes";
 import type { CommandHandler } from "../main";
-import * as path from "node:path";
 
 export const configPathCommand: CommandHandler = async ({ io, output }) => {
-	const file = path.join(userConfigDir(io.env, process.platform), "config.yml");
+	const file = userConfigFile(io.env, process.platform);
 	output.result({ path: file }, () => file);
 	return ExitCode.Success;
 };
