@@ -65,6 +65,7 @@ export class TypstPreviewPanel {
 		// A restored panel arrives with the options it was serialised with, which
 		// do not include the resource roots, so they are set again here.
 		panel.webview.options = webviewOptions(extensionUri);
+		panel.iconPath = new vscode.ThemeIcon("preview");
 		panel.webview.html = this.html(panel.webview, extensionUri);
 
 		this.disposables.push(

@@ -27,7 +27,7 @@ export async function newQuartoReprex(language: string, context: vscode.Extensio
 	const fileUri = vscode.Uri.joinPath(context.extensionUri, "assets", "templates", templateFile);
 	try {
 		const fileData = await vscode.workspace.fs.readFile(fileUri);
-		const data = new TextDecoder().decode(fileData);
+		const data = await vscode.workspace.decode(fileData, { encoding: "utf8" });
 		const document = await vscode.workspace.openTextDocument({ content: data, language: "quarto" });
 		await vscode.window.showTextDocument(document);
 	} catch (error) {

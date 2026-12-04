@@ -151,4 +151,16 @@ suite("Insert Snippet Test Suite", () => {
 		const text = editor.document.getText().replace(/\r\n/g, "\n");
 		assert.strictEqual(text, "inserted snippet");
 	});
+
+	test("Keeps the indentation of a snippet", async () => {
+		const doc = await vscode.workspace.openTextDocument({ content: "", language: "yaml" });
+		const editor = await vscode.window.showTextDocument(doc);
+		editor.options = { insertSpaces: true, tabSize: 2 };
+		await vscode.commands.executeCommand("quartoWizard.extensionsInstalled.insertSnippet", {
+			prefix: "indent",
+			body: "a:\n\tb: 1",
+		});
+		const text = editor.document.getText().replace(/\r\n/g, "\n");
+		assert.strictEqual(text, "a:\n\tb: 1");
+	});
 });

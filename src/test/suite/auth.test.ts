@@ -355,7 +355,7 @@ suite("Auth Utils Test Suite", () => {
 			assert.deepStrictEqual(actionItems[0], ["Sign In", "Set Token"]);
 			assert.strictEqual(getSessionCalled, true);
 			assert.deepStrictEqual(getSessionScopes, ["repo"]);
-			assert.strictEqual(getSessionOptions?.createIfNone, true);
+			assert.strictEqual(typeof getSessionOptions?.createIfNone, "object");
 			assert.deepStrictEqual(executedCommands, []);
 		});
 
@@ -382,7 +382,7 @@ suite("Auth Utils Test Suite", () => {
 			await handleAuthError("test", new Error("Unauthorized"));
 			assert.strictEqual(errorMessages.length, 1);
 			assert.strictEqual(getSessionCalled, true);
-			assert.strictEqual(getSessionOptions?.createIfNone, true);
+			assert.strictEqual(typeof getSessionOptions?.createIfNone, "object");
 			assert.deepStrictEqual(executedCommands, []);
 			assert.ok(
 				loggedMessages.some((m) => m.includes("User requested GitHub sign-in")),
@@ -451,7 +451,7 @@ suite("Auth Utils Test Suite", () => {
 			const result = await handleAuthError("test", new Error("401: Unauthorized"), { context });
 			assert.strictEqual(result, true, "Expected handleAuthError to report successful sign-in");
 			assert.strictEqual(getSessionCalled, true);
-			assert.strictEqual(getSessionOptions?.createIfNone, true);
+			assert.strictEqual(typeof getSessionOptions?.createIfNone, "object");
 			assert.strictEqual(
 				context.globalState.get(STORAGE_KEY_USE_VSCODE_GITHUB_SESSION),
 				true,
@@ -731,7 +731,7 @@ suite("Auth Utils Test Suite", () => {
 			assert.strictEqual(result, true, "Expected handleAuthError to report successful sign-in");
 			assert.strictEqual(getSessionCalled, true);
 			assert.deepStrictEqual(getSessionScopes, ["repo"]);
-			assert.strictEqual(getSessionOptions?.createIfNone, true);
+			assert.strictEqual(typeof getSessionOptions?.createIfNone, "object");
 			assert.strictEqual(
 				context.globalState.get(STORAGE_KEY_USE_VSCODE_GITHUB_SESSION),
 				true,
@@ -905,6 +905,32 @@ suite("Auth Utils Test Suite", () => {
 			const ok = await enableVSCodeSessionAuth(context);
 			assert.strictEqual(ok, true);
 			assert.strictEqual(context.globalState.get(STORAGE_KEY_USE_VSCODE_GITHUB_SESSION), true);
+		});
+
+		test("explains why it asks for GitHub sign-in", async () => {
+			const context = makeMockContext();
+			await enableVSCodeSessionAuth(context);
+			const createIfNone = getSessionOptions?.createIfNone as { detail?: string } | boolean | undefined;
+			assert.strictEqual(typeof createIfNone, "object");
+			assert.ok(((createIfNone as { detail?: string }).detail ?? "").length > 0);
+		});
+
+		test("still returns the session when the provider ignores the detail", async () => {
+			const context = makeMockContext();
+			(vscode.authentication as { getSession: unknown }).getSession = async (
+				_id: string,
+				_scopes: readonly string[],
+				options?: { createIfNone?: unknown },
+			) =>
+				options?.createIfNone
+					? ({
+							id: "x",
+							accessToken: "t",
+							account: { id: "u", label: "u" },
+							scopes: ["repo"],
+						} as vscode.AuthenticationSession)
+					: undefined;
+			assert.strictEqual(await enableVSCodeSessionAuth(context), true);
 		});
 
 		test("enable: does not set opt-in flag when sign-in is cancelled", async () => {

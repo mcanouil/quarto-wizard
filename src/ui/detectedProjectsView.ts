@@ -172,12 +172,15 @@ function showProjectPicker(
 		label: projectName(root),
 		description: root.workspaceFolder.name,
 		detail: root.fsPath,
+		iconPath: vscode.ThemeIcon.Folder,
+		resourceUri: vscode.Uri.file(root.fsPath),
 		root,
 	}));
 	const picker = vscode.window.createQuickPick<ProjectPickItem>();
 	picker.canSelectMany = true;
 	picker.title = "Select Projects to Show";
-	picker.placeholder = "Tick the projects to show in the Extensions Installed view";
+	picker.placeholder = "Select projects";
+	picker.prompt = "Tick the projects to show in the Extensions Installed view";
 	picker.matchOnDescription = true;
 	picker.items = items;
 	picker.selectedItems = items.filter((item) => visibility.isVisible(item.root));
