@@ -200,14 +200,14 @@ jobs:
         run: npx vscode-test
 
       # The package holds no native dependency and no `--target`, so one
-      # operating system produces the artefact that all three would.
+      # job produces the artefact that all of them would: Ubuntu on Node 24.
       - name: Build extension
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.node-version == '24.x'
         shell: bash
         run: npx @vscode/vsce package --pre-release --out quarto-wizard.vsix
 
       - name: Upload VSIX as workflow artifact
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.node-version == '24.x'
         uses: actions/upload-artifact@v7
         with:
           name: quarto-wizard-${{ github.sha }}
