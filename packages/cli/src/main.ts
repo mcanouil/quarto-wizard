@@ -2,6 +2,9 @@ import * as path from "node:path";
 import { Command, CommanderError } from "commander";
 import packageJson from "../package.json";
 import { configListCommand, configPathCommand } from "./commands/config";
+import { infoCommand } from "./commands/info";
+import { listCommand } from "./commands/list";
+import { searchCommand } from "./commands/search";
 import { userConfigFile } from "./config/paths";
 import { createDecider, type Decider } from "./decisions";
 import { CliError } from "./errors";
@@ -57,11 +60,11 @@ const defaultHandlers: CommandHandlers = {
 	install: notAvailable("install"),
 	useTemplate: notAvailable("use template"),
 	useBrand: notAvailable("use brand"),
-	list: notAvailable("list"),
+	list: listCommand,
 	update: notAvailable("update"),
 	remove: notAvailable("remove"),
-	search: notAvailable("search"),
-	info: notAvailable("info"),
+	search: searchCommand,
+	info: infoCommand,
 	configPath: configPathCommand,
 	configList: configListCommand,
 };
