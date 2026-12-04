@@ -137,6 +137,15 @@ describe("search", () => {
 		);
 	});
 
+	it("returns every match, not only the first 20", async () => {
+		serving.body = Object.fromEntries(
+			Array.from({ length: 25 }, (_, index) => [`acme/tool${index}`, entry(`acme/tool${index}`)]),
+		);
+		const fake = fakeIO({ env: env(), cwd: project });
+		expect(await run(["search", "tool", "--json"], fake.io)).toBe(0);
+		expect(JSON.parse(fake.stdout()).results).toHaveLength(25);
+	});
+
 	it("shows an untagged entry without a version", async () => {
 		const text = fakeIO({ env: env(), cwd: project });
 		await run(["search", "old"], text.io);
