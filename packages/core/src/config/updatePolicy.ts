@@ -113,7 +113,9 @@ function matchesAny(names: UpdateNames, entries: readonly PolicyEntry[]): boolea
  *
  * `include` and `exclude` entries match, ignoring case, the installed id (`owner/name`),
  * the repository of the recorded source (`owner/repo`), or its full base (`owner/repo/subdirectory`).
- * An entry without a slash matches the repository name under any owner.
+ * An entry without a slash matches the repository name under any owner, as `--source` does, and not the
+ * installed extension name: `quarto-iconify` matches `mcanouil/iconify` installed from `mcanouil/quarto-iconify`,
+ * and `iconify` does not.
  * `exclude` wins over `include`. A commit is not semver, so a commit update passes the strategy only under `all`.
  *
  * @param updates - Available updates

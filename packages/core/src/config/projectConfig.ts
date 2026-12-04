@@ -105,12 +105,13 @@ function readConfigFile(file: string): unknown {
 	return documents[0];
 }
 
-/** Real path of a folder, following links, or the path itself when it does not exist. */
+/** Real path of a folder, following links: the nearest folder that exists is resolved, and the rest is kept as written. */
 function realPathOrSelf(target: string): string {
 	try {
 		return fs.realpathSync(target);
 	} catch {
-		return target;
+		const parent = path.dirname(target);
+		return parent === target ? target : path.join(realPathOrSelf(parent), path.basename(target));
 	}
 }
 
