@@ -105,8 +105,18 @@ function readConfigFile(file: string): unknown {
 	return documents[0];
 }
 
+/** Real path of a folder, following links, or the path itself when it does not exist. */
+function realPathOrSelf(target: string): string {
+	try {
+		return fs.realpathSync(target);
+	} catch {
+		return target;
+	}
+}
+
 function readDirectories(file: string, entries: string[], warn: (key: string, why: string) => void): string[] {
 	const base = path.dirname(file);
+	const realBase = realPathOrSelf(base);
 	const directories: string[] = [];
 	for (const entry of entries) {
 		const key = `update.directories "${entry}"`;
@@ -115,7 +125,7 @@ function readDirectories(file: string, entries: string[], warn: (key: string, wh
 			continue;
 		}
 		const resolved = path.resolve(base, entry);
-		if (!isInside(base, resolved)) {
+		if (!isInside(base, resolved) || !isInside(realBase, realPathOrSelf(resolved))) {
 			warn(key, "leaves the folder of the file");
 			continue;
 		}

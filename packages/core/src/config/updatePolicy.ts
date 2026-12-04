@@ -34,6 +34,8 @@ function stripVersionPrefix(version: string): string {
 /**
  * Whether a strategy allows the change from one version to another.
  *
+ * `patch` allows a change that keeps the major and minor numbers, and `minor` one that keeps the major number.
+ * A prerelease counts by its numbers, so `1.0.0-rc.1` to `1.0.0` is a patch change.
  * A version that is not valid semver, such as `1.0` or a commit, is allowed only under `all`.
  *
  * @param current - Installed version, with or without a `v` prefix
@@ -52,12 +54,11 @@ export function shouldApplyUpdate(current: string, latest: string, strategy: Upd
 		return false;
 	}
 
-	const diff = semver.diff(from, to);
-	const patchLevel = diff === "patch" || diff === "prepatch" || diff === "prerelease";
-	if (strategy === "patch") {
-		return patchLevel;
+	const sameMajor = semver.major(from) === semver.major(to);
+	if (strategy === "minor") {
+		return sameMajor;
 	}
-	return patchLevel || diff === "minor" || diff === "preminor";
+	return sameMajor && semver.minor(from) === semver.minor(to);
 }
 
 interface PolicyEntry {

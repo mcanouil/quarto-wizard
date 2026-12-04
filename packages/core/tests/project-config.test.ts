@@ -197,6 +197,24 @@ describe("project configuration", () => {
 		]);
 	});
 
+	it("warns on a directories entry that is a link to a folder outside", () => {
+		const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "outside-")));
+		try {
+			const project = path.join(tempDir, "project");
+			fs.mkdirSync(path.join(project, "inner"), { recursive: true });
+			fs.symlinkSync(outside, path.join(project, "escape"), "junction");
+			fs.symlinkSync(path.join(project, "inner"), path.join(project, "alias"), "junction");
+			const file = writeConfig('update:\n  directories: ["escape", "alias", "missing"]\n', "project");
+
+			const config = loadProjectConfig(project);
+
+			expect(config.directories).toEqual([path.join(project, "alias"), path.join(project, "missing")]);
+			expect(config.warnings).toEqual([`${file}: ignored update.directories "escape": leaves the folder of the file`]);
+		} finally {
+			fs.rmSync(outside, { recursive: true, force: true });
+		}
+	});
+
 	it("does not return a shared default object", () => {
 		const config = loadProjectConfig(tempDir);
 		config.update.include.push("x/y");
