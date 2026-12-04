@@ -1,0 +1,202 @@
+/**
+ * @title Project Configuration Module
+ * @description Reads the update policy of a project from `.quarto-wizard.yml`.
+ *
+ * The file holds the update policy only.
+ * It holds no registry URL and no trust keys, because a repository must not choose
+ * the registry that resolves names, or trust its own authors.
+ *
+ * @module config
+ */
+
+import * as fs from "node:fs";
+import * as path from "node:path";
+import * as yaml from "js-yaml";
+import { ExtensionError } from "../errors.js";
+import { isInside } from "../filesystem/walk.js";
+
+/** Name of the project configuration file. */
+export const PROJECT_CONFIG_FILENAME = ".quarto-wizard.yml";
+
+/** Which updates apply: every update, minor and patch updates, or patch updates only. */
+export type UpdateStrategy = "all" | "minor" | "patch";
+
+/**
+ * Update policy of a project.
+ */
+export interface UpdatePolicy {
+	/** Which version changes apply. */
+	strategy: UpdateStrategy;
+	/** When not empty, only these extensions are updated, as `owner/name` or a repository name. */
+	include: string[];
+	/** Extensions that are never updated, as `owner/name` or a repository name. Wins over `include`. */
+	exclude: string[];
+}
+
+/**
+ * Project configuration read from `.quarto-wizard.yml`.
+ */
+export interface ProjectConfig {
+	/** Absolute path of the file, or null when there is none. */
+	path: string | null;
+	/** Update policy, with the default for each key that is absent or invalid. */
+	update: UpdatePolicy;
+	/** Absolute paths of the `update.directories` entries that stay inside the folder of the file. */
+	directories: string[];
+	/** One message for each key that was ignored, as `<path>: ignored <key>: <why>`. */
+	warnings: string[];
+}
+
+/** Update policy when the project sets none. */
+export const DEFAULT_UPDATE_POLICY: UpdatePolicy = { strategy: "all", include: [], exclude: [] };
+
+const UPDATE_STRATEGIES: readonly UpdateStrategy[] = ["all", "minor", "patch"];
+const TRUST_KEY = /^trust/i;
+const REGISTRY_KEY = "registry";
+
+function defaultPolicy(): UpdatePolicy {
+	return {
+		strategy: DEFAULT_UPDATE_POLICY.strategy,
+		include: [...DEFAULT_UPDATE_POLICY.include],
+		exclude: [...DEFAULT_UPDATE_POLICY.exclude],
+	};
+}
+
+function isMapping(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isStringList(value: unknown): value is string[] {
+	return Array.isArray(value) && value.every((entry) => typeof entry === "string");
+}
+
+function forbiddenKeyReason(key: string): string {
+	if (TRUST_KEY.test(key)) {
+		return "a repository cannot trust authors";
+	}
+	if (key === REGISTRY_KEY) {
+		return "a repository cannot choose the registry";
+	}
+	return "unknown key";
+}
+
+/**
+ * Find the project configuration file that applies to a folder.
+ *
+ * @param startDir - Folder to start from
+ * @returns Absolute path of `.quarto-wizard.yml` in the nearest folder, `startDir` included, or null
+ */
+export function findProjectConfig(startDir: string): string | null {
+	for (let directory = path.resolve(startDir); ; directory = path.dirname(directory)) {
+		const candidate = path.join(directory, PROJECT_CONFIG_FILENAME);
+		if (fs.existsSync(candidate)) {
+			return candidate;
+		}
+		if (path.dirname(directory) === directory) {
+			return null;
+		}
+	}
+}
+
+/** Loaded YAML of the file, undefined when it holds no document (empty, or comments only). */
+function readConfigFile(file: string): unknown {
+	let documents: unknown[];
+	try {
+		documents = yaml.loadAll(fs.readFileSync(file, "utf-8"));
+	} catch (error) {
+		const reason = error instanceof Error ? error.message : String(error);
+		throw new ExtensionError(`Cannot read ${file}: ${reason}`, { cause: error });
+	}
+	if (documents.length > 1) {
+		throw new ExtensionError(`Cannot read ${file}: the file holds more than one YAML document`);
+	}
+	return documents[0];
+}
+
+function readDirectories(file: string, entries: string[], warn: (key: string, why: string) => void): string[] {
+	const base = path.dirname(file);
+	const directories: string[] = [];
+	for (const entry of entries) {
+		const key = `update.directories "${entry}"`;
+		if (path.isAbsolute(entry) || path.win32.isAbsolute(entry)) {
+			warn(key, "absolute path");
+			continue;
+		}
+		const resolved = path.resolve(base, entry);
+		if (!isInside(base, resolved)) {
+			warn(key, "leaves the folder of the file");
+			continue;
+		}
+		directories.push(resolved);
+	}
+	return directories;
+}
+
+/**
+ * Load the project configuration that applies to a folder.
+ *
+ * No file, or an empty file, gives the defaults.
+ * A key that is unknown, forbidden or invalid gives a warning, and its default applies.
+ *
+ * @param startDir - Folder to start from, see `findProjectConfig`
+ * @returns The configuration, with `path: null` when no file applies
+ * @throws ExtensionError when the file cannot be read or is not valid YAML
+ */
+export function loadProjectConfig(startDir: string): ProjectConfig {
+	const file = findProjectConfig(startDir);
+	const config: ProjectConfig = { path: file, update: defaultPolicy(), directories: [], warnings: [] };
+	if (file === null) {
+		return config;
+	}
+
+	const warn = (key: string, why: string) => config.warnings.push(`${file}: ignored ${key}: ${why}`);
+	const raw = readConfigFile(file);
+	if (raw === null || raw === undefined) {
+		return config;
+	}
+	if (!isMapping(raw)) {
+		warn("the file", "not a mapping");
+		return config;
+	}
+
+	for (const [key, value] of Object.entries(raw)) {
+		if (key !== "update") {
+			warn(key, forbiddenKeyReason(key));
+			continue;
+		}
+		if (value === null || value === undefined) {
+			continue;
+		}
+		if (!isMapping(value)) {
+			warn("update", "not a mapping");
+			continue;
+		}
+		for (const [updateKey, updateValue] of Object.entries(value)) {
+			const label = `update.${updateKey}`;
+			switch (updateKey) {
+				case "strategy":
+					if (UPDATE_STRATEGIES.includes(updateValue as UpdateStrategy)) {
+						config.update.strategy = updateValue as UpdateStrategy;
+					} else {
+						warn(label, `${JSON.stringify(updateValue)} is not all, minor or patch`);
+					}
+					break;
+				case "include":
+				case "exclude":
+				case "directories":
+					if (!isStringList(updateValue)) {
+						warn(label, "not a list of strings");
+					} else if (updateKey === "directories") {
+						config.directories = readDirectories(file, updateValue, warn);
+					} else {
+						config.update[updateKey] = [...updateValue];
+					}
+					break;
+				default:
+					warn(label, forbiddenKeyReason(updateKey));
+			}
+		}
+	}
+
+	return config;
+}
