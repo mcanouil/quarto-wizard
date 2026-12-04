@@ -642,7 +642,7 @@ suite("Extensions Installed Commands Test Suite", () => {
 			await runCommand("updateAll");
 
 			assert.deepStrictEqual(installCalls, []);
-			assert.deepStrictEqual(messages, ["The update policy of the project skips 1 available update."]);
+			assert.deepStrictEqual(messages, ["An update policy skips 1 available update."]);
 		});
 
 		test("update all installs the updates that the policy keeps", async () => {
@@ -659,6 +659,7 @@ suite("Extensions Installed Commands Test Suite", () => {
 			assert.deepStrictEqual(installCalls, [
 				{ source: "acme/github-demo@v1.0.1", workspaceFolder: FIXTURE_ROOT, sourceType: "github" },
 			]);
+			assert.strictEqual(messages.at(-1), "Updated acme/github-demo to 1.0.1; 1 update skipped by an update policy.");
 		});
 
 		test("update installs nothing when the policy skips the update", async () => {

@@ -746,7 +746,7 @@ export class ExtensionsInstalled {
 						showMessageWithLogs(`Failed to check updates for ${uncheckedRepositories}.`, "warning");
 					} else if (skippedByPolicy > 0) {
 						vscode.window.showInformationMessage(
-							`The update policy of the project skips ${pluralise(skippedByPolicy, "available update")}.`,
+							`An update policy skips ${pluralise(skippedByPolicy, "available update")}.`,
 						);
 					} else {
 						vscode.window.showInformationMessage("All extensions are up to date.");
@@ -817,6 +817,7 @@ export class ExtensionsInstalled {
 					const problems = [
 						...(failedCount > 0 ? [`${failedCount} failed`] : []),
 						...(uncheckedCount > 0 ? [`${uncheckedRepositories} could not be checked`] : []),
+						...(skippedByPolicy > 0 ? [`${pluralise(skippedByPolicy, "update")} skipped by an update policy`] : []),
 						...(cancelled && notAttempted > 0 ? [`cancelled before ${notAttempted} more`] : []),
 					];
 					vscode.window.showInformationMessage(`Updated ${[versions, ...problems].join("; ")}.`);
