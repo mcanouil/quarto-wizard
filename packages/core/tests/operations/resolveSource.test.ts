@@ -40,6 +40,17 @@ describe("resolveInstallSource", () => {
 		});
 	});
 
+	it("resolves a bare name with a branch that holds a slash", async () => {
+		vi.mocked(fetchRegistry).mockResolvedValue(registryOf(entry("quarto-ext/lightbox", "Lightbox")));
+
+		await expect(resolveInstallSource(" lightbox@feature/x ")).resolves.toEqual({
+			type: "github",
+			owner: "quarto-ext",
+			repo: "lightbox",
+			version: { type: "branch", branch: "feature/x" },
+		});
+	});
+
 	it("matches the repository segment case-insensitively", async () => {
 		vi.mocked(fetchRegistry).mockResolvedValue(registryOf(entry("quarto-ext/Lightbox", "Lightbox")));
 

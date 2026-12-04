@@ -215,7 +215,8 @@ export interface InstallResult {
 }
 
 const ARCHIVE_NAME_PATTERN = /\.(zip|tar\.gz|tgz)$/i;
-const BARE_NAME_PATTERN = /^[A-Za-z0-9._-]+(@[^/\s]+)?$/;
+const BARE_NAME_PATTERN = /^[A-Za-z0-9._-]+$/;
+const REF_PATTERN = /^\S+$/;
 
 function isArchiveName(input: string): boolean {
 	return ARCHIVE_NAME_PATTERN.test(input);
@@ -245,7 +246,14 @@ function hasLocalPathPrefix(input: string): boolean {
  * @returns True when the input is a bare name
  */
 export function isBareName(input: string): boolean {
-	return BARE_NAME_PATTERN.test(input) && !hasLocalPathPrefix(input) && !isArchiveName(input);
+	const trimmed = input.trim();
+	const { base, ref } = splitSourceRef(trimmed);
+	return (
+		BARE_NAME_PATTERN.test(base) &&
+		(ref === undefined || REF_PATTERN.test(ref)) &&
+		!hasLocalPathPrefix(trimmed) &&
+		!isArchiveName(trimmed)
+	);
 }
 
 /**
@@ -309,7 +317,7 @@ export function parseInstallSource(input: string): InstallSource {
 		});
 	}
 
-	if (BARE_NAME_PATTERN.test(input)) {
+	if (isBareName(input)) {
 		throw new ExtensionError(`"${input}" is a bare name, not an install source`, {
 			code: "BARE_NAME",
 			suggestion: 'Use "owner/repo", or resolve the name through the registry',

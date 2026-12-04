@@ -134,6 +134,8 @@ describe("parseInstallSource", () => {
 		it("rejects a bare name with code BARE_NAME", () => {
 			expect(() => parseInstallSource("fontawesome")).toThrow(expect.objectContaining({ code: "BARE_NAME" }));
 			expect(() => parseInstallSource("lightbox@v1.0.0")).toThrow(expect.objectContaining({ code: "BARE_NAME" }));
+			expect(() => parseInstallSource(" lightbox")).toThrow(expect.objectContaining({ code: "BARE_NAME" }));
+			expect(() => parseInstallSource("lightbox@feature/x")).toThrow(expect.objectContaining({ code: "BARE_NAME" }));
 		});
 
 		it("keeps the subdirectory of owner/repo/sub/dir", () => {
@@ -284,6 +286,8 @@ describe("parseInstallSource", () => {
 		it("accepts a single segment with an optional version", () => {
 			expect(isBareName("lightbox")).toBe(true);
 			expect(isBareName("lightbox@v1.0.0")).toBe(true);
+			expect(isBareName("lightbox@feature/x")).toBe(true);
+			expect(isBareName(" lightbox ")).toBe(true);
 		});
 
 		it("refuses paths, owner/repo, archives, . and ..", () => {

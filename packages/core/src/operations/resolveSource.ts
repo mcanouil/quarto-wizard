@@ -44,7 +44,7 @@ export async function resolveInstallSource(input: string, options: RegistryOptio
 }
 
 async function resolveBareName(input: string, options: RegistryOptions): Promise<InstallSource> {
-	const { base: name, ref } = splitSourceRef(input);
+	const { base: name, ref } = splitSourceRef(input.trim());
 	const versionSuffix = ref === undefined ? "" : `@${ref}`;
 	const wanted = name.toLowerCase();
 
