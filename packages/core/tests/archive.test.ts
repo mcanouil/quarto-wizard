@@ -89,7 +89,7 @@ function createUstarHeader(name: string, typeflag: string, linkname: string): Bu
 }
 
 /**
- * Write an uncompressed tar containing one regular file and one link entry.
+ * Write an uncompressed tar with a regular file, a link entry and, optionally, a second regular file after the link.
  *
  * The header is assembled by hand rather than by archiving a real link with `tar.create`:
  * node-tar's writer emits a late, unhandled stream error when it walks a hard link, which
@@ -101,18 +101,36 @@ function createUstarHeader(name: string, typeflag: string, linkname: string): Bu
  * @param typeflag - "1" for a hard link, "2" for a symbolic link
  * @param linkName - Name of the link entry
  * @param targetName - Name of the file the link points at
+ * @param trailingName - Name of a regular file written after the link entry, if any
  */
 async function createTarWithLinkEntry(
 	tarPath: string,
 	typeflag: "1" | "2",
 	linkName: string,
 	targetName: string,
+	trailingName?: string,
 ): Promise<void> {
+	const blocks = [
+		...createUstarFileEntry(targetName),
+		createUstarHeader(linkName, typeflag, targetName),
+		...(trailingName ? createUstarFileEntry(trailingName) : []),
+		// Two zero blocks mark the end of the archive.
+		Buffer.alloc(USTAR_BLOCK_SIZE * 2),
+	];
+	await fs.promises.writeFile(tarPath, Buffer.concat(blocks));
+}
+
+/**
+ * Build the header and padded content blocks of a small regular file entry.
+ *
+ * @param name - Entry name
+ */
+function createUstarFileEntry(name: string): Buffer[] {
 	const content = Buffer.from("link-target\n", "utf8");
 	const paddedContent = Buffer.alloc(Math.ceil(content.length / USTAR_BLOCK_SIZE) * USTAR_BLOCK_SIZE);
 	content.copy(paddedContent);
 
-	const fileHeader = createUstarHeader(targetName, "0", "");
+	const fileHeader = createUstarHeader(name, "0", "");
 	fileHeader.write(`${content.length.toString(8).padStart(11, "0")}\0`, 124, 12, "utf8");
 	// Rewriting the size invalidates the checksum computed for a zero-length entry.
 	fileHeader.fill(" ", USTAR_CHECKSUM_OFFSET, USTAR_CHECKSUM_OFFSET + USTAR_CHECKSUM_WIDTH);
@@ -122,16 +140,7 @@ async function createTarWithLinkEntry(
 	}
 	fileHeader.write(`${checksum.toString(8).padStart(6, "0")}\0 `, USTAR_CHECKSUM_OFFSET, USTAR_CHECKSUM_WIDTH, "utf8");
 
-	await fs.promises.writeFile(
-		tarPath,
-		Buffer.concat([
-			fileHeader,
-			paddedContent,
-			createUstarHeader(linkName, typeflag, targetName),
-			// Two zero blocks mark the end of the archive.
-			Buffer.alloc(USTAR_BLOCK_SIZE * 2),
-		]),
-	);
+	return [fileHeader, paddedContent];
 }
 
 describe("detectArchiveFormat", () => {
@@ -380,15 +389,6 @@ describe("ZIP extraction", () => {
 
 		expect(progressFiles.length).toBeGreaterThan(0);
 	});
-
-	it("rejects hard links in tar archives", async () => {
-		const hardLinkTarPath = path.join(tempDir, "hardlink.tar");
-		await createTarWithLinkEntry(hardLinkTarPath, "1", "hardlink.txt", "original.txt");
-
-		const destDir = path.join(tempDir, "dest-hardlink");
-
-		await expect(extractTar(hardLinkTarPath, destDir)).rejects.toThrow(SecurityError);
-	});
 });
 
 describe("TAR extraction", () => {
@@ -409,6 +409,43 @@ describe("TAR extraction", () => {
 
 	afterEach(async () => {
 		await fs.promises.rm(tempDir, { recursive: true, force: true });
+	});
+
+	it("rejects hard links in tar archives", async () => {
+		const hardLinkTarPath = path.join(tempDir, "hardlink.tar");
+		await createTarWithLinkEntry(hardLinkTarPath, "1", "hardlink.txt", "original.txt");
+
+		const destDir = path.join(tempDir, "dest-hardlink");
+
+		await expect(extractTar(hardLinkTarPath, destDir)).rejects.toThrow(SecurityError);
+	});
+
+	it("rejects a tar entry whose path leaves the destination", async () => {
+		const traversalTarPath = path.join(tempDir, "traversal.tar");
+		await fs.promises.writeFile(
+			traversalTarPath,
+			Buffer.concat([createUstarHeader("../escape.txt", "0", ""), Buffer.alloc(USTAR_BLOCK_SIZE * 2)]),
+		);
+
+		const destDir = path.join(tempDir, "dest-traversal");
+
+		await expect(extractTar(traversalTarPath, destDir)).rejects.toThrow(SecurityError);
+		expect(fs.existsSync(path.join(tempDir, "escape.txt"))).toBe(false);
+	});
+
+	it("writes and reports no tar entry after a refused one", async () => {
+		const linkTarPath = path.join(tempDir, "link-then-file.tar");
+		await createTarWithLinkEntry(linkTarPath, "2", "link.txt", "original.txt", "after.txt");
+
+		const destDir = path.join(tempDir, "dest-link-then-file");
+		const progressFiles: string[] = [];
+
+		await expect(extractTar(linkTarPath, destDir, { onProgress: (file) => progressFiles.push(file) })).rejects.toThrow(
+			SecurityError,
+		);
+		expect(progressFiles).toEqual(["original.txt"]);
+		expect(fs.existsSync(path.join(destDir, "link.txt"))).toBe(false);
+		expect(fs.existsSync(path.join(destDir, "after.txt"))).toBe(false);
 	});
 
 	it("extracts tar.gz archive", async () => {
