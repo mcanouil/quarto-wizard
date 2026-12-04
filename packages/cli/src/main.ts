@@ -5,6 +5,7 @@ import { configListCommand, configPathCommand } from "./commands/config";
 import { infoCommand } from "./commands/info";
 import { installCommand } from "./commands/install";
 import { listCommand } from "./commands/list";
+import { removeCommand } from "./commands/remove";
 import { searchCommand } from "./commands/search";
 import { useBrandCommand, useTemplateCommand } from "./commands/use";
 import { userConfigFile } from "./config/paths";
@@ -66,7 +67,7 @@ const defaultHandlers: CommandHandlers = {
 	useBrand: useBrandCommand,
 	list: listCommand,
 	update: notAvailable("update"),
-	remove: notAvailable("remove"),
+	remove: removeCommand,
 	search: searchCommand,
 	info: infoCommand,
 	configPath: configPathCommand,
@@ -203,6 +204,7 @@ export async function run(argv: string[], io: CliIO, handlers: Partial<CommandHa
 		.command("remove")
 		.description("remove extensions from the project")
 		.argument("<id...>", "extension id, owner/name or name")
+		.option("--yes", "answer yes to the confirmation")
 		.action(action("remove"));
 	program.command("search").description("search the extension registry").argument("<query>").action(action("search"));
 	program
