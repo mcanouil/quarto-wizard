@@ -114,7 +114,7 @@ function refuseGitHub(error: Error = rateLimit()): void {
 }
 
 function installSource(text: string): InstallTarget["source"] {
-	return parseInstallSource(text, () => false);
+	return parseInstallSource(text);
 }
 
 /** Source that an update installs, as `<locator>@<tag or full commit>`. */

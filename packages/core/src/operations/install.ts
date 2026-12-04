@@ -214,8 +214,46 @@ export interface InstallResult {
 	replacedUntracked?: boolean;
 }
 
+const ARCHIVE_NAME_PATTERN = /\.(zip|tar\.gz|tgz)$/i;
+const BARE_NAME_PATTERN = /^[A-Za-z0-9._-]+(@[^/\s]+)?$/;
+
+function isArchiveName(input: string): boolean {
+	return ARCHIVE_NAME_PATTERN.test(input);
+}
+
+/**
+ * Whether a source string is a path: `.`, `..`, or a path that starts with `./`, `../`, `.\`,
+ * `..\`, `/`, `~/`, a Windows drive, or `\\` (UNC).
+ */
+function hasLocalPathPrefix(input: string): boolean {
+	return (
+		input === "." ||
+		input === ".." ||
+		/^\.{1,2}[/\\]/.test(input) ||
+		input.startsWith("/") ||
+		input.startsWith("~/") ||
+		/^[a-zA-Z]:[/\\]/.test(input) ||
+		input.startsWith("\\\\")
+	);
+}
+
+/**
+ * Check whether a source string is a bare extension name, such as `lightbox` or `lightbox@v1.0.0`.
+ * A bare name is one segment with an optional `@ref`; it is not a path and not an archive name.
+ *
+ * @param input - Source string
+ * @returns True when the input is a bare name
+ */
+export function isBareName(input: string): boolean {
+	return BARE_NAME_PATTERN.test(input) && !hasLocalPathPrefix(input) && !isArchiveName(input);
+}
+
 /**
  * Parse an install source string.
+ *
+ * A local source is `.`, `..`, or starts with `./`, `../`, `.\`, `..\`, `/`, `~/`, `file://`, a Windows drive, or `\\` (UNC).
+ * A bare name throws an `ExtensionError` with code `BARE_NAME`; use `resolveInstallSource` to
+ * resolve it through the registry. An archive name without a path prefix throws.
  *
  * @param input - Source string (GitHub ref, URL, or local path)
  * @returns Parsed InstallSource
@@ -239,10 +277,7 @@ export interface InstallResult {
  * // { type: "local", path: "./my-extension" }
  * ```
  */
-export function parseInstallSource(
-	input: string,
-	checkExists: (path: string) => boolean = fs.existsSync,
-): InstallSource {
+export function parseInstallSource(input: string): InstallSource {
 	// HTTP/HTTPS URLs
 	if (input.startsWith("http://") || input.startsWith("https://")) {
 		return { type: "url", url: input };
@@ -264,40 +299,26 @@ export function parseInstallSource(
 		return { type: "local", path: input.slice(7) };
 	}
 
-	// Unix absolute paths
-	if (input.startsWith("/")) {
+	if (hasLocalPathPrefix(input)) {
 		return { type: "local", path: input };
 	}
 
-	// Unix relative paths
-	if (input.startsWith("./") || input.startsWith("../")) {
-		return { type: "local", path: input };
+	if (isArchiveName(input)) {
+		throw new ExtensionError(`Local archive "${input}" needs a path prefix`, {
+			suggestion: `Use "./${input}" or an absolute path`,
+		});
 	}
 
-	// Tilde expansion (Unix home directory)
-	if (input.startsWith("~/")) {
-		return { type: "local", path: input };
-	}
-
-	// Windows absolute paths (C:\, D:/, etc.)
-	if (/^[a-zA-Z]:[/\\]/.test(input)) {
-		return { type: "local", path: input };
-	}
-
-	// Windows UNC paths (\\server\share)
-	if (input.startsWith("\\\\")) {
-		return { type: "local", path: input };
-	}
-
-	// Archive file extensions (zip, tar.gz, tgz) - treat as local paths
-	// This handles cases like "quarto-test-main.zip" or "subdirectory/extension.tar.gz"
-	if (/\.(zip|tar\.gz|tgz)$/i.test(input)) {
-		return { type: "local", path: input };
-	}
-
-	// Filesystem existence check (fallback)
-	if (checkExists(input)) {
-		return { type: "local", path: input };
+	if (!input.includes("/")) {
+		if (isBareName(input)) {
+			throw new ExtensionError(`"${input}" is a bare name, not an install source`, {
+				code: "BARE_NAME",
+				suggestion: 'Use "owner/repo", or resolve the name through the registry',
+			});
+		}
+		throw new ExtensionError(`Invalid extension reference: "${input}"`, {
+			suggestion: 'Use format "owner/repo" or "owner/repo@version"',
+		});
 	}
 
 	const trimmed = input.trim();

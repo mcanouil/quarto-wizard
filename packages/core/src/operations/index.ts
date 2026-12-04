@@ -11,10 +11,13 @@ export {
 	type ValidateQuartoVersionCallback,
 	type InstallOptions,
 	type InstallResult,
+	isBareName,
 	parseInstallSource,
 	formatInstallSource,
 	install,
 } from "./install.js";
+
+export { resolveInstallSource } from "./resolveSource.js";
 
 export {
 	type UpdateCheckSource,
