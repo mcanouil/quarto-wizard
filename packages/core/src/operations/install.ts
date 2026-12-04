@@ -439,6 +439,11 @@ export async function install(source: InstallSource, options: InstallOptions): P
 			temporaryDir = extracted.extractDir;
 			archiveCommit = extracted.commit;
 		}
+		const resolvedCommit = parseArchiveCommit(commitSha);
+		const recordedCommit =
+			source.type === "github" && source.subdirectory
+				? (resolvedCommit ?? archiveCommit)
+				: (archiveCommit ?? resolvedCommit);
 		const recordData = sourceRecordData(source, {
 			projectDir,
 			recordSource: options.recordSource,
@@ -446,10 +451,7 @@ export async function install(source: InstallSource, options: InstallOptions): P
 			track,
 			tagName,
 			fromTag,
-			commit:
-				source.type === "github" && source.subdirectory
-					? (parseArchiveCommit(commitSha) ?? archiveCommit)
-					: (archiveCommit ?? parseArchiveCommit(commitSha)),
+			commit: recordedCommit,
 			isDirectory: archiveStats.isDirectory(),
 		});
 
