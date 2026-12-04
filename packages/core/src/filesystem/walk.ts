@@ -144,3 +144,14 @@ export function isInside(parent: string, child: string): boolean {
 	}
 	return !relative.startsWith("..") && !path.isAbsolute(relative);
 }
+
+/**
+ * Check whether a path lives below `parent`, and is not `parent` itself.
+ *
+ * @param parent - Ancestor directory
+ * @param child - Path to test
+ * @returns True when `child` is contained by `parent` and differs from it
+ */
+export function isStrictlyInside(parent: string, child: string): boolean {
+	return isInside(parent, child) && path.relative(parent, child) !== "";
+}

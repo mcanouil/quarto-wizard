@@ -19,7 +19,7 @@ import {
 	type SourceRecordKind,
 	type SourceRecordReadResult,
 } from "./sourceRecord.js";
-import { pathExists } from "./walk.js";
+import { isStrictlyInside, pathExists } from "./walk.js";
 
 /** Name of the extensions directory. */
 export const EXTENSIONS_DIR = "_extensions";
@@ -320,9 +320,10 @@ export async function findInstalledExtension(
 		return matches[0] ?? null;
 	}
 
-	const extPath = path.join(getExtensionsDir(projectDir), extensionId.owner, extensionId.name);
+	const extensionsDir = getExtensionsDir(projectDir);
+	const extPath = path.join(extensionsDir, extensionId.owner, extensionId.name);
 
-	if (!(await pathExists(extPath))) {
+	if (!isStrictlyInside(extensionsDir, extPath) || !(await pathExists(extPath))) {
 		return null;
 	}
 

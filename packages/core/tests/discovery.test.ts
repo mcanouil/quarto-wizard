@@ -240,6 +240,24 @@ describe("discovery.ts", () => {
 			expect(ext!.id).toEqual({ owner: "acme", name: "demo" });
 		});
 
+		it("returns null for a path that leaves _extensions", async () => {
+			fs.mkdirSync(path.join(tempDir, "foo"), { recursive: true });
+			fs.writeFileSync(path.join(tempDir, "foo", "_extension.yml"), "title: Outside\n");
+
+			const ext = await findInstalledExtension(tempDir, { owner: "..", name: "foo" });
+
+			expect(ext).toBeNull();
+		});
+
+		it("returns null for the extensions directory itself", async () => {
+			fs.mkdirSync(path.join(tempDir, "_extensions"), { recursive: true });
+			fs.writeFileSync(path.join(tempDir, "_extensions", "_extension.yml"), "title: Root\n");
+
+			const ext = await findInstalledExtension(tempDir, { owner: "acme", name: ".." });
+
+			expect(ext).toBeNull();
+		});
+
 		it("returns null when nothing matches a bare name", async () => {
 			createExtension("acme", "other", "title: Other\n");
 

@@ -41,6 +41,31 @@ describe("remove", () => {
 		expect(fs.existsSync(extDir)).toBe(false);
 	});
 
+	it("throws and deletes nothing for an id that resolves outside _extensions", async () => {
+		setupExtension("quarto-ext", "fontawesome");
+		const outside = path.join(tempDir, "foo");
+		fs.mkdirSync(outside);
+		fs.writeFileSync(path.join(outside, "_extension.yml"), "title: Outside\n");
+
+		await expect(remove({ owner: "..", name: "foo" }, { projectDir: tempDir })).rejects.toThrow(
+			"Extension not found: ../foo",
+		);
+
+		expect(fs.existsSync(path.join(outside, "_extension.yml"))).toBe(true);
+	});
+
+	it("refuses the extensions directory itself", async () => {
+		const extDir = setupExtension("quarto-ext", "fontawesome");
+		fs.writeFileSync(path.join(tempDir, "_extensions", "_extension.yml"), "title: Root\n");
+
+		await expect(remove({ owner: "quarto-ext", name: ".." }, { projectDir: tempDir })).rejects.toThrow(
+			"Extension not found: quarto-ext/..",
+		);
+
+		expect(fs.existsSync(extDir)).toBe(true);
+		expect(fs.existsSync(path.join(tempDir, "_extensions", "_extension.yml"))).toBe(true);
+	});
+
 	it("should clean up empty owner directory", async () => {
 		setupExtension("single-owner", "only-ext");
 

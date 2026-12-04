@@ -33,6 +33,23 @@ describe("parseExtensionId", () => {
 	it("rejects multiple slashes", () => {
 		expect(() => parseExtensionId("owner/repo/extra")).toThrow(/Invalid extension name/);
 	});
+
+	it("rejects .. as an owner or a name", () => {
+		expect(() => parseExtensionId("../foo")).toThrow('Invalid extension owner "..": "." and ".." are not allowed');
+		expect(() => parseExtensionId("acme/..")).toThrow('Invalid extension name "..": "." and ".." are not allowed');
+		expect(() => parseExtensionId("..")).toThrow('Invalid extension name "..": "." and ".." are not allowed');
+	});
+
+	it("rejects . as an owner or a name", () => {
+		expect(() => parseExtensionId("./foo")).toThrow('Invalid extension owner ".": "." and ".." are not allowed');
+		expect(() => parseExtensionId("acme/.")).toThrow('Invalid extension name ".": "." and ".." are not allowed');
+		expect(() => parseExtensionId(".")).toThrow('Invalid extension name ".": "." and ".." are not allowed');
+	});
+
+	it("accepts a segment that only contains dots among other characters", () => {
+		expect(parseExtensionId("acme/.hidden")).toEqual({ owner: "acme", name: ".hidden" });
+		expect(parseExtensionId("acme/my..ext")).toEqual({ owner: "acme", name: "my..ext" });
+	});
 });
 
 describe("formatExtensionId", () => {
