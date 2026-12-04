@@ -7,6 +7,7 @@ import { installCommand } from "./commands/install";
 import { listCommand } from "./commands/list";
 import { removeCommand } from "./commands/remove";
 import { searchCommand } from "./commands/search";
+import { updateCommand } from "./commands/update";
 import { useBrandCommand, useTemplateCommand } from "./commands/use";
 import { userConfigFile } from "./config/paths";
 import { createDecider, type Decider } from "./decisions";
@@ -55,18 +56,12 @@ export type CommandName =
 
 export type CommandHandlers = Record<CommandName, CommandHandler>;
 
-function notAvailable(name: string): CommandHandler {
-	return async () => {
-		throw new CliError(`The ${name} command is not available yet.`, ExitCode.Error, undefined, "NOT_IMPLEMENTED");
-	};
-}
-
 const defaultHandlers: CommandHandlers = {
 	install: installCommand,
 	useTemplate: useTemplateCommand,
 	useBrand: useBrandCommand,
 	list: listCommand,
-	update: notAvailable("update"),
+	update: updateCommand,
 	remove: removeCommand,
 	search: searchCommand,
 	info: infoCommand,
@@ -199,7 +194,16 @@ export async function run(argv: string[], io: CliIO, handlers: Partial<CommandHa
 		.action(action("useBrand"));
 
 	program.command("list").description("list the extensions of the project").action(action("list"));
-	program.command("update").description("update the extensions of the project").action(action("update"));
+	program
+		.command("update")
+		.description("update the extensions of the project")
+		.argument("[dir]", "start in this directory instead of the current one")
+		.option("-r, --recursive", "update every project below the directory")
+		.option("--dry-run", "report the available updates and change nothing")
+		.option("--yes", "answer yes to the confirmation")
+		.option("--source <id>", "update only extensions installed from this repository (owner/repo or repo)")
+		.option("--refresh", "fetch the registry again before the check")
+		.action(action("update"));
 	program
 		.command("remove")
 		.description("remove extensions from the project")

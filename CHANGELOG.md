@@ -42,6 +42,7 @@
 - feat: Open `_quarto.yml` or `_quarto.yaml` when you open the source folder of a local extension in a new window.
 - feat: Keep the whitespace of a snippet as written when you insert it, and show an icon on the Typst preview tab.
 - feat: Show file icons and key hints in the file and project pickers, with one Expand/Collapse toggle.
+- feat: Say when the GitHub rate limit resets, when it stops the update check of `quarto-wizard update`.
 
 ### Bug Fixes
 
