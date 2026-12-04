@@ -1,4 +1,4 @@
-import { resolveSettings, type Settings } from "../config/settings";
+import { loadSettings, type Settings } from "../config/settings";
 import { userConfigFile } from "../config/paths";
 import { resolveToken } from "../config/token";
 import { ExitCode } from "../exitCodes";
@@ -26,10 +26,7 @@ function settingsTable(settings: Settings): Record<string, { value: unknown; sou
 }
 
 export const configListCommand: CommandHandler = async ({ io, cwd, output }) => {
-	const settings = resolveSettings(io, cwd);
-	for (const warning of settings.warnings) {
-		output.warn(warning);
-	}
+	const settings = loadSettings(io, cwd, output);
 	const token = resolveToken(io);
 	const table = settingsTable(settings);
 	output.result({ settings: table, projectConfig: settings.projectConfigPath, tokenSource: token.source }, () => {

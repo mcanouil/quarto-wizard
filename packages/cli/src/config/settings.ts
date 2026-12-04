@@ -12,6 +12,7 @@ import * as yaml from "js-yaml";
 import { CliError } from "../errors";
 import { ExitCode } from "../exitCodes";
 import type { CliIO } from "../io";
+import type { Output } from "../output";
 import { userConfigDir, userConfigFile } from "./paths";
 import { readTrustedAuthors } from "./trust";
 
@@ -219,4 +220,17 @@ export function resolveSettings(io: CliIO, startDir: string, flags: UpdateFlags 
 		userConfigPath,
 		warnings,
 	};
+}
+
+/**
+ * Resolves the settings and prints each warning on the output.
+ *
+ * @throws CliError as `resolveSettings` does.
+ */
+export function loadSettings(io: CliIO, startDir: string, output: Output, flags: UpdateFlags = {}): Settings {
+	const settings = resolveSettings(io, startDir, flags);
+	for (const warning of settings.warnings) {
+		output.warn(warning);
+	}
+	return settings;
 }

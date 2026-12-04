@@ -1,5 +1,5 @@
 import { pluralise, search } from "@quarto-wizard/core";
-import { resolveSettings } from "../config/settings";
+import { loadSettings } from "../config/settings";
 import { toCliError } from "../errors";
 import { ExitCode } from "../exitCodes";
 import type { CommandHandler } from "../main";
@@ -7,10 +7,7 @@ import { registryOptions } from "../registry";
 
 export const searchCommand: CommandHandler = async ({ io, cwd, args, output }) => {
 	const query = String(args[0] ?? "");
-	const settings = resolveSettings(io, cwd);
-	for (const warning of settings.warnings) {
-		output.warn(warning);
-	}
+	const settings = loadSettings(io, cwd, output);
 	let entries;
 	try {
 		entries = await search(query, registryOptions(io, settings, output));
