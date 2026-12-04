@@ -352,6 +352,7 @@ export class ExtensionsInstalled {
 		context.subscriptions.push(
 			vscode.commands.registerCommand("quartoWizard.extensionsInstalled.refresh", () => {
 				invalidateProviderCaches();
+				clearProjectConfigCache();
 				refreshAll();
 			}),
 		);
@@ -732,7 +733,9 @@ export class ExtensionsInstalled {
 				if (await reportCheckFailures(check, failureMessage, auth)) {
 					return;
 				}
-				const updates = applyProjectPolicies(check.updates).filter(
+				const allowedUpdates = applyProjectPolicies(check.updates);
+				const skippedByPolicy = check.updates.length - allowedUpdates.length;
+				const updates = allowedUpdates.filter(
 					(update) => !this.treeDataProvider.isSelfEmbedded(update.projectDir, update.extension),
 				);
 				const uncheckedCount = check.repositoryFailures.length;
@@ -741,6 +744,10 @@ export class ExtensionsInstalled {
 				if (updates.length === 0) {
 					if (uncheckedCount > 0) {
 						showMessageWithLogs(`Failed to check updates for ${uncheckedRepositories}.`, "warning");
+					} else if (skippedByPolicy > 0) {
+						vscode.window.showInformationMessage(
+							`The update policy of the project skips ${pluralise(skippedByPolicy, "available update")}.`,
+						);
 					} else {
 						vscode.window.showInformationMessage("All extensions are up to date.");
 					}

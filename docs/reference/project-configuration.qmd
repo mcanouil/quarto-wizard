@@ -14,7 +14,8 @@ Quarto Wizard uses the nearest file in the project folder or in a folder above i
 If a workspace holds more than one Quarto project, each project uses its own nearest file.
 A project in a subfolder can therefore have a policy that is different from the policy of its parent folder.
 
-Quarto Wizard reads the file again when you change, add or delete it.
+Quarto Wizard reads the file again when you change, add or delete it in the workspace.
+If the file is in a folder above the workspace, click **Refresh** in the **Extensions** view after you change it.
 
 ## Example
 
