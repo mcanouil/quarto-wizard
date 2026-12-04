@@ -131,6 +131,28 @@ describe("remove", () => {
 		expect(fake.stderr()).toContain("Extension not found: acme/child");
 	});
 
+	it("an interrupt before the deletions removes nothing and exits 130", async () => {
+		writeExtension(project, "acme/one");
+		writeExtension(project, "acme/two");
+		const controller = new AbortController();
+		let code: number | null = null;
+		const fake = fakeIO({
+			env: env(),
+			cwd: project,
+			stdinIsTTY: true,
+			stderrIsTTY: true,
+			interrupt: { signal: controller.signal, arm: () => undefined, exitCode: () => code },
+		});
+		vi.mocked(confirm).mockImplementationOnce(async () => {
+			code = ExitCode.Interrupted;
+			controller.abort();
+			return true;
+		});
+		expect(await run(["remove", "acme/one", "acme/two"], fake.io)).toBe(ExitCode.Interrupted);
+		expect(exists("_extensions", "acme", "one", "_extension.yml")).toBe(true);
+		expect(exists("_extensions", "acme", "two", "_extension.yml")).toBe(true);
+	});
+
 	it("remove ../foo exits 1 and deletes nothing outside _extensions", async () => {
 		writeExtension(project, "acme/demo");
 		fs.mkdirSync(path.join(project, "foo"));

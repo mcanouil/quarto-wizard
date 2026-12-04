@@ -1,3 +1,4 @@
+import { RateLimitError } from "@quarto-wizard/core";
 import { describe, expect, it } from "vitest";
 import { run } from "../src/main";
 import { CliError } from "../src/errors";
@@ -12,6 +13,20 @@ describe("run", () => {
 		expect(code).toBe(ExitCode.Usage);
 		expect(fake.stderr()).toContain("install");
 		expect(fake.stdout()).toBe("");
+	});
+
+	it("maps a core error thrown by a command to exit 1 with its code and the reset time", async () => {
+		const fake = fakeIO();
+		const resetAt = new Date("2030-01-02T03:04:05Z");
+		const handlers = {
+			list: async () => {
+				throw new RateLimitError("GitHub rate limit reached.", { statusCode: 403, resetAt });
+			},
+		};
+		expect(await run(["list", "--json"], fake.io, handlers)).toBe(ExitCode.Error);
+		const body = JSON.parse(fake.stderr());
+		expect(body.error.code).not.toBe("UNEXPECTED");
+		expect(body.error.message).toContain("2030-01-02T03:04:05.000Z");
 	});
 
 	it("returns 2 on an unknown flag", async () => {

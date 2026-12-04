@@ -82,6 +82,9 @@ export const removeCommand: CommandHandler = async ({ io, cwd, args, options, ou
 
 	const removed: RemovedItem[] = [];
 	for (const extension of targets) {
+		if (io.interrupt.signal.aborted) {
+			break;
+		}
 		const id = formatExtensionId(extension.id);
 		try {
 			await remove(extension.id, { projectDir });
