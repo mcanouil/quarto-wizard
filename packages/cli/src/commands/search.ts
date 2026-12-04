@@ -10,7 +10,7 @@ export const searchCommand: CommandHandler = async ({ io, cwd, args, output }) =
 	const settings = loadSettings(io, cwd, output);
 	let entries;
 	try {
-		entries = await search(query, registryOptions(io, settings, output));
+		entries = await search(query, { ...registryOptions(io, settings, output), limit: 0 });
 	} catch (error) {
 		throw toCliError(error);
 	}
