@@ -1,0 +1,6 @@
+title: Tpl
+author: Acme
+version: 1.0.0
+contributes:
+  filters:
+    - tpl.lua

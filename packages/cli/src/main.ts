@@ -6,6 +6,7 @@ import { infoCommand } from "./commands/info";
 import { installCommand } from "./commands/install";
 import { listCommand } from "./commands/list";
 import { searchCommand } from "./commands/search";
+import { useBrandCommand, useTemplateCommand } from "./commands/use";
 import { userConfigFile } from "./config/paths";
 import { createDecider, type Decider } from "./decisions";
 import { CliError } from "./errors";
@@ -61,8 +62,8 @@ function notAvailable(name: string): CommandHandler {
 
 const defaultHandlers: CommandHandlers = {
 	install: installCommand,
-	useTemplate: notAvailable("use template"),
-	useBrand: notAvailable("use brand"),
+	useTemplate: useTemplateCommand,
+	useBrand: useBrandCommand,
 	list: listCommand,
 	update: notAvailable("update"),
 	remove: notAvailable("remove"),
@@ -176,8 +177,25 @@ export async function run(argv: string[], io: CliIO, handlers: Partial<CommandHa
 		.action(action("install"));
 
 	const use = program.command("use").description("copy a template or a brand into the project");
-	use.command("template").description("copy a template").argument("<source>").action(action("useTemplate"));
-	use.command("brand").description("copy a brand").argument("<source>").action(action("useBrand"));
+	use
+		.command("template")
+		.description("copy a template")
+		.argument("<source>", "registry name, GitHub repository, URL or local path")
+		.option("--trust", "trust the author of the source for this run, and save nothing")
+		.option("--yes", "answer yes to confirmations; never implies --trust")
+		.option("--file <glob>", "copy the template files that match (repeatable)", collect, [])
+		.option("--all-files", "copy every template file, except the default exclusions")
+		.option("--into <dir>", "copy the files into this subdirectory of the project")
+		.option("--force", "replace an installed extension even with local changes, or at the same version")
+		.action(action("useTemplate"));
+	use
+		.command("brand")
+		.description("copy a brand")
+		.argument("<source>", "registry name, GitHub repository, URL or local path")
+		.option("--trust", "trust the author of the source for this run, and save nothing")
+		.option("--yes", "answer yes to confirmations; never implies --trust")
+		.option("--prune", "remove files of _brand that the source does not have")
+		.action(action("useBrand"));
 
 	program.command("list").description("list the extensions of the project").action(action("list"));
 	program.command("update").description("update the extensions of the project").action(action("update"));
