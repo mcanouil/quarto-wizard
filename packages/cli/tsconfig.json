@@ -1,0 +1,19 @@
+{
+	"compilerOptions": {
+		"rootDir": ".",
+		"module": "ESNext",
+		"moduleResolution": "bundler",
+		"target": "ES2024",
+		"lib": ["ES2024"],
+		"types": ["node"],
+		"noEmit": true,
+		"strict": true,
+		"forceConsistentCasingInFileNames": true,
+		"noImplicitAny": true,
+		"esModuleInterop": true,
+		"skipLibCheck": true,
+		"resolveJsonModule": true
+	},
+	"include": ["src/**/*", "package.json"],
+	"exclude": ["node_modules", "dist"]
+}

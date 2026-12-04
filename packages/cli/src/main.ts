@@ -1,0 +1,203 @@
+import * as path from "node:path";
+import { Command, CommanderError } from "commander";
+import packageJson from "../package.json";
+import { createDecider, type Decider } from "./decisions";
+import { CliError } from "./errors";
+import { ExitCode } from "./exitCodes";
+import { isInteractive, type CliIO } from "./io";
+import { Output, resolveColour } from "./output";
+
+export interface GlobalOptions {
+	directory?: string;
+	json: boolean;
+	prompt: boolean;
+	color: boolean;
+	quiet: boolean;
+	verbose: boolean;
+}
+
+/**
+ * What a command handler receives.
+ * `args` are the positional arguments of the command and `options` its own options merged with the global ones.
+ */
+export interface CommandContext {
+	io: CliIO;
+	cwd: string;
+	args: unknown[];
+	options: GlobalOptions & Record<string, unknown>;
+	output: Output;
+	decider: Decider;
+}
+
+export type CommandHandler = (ctx: CommandContext) => Promise<number>;
+
+export type CommandName =
+	| "install"
+	| "useTemplate"
+	| "useBrand"
+	| "list"
+	| "update"
+	| "remove"
+	| "search"
+	| "info"
+	| "configPath"
+	| "configList";
+
+export type CommandHandlers = Record<CommandName, CommandHandler>;
+
+function notAvailable(name: string): CommandHandler {
+	return async () => {
+		throw new CliError(`The ${name} command is not available yet.`, ExitCode.Error, undefined, "NOT_IMPLEMENTED");
+	};
+}
+
+const defaultHandlers: CommandHandlers = {
+	install: notAvailable("install"),
+	useTemplate: notAvailable("use template"),
+	useBrand: notAvailable("use brand"),
+	list: notAvailable("list"),
+	update: notAvailable("update"),
+	remove: notAvailable("remove"),
+	search: notAvailable("search"),
+	info: notAvailable("info"),
+	configPath: notAvailable("config path"),
+	configList: notAvailable("config list"),
+};
+
+const HELP_CODES = new Set(["commander.helpDisplayed", "commander.help", "commander.version"]);
+
+const EXAMPLES = `
+Examples:
+  $ quarto-wizard install mcanouil/quarto-iconify
+  $ quarto-wizard update --dry-run --json
+  $ quarto-wizard -C path/to/project list
+`;
+
+export function versionLine(): string {
+	return `quarto-wizard ${packageJson.version} (Node ${process.version})`;
+}
+
+/**
+ * Runs the command-line tool and returns its exit code.
+ * It never calls `process.exit`, so tests can drive it with a fake `io`.
+ */
+export async function run(argv: string[], io: CliIO, handlers: Partial<CommandHandlers> = {}): Promise<number> {
+	const allHandlers: CommandHandlers = { ...defaultHandlers, ...handlers };
+	const jsonRequested = argv.includes("--json");
+	let output: Output | undefined;
+	let exitCode: number = ExitCode.Success;
+	let usageMessage: string | undefined;
+
+	const program = new Command("quarto-wizard")
+		.description("Install, update and remove Quarto extensions.")
+		.option("-C, --directory <dir>", "run as if started in <dir>")
+		.option("--json", "print results as JSON")
+		.option("--no-prompt", "never prompt; a decision without its flag exits 3")
+		.option("--no-color", "turn colour off")
+		.option("-q, --quiet", "print no progress")
+		.option("--verbose", "print more detail")
+		.version(versionLine(), "-v, --version", "print the version")
+		.helpOption("-h, --help", "show help")
+		.showSuggestionAfterError(true)
+		.exitOverride()
+		.configureOutput({
+			writeOut: (text) => io.stdout.write(text),
+			writeErr: (text) => io.stderr.write(text),
+			outputError: (text, write) => {
+				if (jsonRequested) {
+					usageMessage = text.replace(/^error: /, "").trim();
+				} else {
+					write(text);
+				}
+			},
+		})
+		.addHelpText("after", EXAMPLES);
+
+	const action =
+		(name: CommandName) =>
+		async (...actionArgs: unknown[]): Promise<void> => {
+			const command = actionArgs[actionArgs.length - 1] as Command;
+			const options = command.optsWithGlobals<GlobalOptions & Record<string, unknown>>();
+			output = new Output(io, {
+				json: options.json === true,
+				quiet: options.quiet === true,
+				colour: resolveColour(io, options.color),
+			});
+			const ctx: CommandContext = {
+				io,
+				cwd: options.directory ? path.resolve(io.cwd, options.directory) : io.cwd,
+				args: command.processedArgs,
+				options,
+				output,
+				decider: createDecider(io, isInteractive(io, { prompt: options.prompt, json: options.json === true })),
+			};
+			exitCode = await allHandlers[name](ctx);
+		};
+
+	program
+		.command("install")
+		.alias("add")
+		.description("install extensions into the project")
+		.argument("<source...>", "registry name, GitHub repository, URL or local path")
+		.action(action("install"));
+
+	const use = program.command("use").description("copy a template or a brand into the project");
+	use.command("template").description("copy a template").argument("<source>").action(action("useTemplate"));
+	use.command("brand").description("copy a brand").argument("<source>").action(action("useBrand"));
+
+	program.command("list").description("list the extensions of the project").action(action("list"));
+	program.command("update").description("update the extensions of the project").action(action("update"));
+	program
+		.command("remove")
+		.description("remove extensions from the project")
+		.argument("<id...>", "extension id, owner/name or name")
+		.action(action("remove"));
+	program.command("search").description("search the extension registry").argument("<query>").action(action("search"));
+	program
+		.command("info")
+		.description("show registry and installed details of an extension")
+		.argument("<id>")
+		.action(action("info"));
+
+	const config = program.command("config").description("show the user configuration");
+	config.command("path").description("print the path of the user configuration file").action(action("configPath"));
+	config.command("list").description("list each setting, its value and its source").action(action("configList"));
+
+	const fallbackOutput = () =>
+		output ??
+		new Output(io, {
+			json: jsonRequested,
+			quiet: false,
+			colour: resolveColour(io, !argv.includes("--no-color")),
+		});
+
+	try {
+		await program.parseAsync(argv, { from: "user" });
+	} catch (error) {
+		const interrupted = io.interrupt.exitCode();
+		if (interrupted !== null) {
+			fallbackOutput().error(new CliError("Interrupted.", interrupted, undefined, "INTERRUPTED"));
+			return interrupted;
+		}
+		if (error instanceof CommanderError) {
+			if (HELP_CODES.has(error.code)) {
+				return ExitCode.Success;
+			}
+			if (jsonRequested) {
+				fallbackOutput().error(
+					new CliError(usageMessage ?? error.message, ExitCode.Usage, "Run quarto-wizard --help.", "USAGE"),
+				);
+			}
+			return ExitCode.Usage;
+		}
+		if (error instanceof CliError) {
+			fallbackOutput().error(error);
+			return error.exitCode;
+		}
+		const message = error instanceof Error ? error.message : String(error);
+		fallbackOutput().error(new CliError(message, ExitCode.Error, undefined, "UNEXPECTED"));
+		return ExitCode.Error;
+	}
+
+	return io.interrupt.exitCode() ?? exitCode;
+}

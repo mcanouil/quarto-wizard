@@ -67,6 +67,7 @@
 		"build:schema": "npx tsc -p packages/schema && node packages/schema/scripts/copy-schemas.mjs",
 		"build:snippets": "npx tsc -p packages/snippets",
 		"build:core": "npx tsc -p packages/core",
+		"build:cli": "npm run build:core && npx webpack -c packages/cli/webpack.config.mjs --mode production",
 		"vscode:prepublish": "npm run build:schema && npm run build:snippets && npm run build:core && npx webpack --mode production && npm run check:bundle",
 		"webpack": "npm run build:schema && npm run build:snippets && npm run build:core && npx webpack --mode development --stats-error-details",
 		"watch": "npm run build:schema && npm run build:snippets && npm run build:core && npx webpack --watch --mode development --stats-error-details",

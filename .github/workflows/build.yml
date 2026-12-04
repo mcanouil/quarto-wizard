@@ -176,6 +176,28 @@ jobs:
         shell: bash
         run: npm run webpack
 
+      # After "Compile extension", which builds the core `dist` that the CLI
+      # tests import.
+      - name: Lint cli package
+        shell: bash
+        working-directory: packages/cli
+        run: npm run lint:check
+
+      - name: Test cli package
+        shell: bash
+        working-directory: packages/cli
+        run: npm test
+
+      - name: Build cli package
+        shell: bash
+        run: npm run build:cli
+
+      # Loads the production bundle through the launcher on every system of
+      # the matrix, so a bundler fault cannot ship unseen (issue 457).
+      - name: Smoke test cli package
+        shell: bash
+        run: node packages/cli/bin/qw.cjs --version
+
       - name: Run linter
         shell: bash
         run: npm run lint:check
