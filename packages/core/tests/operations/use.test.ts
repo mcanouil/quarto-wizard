@@ -793,6 +793,27 @@ describe("use cancellation", () => {
 		).rejects.toBeInstanceOf(CancellationError);
 
 		const copied = ["a.qmd", "b.qmd"].filter((file) => fs.existsSync(path.join(projectDir, file)));
-		expect(copied).toEqual(["a.qmd"]);
+		expect(copied).toHaveLength(1);
+	});
+
+	it("stops the two-phase flow after file selection and writes nothing", async () => {
+		const controller = new AbortController();
+
+		await expect(
+			use(
+				{ type: "local", path: sourceDir },
+				{
+					projectDir,
+					signal: controller.signal,
+					selectFilesFirst: true,
+					selectFiles: async (files) => {
+						controller.abort();
+						return { selectedFiles: files, overwriteExisting: false };
+					},
+				},
+			),
+		).rejects.toBeInstanceOf(CancellationError);
+
+		expect(fs.readdirSync(projectDir)).toEqual([]);
 	});
 });

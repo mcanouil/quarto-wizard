@@ -744,6 +744,7 @@ export async function useBrand(source: string | InstallSource, options: UseBrand
 		}
 
 		// Step 8: Handle extra files in _brand/ not in source.
+		throwIfCancelled(signal);
 		const cleaned: string[] = [];
 		if (fs.existsSync(brandDir)) {
 			const sourceFileSet = new Set(filesToCopy.map((f) => f.targetRel.replace(/\\/g, "/")));
@@ -751,6 +752,7 @@ export async function useBrand(source: string | InstallSource, options: UseBrand
 
 			if (extras.length > 0 && cleanupExtra) {
 				const shouldClean = await cleanupExtra(extras);
+				throwIfCancelled(signal);
 				if (shouldClean) {
 					for (const extra of extras) {
 						// extras use forward slashes (via path.posix); path.join

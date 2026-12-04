@@ -937,4 +937,24 @@ describe("useBrand cancellation", () => {
 		expect(fs.existsSync(path.join(projectDir, "_brand", "_brand.yml"))).toBe(true);
 		expect(fs.existsSync(path.join(projectDir, "_brand", "logos", "logo.svg"))).toBe(false);
 	});
+
+	it("removes no extra file when the signal aborts after the last copy", async () => {
+		createFile(projectDir, "_brand/old.txt", "old");
+		const controller = new AbortController();
+
+		await expect(
+			useBrand(sourceDir, {
+				projectDir,
+				signal: controller.signal,
+				cleanupExtra: async () => true,
+				onProgress: ({ message }) => {
+					if (message === "Copied logos/logo.svg.") {
+						controller.abort();
+					}
+				},
+			}),
+		).rejects.toBeInstanceOf(CancellationError);
+
+		expect(fs.existsSync(path.join(projectDir, "_brand", "old.txt"))).toBe(true);
+	});
 });
