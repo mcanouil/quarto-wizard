@@ -7,17 +7,18 @@
  *
  * @module auth
  *
- * @envvar GITHUB_TOKEN - GitHub personal access token for API authentication.
- * @envvar QUARTO_WIZARD_TOKEN - Alternative token variable (fallback if GITHUB_TOKEN is not set).
+ * @envvar QUARTO_WIZARD_TOKEN - GitHub personal access token for Quarto Wizard (read first).
+ * @envvar GH_TOKEN - GitHub personal access token used by the GitHub CLI (read second).
+ * @envvar GITHUB_TOKEN - GitHub personal access token for API authentication (read third).
  *
- * GITHUB_TOKEN takes precedence over QUARTO_WIZARD_TOKEN if both are set.
+ * The first variable that is set to a non-empty value wins, in the order above.
  *
  * @example Setting GitHub token for private repository access
  * ```bash
  * export GITHUB_TOKEN=ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
  * ```
  *
- * @example Using the alternative token variable
+ * @example Using a token that only Quarto Wizard reads
  * ```bash
  * export QUARTO_WIZARD_TOKEN=ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
  * ```
@@ -89,12 +90,37 @@ export function createAuthConfig(options: AuthConfigOptions = {}): AuthConfig {
 		headers.push({ name, value });
 	}
 
-	const githubToken = options.githubToken ?? process.env["GITHUB_TOKEN"] ?? process.env["QUARTO_WIZARD_TOKEN"];
+	const githubToken = options.githubToken ?? resolveEnvToken()?.token;
 
 	return {
 		githubToken,
 		httpHeaders: headers,
 	};
+}
+
+/**
+ * Environment variable that supplied a token.
+ */
+export type TokenSource = "QUARTO_WIZARD_TOKEN" | "GH_TOKEN" | "GITHUB_TOKEN";
+
+const TOKEN_SOURCES: readonly TokenSource[] = ["QUARTO_WIZARD_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"];
+
+/**
+ * Read a GitHub token from the environment.
+ * The order is `QUARTO_WIZARD_TOKEN`, `GH_TOKEN`, then `GITHUB_TOKEN`.
+ * An empty value counts as unset.
+ *
+ * @param env - Environment to read, `process.env` by default
+ * @returns The token and the variable it came from, or null when none is set
+ */
+export function resolveEnvToken(env: NodeJS.ProcessEnv = process.env): { token: string; source: TokenSource } | null {
+	for (const source of TOKEN_SOURCES) {
+		const token = env[source];
+		if (token) {
+			return { token, source };
+		}
+	}
+	return null;
 }
 
 /**

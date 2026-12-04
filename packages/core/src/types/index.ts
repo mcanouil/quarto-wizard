@@ -43,4 +43,12 @@ export {
 	parseRegistry,
 } from "./registry.js";
 
-export { type HttpHeader, type AuthConfig, type AuthConfigOptions, createAuthConfig, getAuthHeaders } from "./auth.js";
+export {
+	type HttpHeader,
+	type AuthConfig,
+	type AuthConfigOptions,
+	type TokenSource,
+	createAuthConfig,
+	resolveEnvToken,
+	getAuthHeaders,
+} from "./auth.js";

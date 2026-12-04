@@ -11,12 +11,11 @@ Quarto Wizard supports GitHub authentication via environment variables. This is 
 
 ### Variables
 
-| Variable              | Description                                                       |
-| --------------------- | ----------------------------------------------------------------- |
-| `GITHUB_TOKEN`        | GitHub personal access token for API authentication.              |
-| `QUARTO_WIZARD_TOKEN` | Alternative token variable (fallback if GITHUB_TOKEN is not set). |
-
-GITHUB_TOKEN takes precedence over QUARTO_WIZARD_TOKEN if both are set.
+| Variable              | Description                                                        |
+| --------------------- | ------------------------------------------------------------------ |
+| `QUARTO_WIZARD_TOKEN` | GitHub personal access token for Quarto Wizard (read first).       |
+| `GH_TOKEN`            | GitHub personal access token used by the GitHub CLI (read second). |
+| `GITHUB_TOKEN`        | GitHub personal access token for API authentication (read third).  |
 
 ### Examples
 
@@ -24,7 +23,7 @@ GITHUB_TOKEN takes precedence over QUARTO_WIZARD_TOKEN if both are set.
 # Setting GitHub token for private repository access
 export GITHUB_TOKEN=ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 
-# Using the alternative token variable
+# Using a token that only Quarto Wizard reads
 export QUARTO_WIZARD_TOKEN=ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 ```
 

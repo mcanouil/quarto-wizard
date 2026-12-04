@@ -109,7 +109,8 @@ export class NoVersionTagError extends ExtensionError {
 export class AuthenticationError extends QuartoWizardError {
 	constructor(message: string, options?: { cause?: unknown }) {
 		super(message, "AUTH_ERROR", {
-			suggestion: "Provide a GitHub token via GITHUB_TOKEN environment variable or auth option",
+			suggestion:
+				"Provide a GitHub token via the QUARTO_WIZARD_TOKEN, GH_TOKEN or GITHUB_TOKEN environment variable or auth option",
 			cause: options?.cause,
 		});
 		this.name = "AuthenticationError";

@@ -65,7 +65,7 @@ describe("AuthenticationError", () => {
 
 		expect(error.name).toBe("AuthenticationError");
 		expect(error.code).toBe("AUTH_ERROR");
-		expect(error.suggestion).toContain("GITHUB_TOKEN");
+		expect(error.suggestion).toContain("QUARTO_WIZARD_TOKEN, GH_TOKEN or GITHUB_TOKEN");
 	});
 });
 
