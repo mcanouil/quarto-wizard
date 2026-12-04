@@ -204,12 +204,22 @@ describe("project configuration", () => {
 			fs.mkdirSync(path.join(project, "inner"), { recursive: true });
 			fs.symlinkSync(outside, path.join(project, "escape"), "junction");
 			fs.symlinkSync(path.join(project, "inner"), path.join(project, "alias"), "junction");
-			const file = writeConfig('update:\n  directories: ["escape", "alias", "missing"]\n', "project");
+			const file = writeConfig(
+				'update:\n  directories: ["escape", "escape/new", "alias", "missing", "inner/new"]\n',
+				"project",
+			);
 
 			const config = loadProjectConfig(project);
 
-			expect(config.directories).toEqual([path.join(project, "alias"), path.join(project, "missing")]);
-			expect(config.warnings).toEqual([`${file}: ignored update.directories "escape": leaves the folder of the file`]);
+			expect(config.directories).toEqual([
+				path.join(project, "alias"),
+				path.join(project, "missing"),
+				path.join(project, "inner", "new"),
+			]);
+			expect(config.warnings).toEqual([
+				`${file}: ignored update.directories "escape": leaves the folder of the file`,
+				`${file}: ignored update.directories "escape/new": leaves the folder of the file`,
+			]);
 		} finally {
 			fs.rmSync(outside, { recursive: true, force: true });
 		}
