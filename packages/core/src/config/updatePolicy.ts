@@ -10,6 +10,7 @@ import type { UpdateInfo } from "../operations/update.js";
 import { formatExtensionId } from "../types/extension.js";
 import {
 	type GitHubLocator,
+	formatGitHubLocator,
 	getEffectiveSourceType,
 	splitSourceRef,
 	tryParseGitHubLocator,
@@ -52,10 +53,11 @@ export function shouldApplyUpdate(current: string, latest: string, strategy: Upd
 	}
 
 	const diff = semver.diff(from, to);
+	const patchLevel = diff === "patch" || diff === "prepatch" || diff === "prerelease";
 	if (strategy === "patch") {
-		return diff === "patch" || diff === "prepatch";
+		return patchLevel;
 	}
-	return diff === "minor" || diff === "preminor" || diff === "patch" || diff === "prepatch";
+	return patchLevel || diff === "minor" || diff === "preminor";
 }
 
 interface PolicyEntry {
@@ -70,10 +72,11 @@ function toPolicyEntries(entries: readonly string[]): PolicyEntry[] {
 	});
 }
 
-/** Installed id, and `owner/repo` and repository name of the source, in lower case. */
+/** Installed id, and `owner/repo`, full base and repository name of the source, in lower case. */
 interface UpdateNames {
 	id: string;
 	repository: string | null;
+	sourceBase: string | null;
 	repositoryName: string | null;
 }
 
@@ -91,21 +94,24 @@ function updateNames(update: UpdateInfo): UpdateNames {
 	return {
 		id: formatExtensionId(update.extension.id).toLowerCase(),
 		repository: locator && `${locator.owner}/${locator.repo}`,
+		sourceBase: locator && formatGitHubLocator(locator),
 		repositoryName: locator && locator.repo,
 	};
 }
 
 function matchesAny(names: UpdateNames, entries: readonly PolicyEntry[]): boolean {
 	return entries.some(({ value, hasOwner }) =>
-		hasOwner ? value === names.id || value === names.repository : value === names.repositoryName,
+		hasOwner
+			? value === names.id || value === names.repository || value === names.sourceBase
+			: value === names.repositoryName,
 	);
 }
 
 /**
  * Split updates into the ones a policy applies and the ones it skips.
  *
- * `include` and `exclude` entries match, ignoring case, the installed id (`owner/name`) or
- * the repository of the recorded source (`owner/repo`).
+ * `include` and `exclude` entries match, ignoring case, the installed id (`owner/name`),
+ * the repository of the recorded source (`owner/repo`), or its full base (`owner/repo/subdirectory`).
  * An entry without a slash matches the repository name under any owner.
  * `exclude` wins over `include`. A commit is not semver, so a commit update passes the strategy only under `all`.
  *

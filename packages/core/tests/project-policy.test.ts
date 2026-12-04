@@ -51,6 +51,13 @@ describe("shouldApplyUpdate", () => {
 		expect(shouldApplyUpdate("1.0", "1.1", "patch")).toBe(false);
 		expect(shouldApplyUpdate("1.0", "1.1", "all")).toBe(true);
 	});
+
+	it("patch allows a later prerelease of the same version and its release", () => {
+		expect(shouldApplyUpdate("1.2.0-rc.1", "1.2.0-rc.2", "patch")).toBe(true);
+		expect(shouldApplyUpdate("v1.2.3-rc.1", "v1.2.3", "patch")).toBe(true);
+		expect(shouldApplyUpdate("1.2.0-rc.1", "1.2.0-rc.2", "minor")).toBe(true);
+		expect(shouldApplyUpdate("1.2.0", "2.0.0-rc.1", "minor")).toBe(false);
+	});
 });
 
 describe("applyUpdatePolicy", () => {
@@ -106,6 +113,15 @@ describe("applyUpdatePolicy", () => {
 		const result = applyUpdatePolicy(
 			[update("acme/inner", "acme/monorepo/extensions/inner@v1.0.0")],
 			policy({ exclude: ["acme/monorepo"] }),
+		);
+
+		expect(result.kept).toEqual([]);
+	});
+
+	it("matches the full source of a subdirectory install", () => {
+		const result = applyUpdatePolicy(
+			[update("acme/inner", "acme/monorepo/extensions/inner@v1.0.0")],
+			policy({ exclude: ["Acme/Monorepo/extensions/inner/"] }),
 		);
 
 		expect(result.kept).toEqual([]);

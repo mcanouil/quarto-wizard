@@ -74,6 +74,8 @@ function forbiddenKeyReason(key: string): string {
 /**
  * Find the project configuration file that applies to a folder.
  *
+ * The search goes up to the root of the file system, so a file above the Quarto project also applies.
+ *
  * @param startDir - Folder to start from
  * @returns Absolute path of `.quarto-wizard.yml` in the nearest folder, `startDir` included, or null
  */
