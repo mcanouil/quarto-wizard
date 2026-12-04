@@ -21,7 +21,6 @@
 - feat: Require VS Code 1.109 or later.
 - feat: Keep an extension installed from a commit on that commit. Update no longer offers it a version, and Change Update Source moves it to the latest tag or the default branch.
 - feat: Record the update source and the installed commit at the top level of `.quarto-source.yml`, as proposed for Quarto 2.
-- feat: Read `QUARTO_WIZARD_TOKEN` first, then `GH_TOKEN`, then `GITHUB_TOKEN`. `GITHUB_TOKEN` no longer takes precedence.
 
 ### New Features
 
@@ -30,6 +29,7 @@
 - feat: Install, use and update extensions from a repository subdirectory, written `owner/repo/subdirectory` as with `quarto add`. (#530)
 - feat: Refuse to replace an extension with local changes unless you choose Replace anyway, and leave an extension untouched when the same version is installed again. An update still replaces an extension at the same version. (#532)
 - feat: Choose where a GitHub extension updates from, the latest version tag or the default branch. The setting `quartoWizard.install.updateSource` sets the choice for new installs, Update follows the choice saved in the install record, and Change Update Source switches an installed extension. (#533)
+- feat: Read `QUARTO_WIZARD_TOKEN` first, then `GH_TOKEN`, then `GITHUB_TOKEN`. `GITHUB_TOKEN` no longer takes precedence. (#554)
 - feat: Show where the update check looked, in a message at the top of the Extensions Installed view and in the tooltip and details of each extension. Update and Update All now check GitHub when you click them, and install the tag that their messages name.
 - feat: Add a Use Brand link to the welcome message of the Extensions Installed view, next to Install Extensions and Use Template.
 - feat: Add a Detected Projects view, collapsed by default, to show or hide projects, with the `quartoWizard.projectVisibility` setting to share the choice. Extensions that hold other extensions now appear as projects, and those of an installed parent are read-only.

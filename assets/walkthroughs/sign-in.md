@@ -16,7 +16,7 @@ Sign in to also install extensions from private repositories and to avoid GitHub
 ## Other Options
 
 - Run **"Quarto Wizard: Set GitHub Token (Manual)"** to use a personal access token.
-- Set the `GITHUB_TOKEN` or `QUARTO_WIZARD_TOKEN` environment variable.
+- Set the `QUARTO_WIZARD_TOKEN`, `GH_TOKEN` or `GITHUB_TOKEN` environment variable.
 
 [Set GitHub Token (Manual)](command:quartoWizard.setGitHubToken)
 
