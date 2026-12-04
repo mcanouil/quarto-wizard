@@ -53,6 +53,13 @@ export interface BrandFileInfo {
 export interface UseBrandOptions extends RegistryOptions {
 	/** Project directory. */
 	projectDir: string;
+	/**
+	 * AbortSignal for cancellation.
+	 * An aborted signal rejects with a `CancellationError`.
+	 * It cancels the download, and it is checked before the copy loop, before each file copy and before the extra-file cleanup.
+	 * An abort during the copy leaves the files already copied in place.
+	 */
+	signal?: AbortSignal;
 	/** Authentication configuration. */
 	auth?: AuthConfig;
 	/** Callback to confirm overwriting existing files. Receives list of files that would be overwritten. */
