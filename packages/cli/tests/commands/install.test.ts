@@ -238,19 +238,30 @@ describe("trust", () => {
 	it("a github.com URL is keyed on its owner, and a plain host is never offered always", async () => {
 		const trust = vi.fn(async () => "once" as const);
 		const decider: Decider = { confirm: vi.fn(), select: vi.fn(), trust };
-		const ctx = { decider, trustFlag: false, trusted: [], configDir };
+		const ctx = { decider, trustFlag: false, configDir };
 
-		await ensureTrusted({ type: "url", url: "https://github.com/acme/demo/archive/v1.zip" }, ctx);
+		await ensureTrusted({ type: "url", url: "https://github.com/acme/demo/archive/v1.zip" }, { ...ctx, trusted: [] });
 		expect(trust).toHaveBeenLastCalledWith("acme", { always: true });
 
-		await ensureTrusted({ type: "url", url: "https://raw.githubusercontent.com/acme/demo/main/x.zip" }, ctx);
+		await ensureTrusted(
+			{ type: "url", url: "https://raw.githubusercontent.com/acme/demo/main/x.zip" },
+			{ ...ctx, trusted: [] },
+		);
 		expect(trust).toHaveBeenLastCalledWith("acme", { always: true });
 
-		await ensureTrusted({ type: "url", url: "https://example.com/files/x.zip" }, ctx);
+		await ensureTrusted({ type: "url", url: "https://example.com/files/x.zip" }, { ...ctx, trusted: [] });
 		expect(trust).toHaveBeenLastCalledWith("example.com", { always: false });
 
 		await ensureTrusted({ type: "url", url: "https://example.com/files/x.zip" }, { ...ctx, trusted: ["Example.COM"] });
 		expect(trust).toHaveBeenCalledTimes(3);
+	});
+
+	it("asks once for two sources of one author in a run", async () => {
+		const install = mockInstall();
+		const fake = terminal();
+		expect(await run(["install", "acme/one", "acme/two"], fake.io, command({ install }))).toBe(0);
+		expect(select).toHaveBeenCalledTimes(1);
+		expect(install).toHaveBeenCalledTimes(2);
 	});
 
 	it('"no" cancels the installation', async () => {

@@ -127,6 +127,14 @@ describe("use template", () => {
 		expect(fake.mock.calls[0][1].signal).toBe(io.io.interrupt.signal);
 	});
 
+	it("exits 1 when the file picker selects nothing", async () => {
+		const fake = terminal();
+		const code = await run(["use", "template", "../sources/template"], fake.io, handlers());
+		expect(code).toBe(ExitCode.Error);
+		expect(fake.stderr()).toContain("cancelled");
+		expect(exists("_extensions")).toBe(false);
+	});
+
 	it("an aborted signal stops use template and returns 130", async () => {
 		const controller = new AbortController();
 		const interrupt = {

@@ -145,6 +145,10 @@ export function createUseTemplateCommand(overrides: Partial<UseDeps> = {}): Comm
 			throw toCliError(error);
 		}
 
+		if (result.cancelled) {
+			throw new CliError("Template copy cancelled.", ExitCode.Error, undefined, "CANCELLED");
+		}
+
 		const overwritten = result.templateFiles.filter((file) => conflicts.includes(file));
 		const created = result.templateFiles.filter((file) => !conflicts.includes(file));
 		const files = { created, overwritten, skipped: result.skippedFiles, removed: [] as string[] };

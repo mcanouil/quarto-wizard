@@ -58,4 +58,5 @@ export async function ensureTrusted(source: InstallSource, ctx: TrustContext): P
 	if (answer === "always" && author.canRemember) {
 		addTrustedAuthor(ctx.configDir, author.name);
 	}
+	ctx.trusted.push(author.name);
 }
