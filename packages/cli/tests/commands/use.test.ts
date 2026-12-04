@@ -82,6 +82,7 @@ describe("use template", () => {
 		expect(code).toBe(ExitCode.InputNeeded);
 		expect(fake.stderr()).toContain("--file");
 		expect(exists("template.qmd")).toBe(false);
+		expect(exists("_extensions")).toBe(false);
 	});
 
 	it("asks which files to copy in a terminal", async () => {

@@ -88,6 +88,18 @@ function mockInstall() {
 	return vi.fn(async (source: InstallSource, _options: InstallOptions) => fakeResult(source));
 }
 
+describe("install --track", () => {
+	it("forwards the mode to core, and defaults to tag", async () => {
+		const fake = mockInstall();
+		expect(await run(["install", "../sources/demo", "--track", "branch"], pipe().io, command({ install: fake }))).toBe(
+			0,
+		);
+		expect(await run(["install", "../sources/demo"], pipe().io, command({ install: fake }))).toBe(0);
+		expect(fake.mock.calls[0][1].track).toBe("branch");
+		expect(fake.mock.calls[1][1].track).toBe("tag");
+	});
+});
+
 describe("install from a local source", () => {
 	it("installs a local ./ fixture without a trust prompt", async () => {
 		const fake = terminal();

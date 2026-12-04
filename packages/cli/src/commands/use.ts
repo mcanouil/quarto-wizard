@@ -135,6 +135,7 @@ export function createUseTemplateCommand(overrides: Partial<UseDeps> = {}): Comm
 			options.confirmOverwriteBatch = confirmOverwriteBatch;
 		} else {
 			options.selectFiles = selectFiles;
+			options.selectFilesFirst = true;
 		}
 
 		let result;
