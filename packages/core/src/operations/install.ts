@@ -440,7 +440,7 @@ export async function install(source: InstallSource, options: InstallOptions): P
 			archiveCommit = extracted.commit;
 		}
 		const resolvedCommit = parseArchiveCommit(commitSha);
-		const recordedCommit =
+		const installCommit =
 			source.type === "github" && source.subdirectory
 				? (resolvedCommit ?? archiveCommit)
 				: (archiveCommit ?? resolvedCommit);
@@ -451,7 +451,7 @@ export async function install(source: InstallSource, options: InstallOptions): P
 			track,
 			tagName,
 			fromTag,
-			commit: recordedCommit,
+			commit: installCommit,
 			isDirectory: archiveStats.isDirectory(),
 		});
 
