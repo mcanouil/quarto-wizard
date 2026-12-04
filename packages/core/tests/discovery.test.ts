@@ -6,6 +6,7 @@ import {
 	discoverInstalledExtensions,
 	discoverInstalledExtensionsSync,
 	findInstalledExtension,
+	getExtensionInstallPath,
 	getExtensionsDir,
 	hasExtensionsDir,
 } from "../src/filesystem/discovery.js";
@@ -42,6 +43,23 @@ describe("discovery.ts", () => {
 		it("returns path to _extensions directory", () => {
 			const result = getExtensionsDir(tempDir);
 			expect(result).toBe(path.join(tempDir, "_extensions"));
+		});
+	});
+
+	describe("getExtensionInstallPath", () => {
+		it("joins the owner and the name under _extensions", () => {
+			expect(getExtensionInstallPath(tempDir, { owner: "acme", name: "demo" })).toBe(
+				path.join(tempDir, "_extensions", "acme", "demo"),
+			);
+			expect(getExtensionInstallPath(tempDir, { owner: null, name: "demo" })).toBe(
+				path.join(tempDir, "_extensions", "demo"),
+			);
+		});
+
+		it("throws for a path that is not strictly inside _extensions", () => {
+			expect(() => getExtensionInstallPath(tempDir, { owner: null, name: ".." })).toThrow(ExtensionError);
+			expect(() => getExtensionInstallPath(tempDir, { owner: null, name: "." })).toThrow(ExtensionError);
+			expect(() => getExtensionInstallPath(tempDir, { owner: "..", name: "x" })).toThrow(ExtensionError);
 		});
 	});
 
@@ -240,22 +258,18 @@ describe("discovery.ts", () => {
 			expect(ext!.id).toEqual({ owner: "acme", name: "demo" });
 		});
 
-		it("returns null for a path that leaves _extensions", async () => {
+		it("throws for a path that leaves _extensions", async () => {
 			fs.mkdirSync(path.join(tempDir, "foo"), { recursive: true });
 			fs.writeFileSync(path.join(tempDir, "foo", "_extension.yml"), "title: Outside\n");
 
-			const ext = await findInstalledExtension(tempDir, { owner: "..", name: "foo" });
-
-			expect(ext).toBeNull();
+			await expect(findInstalledExtension(tempDir, { owner: "..", name: "foo" })).rejects.toThrow(ExtensionError);
 		});
 
-		it("returns null for the extensions directory itself", async () => {
+		it("throws for the extensions directory itself", async () => {
 			fs.mkdirSync(path.join(tempDir, "_extensions"), { recursive: true });
 			fs.writeFileSync(path.join(tempDir, "_extensions", "_extension.yml"), "title: Root\n");
 
-			const ext = await findInstalledExtension(tempDir, { owner: "acme", name: ".." });
-
-			expect(ext).toBeNull();
+			await expect(findInstalledExtension(tempDir, { owner: "acme", name: ".." })).rejects.toThrow(ExtensionError);
 		});
 
 		it("returns null when nothing matches a bare name", async () => {

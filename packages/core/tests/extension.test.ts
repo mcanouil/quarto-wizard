@@ -34,16 +34,11 @@ describe("parseExtensionId", () => {
 		expect(() => parseExtensionId("owner/repo/extra")).toThrow(/Invalid extension name/);
 	});
 
-	it("rejects .. as an owner or a name", () => {
-		expect(() => parseExtensionId("../foo")).toThrow('Invalid extension owner "..": "." and ".." are not allowed');
-		expect(() => parseExtensionId("acme/..")).toThrow('Invalid extension name "..": "." and ".." are not allowed');
-		expect(() => parseExtensionId("..")).toThrow('Invalid extension name "..": "." and ".." are not allowed');
-	});
-
-	it("rejects . as an owner or a name", () => {
-		expect(() => parseExtensionId("./foo")).toThrow('Invalid extension owner ".": "." and ".." are not allowed');
-		expect(() => parseExtensionId("acme/.")).toThrow('Invalid extension name ".": "." and ".." are not allowed');
-		expect(() => parseExtensionId(".")).toThrow('Invalid extension name ".": "." and ".." are not allowed');
+	it.each([".", ".."])("rejects %s as an owner or a name", (segment) => {
+		const message = (label: string) => `Invalid extension ${label} "${segment}": "." and ".." are not allowed`;
+		expect(() => parseExtensionId(`${segment}/foo`)).toThrow(message("owner"));
+		expect(() => parseExtensionId(`acme/${segment}`)).toThrow(message("name"));
+		expect(() => parseExtensionId(segment)).toThrow(message("name"));
 	});
 
 	it("accepts a segment that only contains dots among other characters", () => {

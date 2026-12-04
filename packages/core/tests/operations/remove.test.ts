@@ -48,7 +48,7 @@ describe("remove", () => {
 		fs.writeFileSync(path.join(outside, "_extension.yml"), "title: Outside\n");
 
 		await expect(remove({ owner: "..", name: "foo" }, { projectDir: tempDir })).rejects.toThrow(
-			"Extension not found: ../foo",
+			'Invalid extension "../foo": its folder must be inside',
 		);
 
 		expect(fs.existsSync(path.join(outside, "_extension.yml"))).toBe(true);
@@ -59,7 +59,7 @@ describe("remove", () => {
 		fs.writeFileSync(path.join(tempDir, "_extensions", "_extension.yml"), "title: Root\n");
 
 		await expect(remove({ owner: "quarto-ext", name: ".." }, { projectDir: tempDir })).rejects.toThrow(
-			"Extension not found: quarto-ext/..",
+			'Invalid extension "quarto-ext/..": its folder must be inside',
 		);
 
 		expect(fs.existsSync(extDir)).toBe(true);

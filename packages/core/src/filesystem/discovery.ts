@@ -19,7 +19,7 @@ import {
 	type SourceRecordKind,
 	type SourceRecordReadResult,
 } from "./sourceRecord.js";
-import { isStrictlyInside, pathExists } from "./walk.js";
+import { isInside, pathExists } from "./walk.js";
 
 /** Name of the extensions directory. */
 export const EXTENSIONS_DIR = "_extensions";
@@ -320,10 +320,9 @@ export async function findInstalledExtension(
 		return matches[0] ?? null;
 	}
 
-	const extensionsDir = getExtensionsDir(projectDir);
-	const extPath = path.join(extensionsDir, extensionId.owner, extensionId.name);
+	const extPath = getExtensionInstallPath(projectDir, extensionId);
 
-	if (!isStrictlyInside(extensionsDir, extPath) || !(await pathExists(extPath))) {
+	if (!(await pathExists(extPath))) {
 		return null;
 	}
 
@@ -342,11 +341,18 @@ export async function findInstalledExtension(
  * @param projectDir - Project root directory
  * @param extensionId - Extension ID
  * @returns Path where the extension should be installed
+ * @throws ExtensionError when the path is not strictly inside the extensions directory
  */
 export function getExtensionInstallPath(projectDir: string, extensionId: ExtensionId): string {
-	if (extensionId.owner) {
-		return path.join(getExtensionsDir(projectDir), extensionId.owner, extensionId.name);
+	const extensionsDir = getExtensionsDir(projectDir);
+	const extPath = extensionId.owner
+		? path.join(extensionsDir, extensionId.owner, extensionId.name)
+		: path.join(extensionsDir, extensionId.name);
+
+	if (extPath === extensionsDir || !isInside(extensionsDir, extPath)) {
+		throw new ExtensionError(
+			`Invalid extension "${formatExtensionId(extensionId)}": its folder must be inside ${extensionsDir}.`,
+		);
 	}
-	// No owner - install directly under _extensions/name
-	return path.join(getExtensionsDir(projectDir), extensionId.name);
+	return extPath;
 }
