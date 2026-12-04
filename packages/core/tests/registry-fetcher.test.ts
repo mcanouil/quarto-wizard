@@ -75,6 +75,18 @@ describe("fetchRegistry with allowStale", () => {
 		await expect(fetchRegistry({ cacheDir, registryUrl: url, allowStale: true })).rejects.toThrow();
 	});
 
+	it("rejects instead of returning the cache when the signal aborts during the fetch", async () => {
+		writeCache(url, 48 * 60 * 60 * 1000);
+		const controller = new AbortController();
+		vi.mocked(proxyFetch).mockImplementation(async () => {
+			controller.abort();
+			throw new Error("offline");
+		});
+		await expect(
+			fetchRegistry({ cacheDir, registryUrl: url, allowStale: true, signal: controller.signal }),
+		).rejects.toThrow();
+	});
+
 	it("throws without allowStale", async () => {
 		writeCache(url, 48 * 60 * 60 * 1000);
 		await expect(fetchRegistry({ cacheDir, registryUrl: url })).rejects.toThrow();

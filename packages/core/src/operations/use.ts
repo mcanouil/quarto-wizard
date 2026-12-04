@@ -207,7 +207,8 @@ export interface UseOptions {
 	projectDir: string;
 	/**
 	 * AbortSignal for cancellation.
-	 * An aborted signal rejects with a `CancellationError`, and it is checked before each write.
+	 * An aborted signal rejects with a `CancellationError`.
+	 * It cancels the downloads, and it is checked before each extension install and before each template file is written.
 	 */
 	signal?: AbortSignal;
 	/** Authentication configuration. */

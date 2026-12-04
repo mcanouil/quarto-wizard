@@ -84,7 +84,7 @@ export async function fetchRegistry(options: RegistryOptions = {}): Promise<Regi
 			signal,
 		});
 	} catch (error) {
-		if (allowStale && cacheDir && !(error instanceof CancellationError)) {
+		if (allowStale && cacheDir && !signal?.aborted && !(error instanceof CancellationError)) {
 			const stale = await readCachedRegistryEntry(cacheDir, registryUrl, Infinity);
 			if (stale) {
 				onStale?.({ cachedAt: stale.cachedAt, reason: error instanceof Error ? error.message : String(error) });
