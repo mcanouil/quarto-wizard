@@ -8,7 +8,12 @@
 import * as semver from "semver";
 import type { UpdateInfo } from "../operations/update.js";
 import { formatExtensionId } from "../types/extension.js";
-import { splitSourceRef } from "../types/manifest.js";
+import {
+	type GitHubLocator,
+	getEffectiveSourceType,
+	splitSourceRef,
+	tryParseGitHubLocator,
+} from "../types/manifest.js";
 import type { UpdatePolicy, UpdateStrategy } from "./projectConfig.js";
 
 /**
@@ -53,38 +58,47 @@ export function shouldApplyUpdate(current: string, latest: string, strategy: Upd
 	return diff === "minor" || diff === "preminor" || diff === "patch" || diff === "prepatch";
 }
 
-function normaliseEntry(entry: string): string {
-	return splitSourceRef(entry.trim()).base.replace(/\/+$/, "").toLowerCase();
+interface PolicyEntry {
+	value: string;
+	hasOwner: boolean;
 }
 
-/** Installed id and source repository of an update, in lower case. The repository is undefined without a source. */
-function updateNames(update: UpdateInfo): {
+function toPolicyEntries(entries: readonly string[]): PolicyEntry[] {
+	return entries.map((entry) => {
+		const value = splitSourceRef(entry.trim()).base.replace(/\/+$/, "").toLowerCase();
+		return { value, hasOwner: value.includes("/") };
+	});
+}
+
+/** Installed id, and `owner/repo` and repository name of the source, in lower case. */
+interface UpdateNames {
 	id: string;
-	repository: string | undefined;
-	repositoryName: string | undefined;
-} {
-	const id = formatExtensionId(update.extension.id).toLowerCase();
-	const source = update.extension.manifest.source;
-	if (!source) {
-		return { id, repository: undefined, repositoryName: undefined };
+	repository: string | null;
+	repositoryName: string | null;
+}
+
+function sourceLocator(update: UpdateInfo): GitHubLocator | null {
+	const { manifest } = update.extension;
+	const sourceType = getEffectiveSourceType(manifest);
+	if (!manifest.source || (sourceType !== "github" && sourceType !== "registry")) {
+		return null;
 	}
-	const [owner, repositoryName] = splitSourceRef(source).base.toLowerCase().split("/");
+	return tryParseGitHubLocator(splitSourceRef(manifest.source).base.toLowerCase());
+}
+
+function updateNames(update: UpdateInfo): UpdateNames {
+	const locator = sourceLocator(update);
 	return {
-		id,
-		repository: repositoryName === undefined ? undefined : `${owner}/${repositoryName}`,
-		repositoryName,
+		id: formatExtensionId(update.extension.id).toLowerCase(),
+		repository: locator && `${locator.owner}/${locator.repo}`,
+		repositoryName: locator && locator.repo,
 	};
 }
 
-function matchesAny(update: UpdateInfo, entries: readonly string[]): boolean {
-	const names = updateNames(update);
-	return entries.some((entry) => {
-		const wanted = normaliseEntry(entry);
-		if (wanted.includes("/")) {
-			return wanted === names.id || wanted === names.repository;
-		}
-		return wanted === names.repositoryName;
-	});
+function matchesAny(names: UpdateNames, entries: readonly PolicyEntry[]): boolean {
+	return entries.some(({ value, hasOwner }) =>
+		hasOwner ? value === names.id || value === names.repository : value === names.repositoryName,
+	);
 }
 
 /**
@@ -93,7 +107,7 @@ function matchesAny(update: UpdateInfo, entries: readonly string[]): boolean {
  * `include` and `exclude` entries match, ignoring case, the installed id (`owner/name`) or
  * the repository of the recorded source (`owner/repo`).
  * An entry without a slash matches the repository name under any owner.
- * `exclude` wins over `include`, and a commit update passes the strategy only under `all`.
+ * `exclude` wins over `include`. A commit is not semver, so a commit update passes the strategy only under `all`.
  *
  * @param updates - Available updates
  * @param policy - Update policy of the project
@@ -106,16 +120,16 @@ export function applyUpdatePolicy(
 	const kept: UpdateInfo[] = [];
 	const skipped: SkippedUpdate[] = [];
 
+	const include = toPolicyEntries(policy.include);
+	const exclude = toPolicyEntries(policy.exclude);
+
 	for (const update of updates) {
-		if (matchesAny(update, policy.exclude)) {
+		const names = updateNames(update);
+		if (matchesAny(names, exclude)) {
 			skipped.push({ update, reason: "excluded" });
-		} else if (policy.include.length > 0 && !matchesAny(update, policy.include)) {
+		} else if (include.length > 0 && !matchesAny(names, include)) {
 			skipped.push({ update, reason: "not-included" });
-		} else if (
-			update.refKind === "commit"
-				? policy.strategy !== "all"
-				: !shouldApplyUpdate(update.currentVersion, update.latestVersion, policy.strategy)
-		) {
+		} else if (!shouldApplyUpdate(update.currentVersion, update.latestVersion, policy.strategy)) {
 			skipped.push({ update, reason: "strategy" });
 		} else {
 			kept.push(update);
