@@ -103,6 +103,8 @@ export interface UpdateCheckFailure {
 	kind: "rate-limited" | "unauthorised" | "network";
 	/** Reason of the failure. */
 	message: string;
+	/** When the rate limit resets, set only on a `"rate-limited"` failure that GitHub gave a reset time for. */
+	resetAt?: Date;
 }
 
 /**
@@ -296,7 +298,8 @@ export async function checkForUpdates(options: UpdateCheckOptions): Promise<Upda
 				}
 				const fallback = source === "auto" && checksInRegistry(candidate) ? await loadRegistry() : null;
 				const entry = fallback ? lookupRegistryEntry(fallback, candidate.base) : null;
-				const refusal = { candidate, failure: { kind, message } };
+				const resetAt = error instanceof RateLimitError ? error.resetAt : undefined;
+				const refusal = { candidate, failure: { kind, message, ...(resetAt && { resetAt }) } };
 				return entry
 					? { update: buildRegistryUpdate(candidate, entry), refusal, fellBack: true }
 					: { update: null, refusal };
@@ -318,9 +321,9 @@ export async function checkForUpdates(options: UpdateCheckOptions): Promise<Upda
 			}
 		}
 	} else if (firstRefusal) {
-		const { kind, message } = firstRefusal.failure;
+		const { message } = firstRefusal.failure;
 		result.checkFailure = registryError
-			? { kind, message: `${message} (registry unavailable: ${registryError})` }
+			? { ...firstRefusal.failure, message: `${message} (registry unavailable: ${registryError})` }
 			: firstRefusal.failure;
 	}
 	result.repositoryFailures = [...repositoryFailures.values()];

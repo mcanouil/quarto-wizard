@@ -173,9 +173,13 @@ export class SamlSsoError extends NetworkError {
  * {@link NetworkError}.
  */
 export class RateLimitError extends NetworkError {
-	constructor(message: string, options: { statusCode: number; cause?: unknown }) {
+	/** When the limit resets, if GitHub said so in `x-ratelimit-reset` or `retry-after`. */
+	readonly resetAt?: Date;
+
+	constructor(message: string, options: { statusCode: number; resetAt?: Date; cause?: unknown }) {
 		super(message, options);
 		this.name = "RateLimitError";
+		this.resetAt = options.resetAt;
 	}
 }
 

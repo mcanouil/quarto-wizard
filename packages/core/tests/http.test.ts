@@ -183,6 +183,41 @@ describe("registry http retry behavior", () => {
 		expect((error as RateLimitError).statusCode).toBe(429);
 	});
 
+	it("reads resetAt from x-ratelimit-reset", async () => {
+		vi.mocked(proxyFetch).mockResolvedValueOnce(
+			new Response("Forbidden", {
+				status: 403,
+				headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1893456000" },
+			}),
+		);
+
+		const error = await fetchJson("https://example.com/api", { retries: 0 }).catch((e: unknown) => e);
+		expect((error as RateLimitError).resetAt).toEqual(new Date(1893456000 * 1000));
+	});
+
+	it("reads resetAt from retry-after", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		try {
+			vi.setSystemTime(new Date("2030-01-01T00:00:00Z"));
+			vi.mocked(proxyFetch).mockResolvedValueOnce(
+				new Response("Too Many Requests", { status: 429, headers: { "retry-after": "60" } }),
+			);
+
+			const error = await fetchJson("https://example.com/api", { retries: 0 }).catch((e: unknown) => e);
+			expect((error as RateLimitError).resetAt).toEqual(new Date("2030-01-01T00:01:00Z"));
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("leaves resetAt undefined without either header", async () => {
+		vi.mocked(proxyFetch).mockResolvedValueOnce(new Response("Too Many Requests", { status: 429 }));
+
+		const error = await fetchJson("https://example.com/api", { retries: 0 }).catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(RateLimitError);
+		expect((error as RateLimitError).resetAt).toBeUndefined();
+	});
+
 	it("does not retry a 429 with no requests left", async () => {
 		vi.mocked(proxyFetch).mockImplementation(
 			async () => new Response("Too Many Requests", { status: 429, headers: { "x-ratelimit-remaining": "0" } }),
