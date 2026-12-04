@@ -99,7 +99,7 @@ The main test configuration files:
 Tests run automatically on GitHub Actions for:
 
 - **Operating Systems**: Ubuntu, Windows, and macOS.
-- **Node.js versions**: 25.x.
+- **Node.js versions**: 24.x and 26.x.
 
 ## Best Practices
 
