@@ -197,6 +197,8 @@ interface UpdateCandidate {
 	track: InstallTrack;
 	/** Branch that a branch-mode source names, absent for the default branch and in tag mode. */
 	branch?: string;
+	/** Ref that a tag-mode source names, when its record also names a commit. */
+	tagRef?: string;
 }
 
 /**
@@ -391,18 +393,22 @@ function toCandidate(extension: InstalledExtension, projectDir: string): UpdateC
 	}
 
 	const track = recordedTrack(extension.record);
-	const quartoWizard = extension.record?.quartoWizard;
+	if (track === "commit") {
+		return null;
+	}
+	const commit = extension.record?.commit;
 	// A branch ref is never a commit, even when its name looks like one.
-	const branchCommit = quartoWizard?.commit ? shortCommit(quartoWizard.commit) : null;
+	const branchCommit = commit ? shortCommit(commit) : null;
 	return {
 		extension,
 		projectDir,
 		base,
 		...locator,
 		fullName: `${locator.owner}/${locator.repo}`,
-		currentCommit: track === "branch" ? branchCommit : recordedCommit({ source, quartoWizard }),
+		currentCommit: track === "branch" ? branchCommit : recordedCommit({ source, commit }),
 		track,
 		...(track === "branch" && ref !== undefined && { branch: ref }),
+		...(track === "tag" && ref !== undefined && commit && { tagRef: ref }),
 	};
 }
 
@@ -534,14 +540,23 @@ async function buildGitHubUpdate(candidate: UpdateCandidate, lookups: GitHubLook
 	if (latest) {
 		return buildTagUpdate(candidate, latest.tagName, latest.releaseUrl ?? htmlUrl, "github");
 	}
-	const latestCommit = candidate.currentCommit ? await lookups.latestCommit(candidate) : null;
+	const latestCommit = followsDefaultBranchWithoutTag(candidate) ? await lookups.latestCommit(candidate) : null;
 	return buildDefaultBranchUpdate(candidate, latestCommit, htmlUrl, "github");
 }
 
 /**
+ * Whether a tag-mode install with no usable version tag follows the default branch.
+ * It does when the install recorded a commit and its source names no ref: an install
+ * of an explicit ref, with a commit in its record, stays on tags.
+ */
+function followsDefaultBranchWithoutTag(candidate: UpdateCandidate): boolean {
+	return candidate.currentCommit !== null && candidate.tagRef === undefined;
+}
+
+/**
  * Update of a tag-mode install whose repository has no usable version tag.
- * It follows the default branch, as a first install does, when the install
- * recorded a commit.
+ * It follows the default branch, as a first install does, when
+ * `followsDefaultBranchWithoutTag` holds.
  */
 function buildDefaultBranchUpdate(
 	candidate: UpdateCandidate,
@@ -549,7 +564,9 @@ function buildDefaultBranchUpdate(
 	releaseUrl: string,
 	checkedOn: UpdateCheckSource,
 ): UpdateInfo | null {
-	return candidate.currentCommit ? buildCommitUpdate(candidate, latestCommit, releaseUrl, checkedOn) : null;
+	return followsDefaultBranchWithoutTag(candidate)
+		? buildCommitUpdate(candidate, latestCommit, releaseUrl, checkedOn)
+		: null;
 }
 
 /**

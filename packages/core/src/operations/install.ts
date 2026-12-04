@@ -17,6 +17,7 @@ import {
 	formatGitHubLocator,
 	parseGitHubLocator,
 	recordedCommit,
+	recordedTrack,
 	shortCommit,
 	splitSourceRef,
 } from "../types/manifest.js";
@@ -43,6 +44,7 @@ import {
 import { downloadGitHubArchive, downloadFromUrl } from "../github/download.js";
 import {
 	extractArchive,
+	parseArchiveCommit,
 	readArchiveExtensions,
 	resolveSourceRoot,
 	cleanupExtraction,
@@ -428,6 +430,15 @@ export async function install(source: InstallSource, options: InstallOptions): P
 		onProgress?.({ phase: "extracting", message: "Extracting archive..." });
 
 		const archiveStats = await fs.promises.stat(archivePath);
+		let archiveCommit: string | undefined;
+		if (source.type === "local" && archiveStats.isDirectory()) {
+			extractDir = archivePath;
+		} else {
+			const extracted = await extractArchive(archivePath);
+			extractDir = extracted.extractDir;
+			temporaryDir = extracted.extractDir;
+			archiveCommit = extracted.commit;
+		}
 		const recordData = sourceRecordData(source, {
 			projectDir,
 			recordSource: options.recordSource,
@@ -435,16 +446,12 @@ export async function install(source: InstallSource, options: InstallOptions): P
 			track,
 			tagName,
 			fromTag,
-			commitSha,
+			commit:
+				source.type === "github" && source.subdirectory
+					? (parseArchiveCommit(commitSha) ?? archiveCommit)
+					: (archiveCommit ?? parseArchiveCommit(commitSha)),
 			isDirectory: archiveStats.isDirectory(),
 		});
-		if (source.type === "local" && archiveStats.isDirectory()) {
-			extractDir = archivePath;
-		} else {
-			const extracted = await extractArchive(archivePath);
-			extractDir = extracted.extractDir;
-			temporaryDir = extracted.extractDir;
-		}
 
 		// Find all extensions in the archive, or only below the subdirectory the source names
 		const searchRoot = source.type === "github" ? await resolveSourceRoot(extractDir, source, tagName) : extractDir;
@@ -735,9 +742,8 @@ function formatLocalRecordSource(projectDir: string, sourcePath: string): string
  *
  * `source` is `recordSource` when set, else the source as typed, with the tag it resolved to
  * when it has no ref. `ref` is the text after the last `@` of `source`.
- * A GitHub record always holds `quarto-wizard.track`. It holds `quarto-wizard.commit` when the
- * download resolved to a commit that the recorded ref does not name: the head of a branch, or
- * the head of the default branch when the repository has no version tag.
+ * A GitHub record always holds `track`, which states what the install fetched.
+ * Any record holds `commit` when the full commit of the install is known.
  */
 function sourceRecordData(
 	source: InstallSource,
@@ -748,46 +754,44 @@ function sourceRecordData(
 		track: InstallTrack;
 		tagName?: string;
 		fromTag: boolean;
-		commitSha?: string;
+		commit?: string;
 		isDirectory: boolean;
 	},
 ): SourceRecordData {
+	const commit = context.commit !== undefined ? { commit: context.commit } : {};
 	if (source.type === "url") {
-		return { source: context.recordSource ?? source.url, kind: "url" };
+		return { source: context.recordSource ?? source.url, kind: "url", ...commit };
 	}
 	if (source.type === "local") {
 		return {
 			source: context.recordSource ?? formatLocalRecordSource(context.projectDir, source.path),
 			kind: context.isDirectory ? "local-dir" : "local-archive",
+			...commit,
 		};
 	}
-	const { recorded, track, commit } = githubRecordSource(source, context);
+	const { recorded, track } = githubRecordSource(source, context);
 	const { ref } = splitSourceRef(recorded);
-	const quartoWizard: NonNullable<SourceRecordData["quartoWizard"]> = { track };
-	if (context.sourceType === "registry") {
-		quartoWizard.sourceType = "registry";
-	}
-	if (commit && (ref === undefined || shortCommit(ref) !== shortCommit(commit))) {
-		quartoWizard.commit = commit;
-	}
 	return {
 		source: recorded,
 		kind: "github",
 		...(ref !== undefined && { ref }),
-		quartoWizard,
+		track,
+		...commit,
+		...(context.sourceType === "registry" && { quartoWizard: { sourceType: "registry" as const } }),
 	};
 }
 
 /**
- * Source, update mode and commit that the install record of a GitHub source names.
- * The commit is a candidate: `sourceRecordData` drops it when the recorded ref is that commit.
+ * Source and update mode that the install record of a GitHub source names.
+ * The mode is what the install fetched: a tag, the head of a branch, or one commit.
+ * A record source keeps the mode of the install it updates.
  */
 function githubRecordSource(
 	source: Extract<InstallSource, { type: "github" }>,
-	context: { recordSource?: string; track: InstallTrack; tagName?: string; fromTag: boolean; commitSha?: string },
-): { recorded: string; track: InstallTrack; commit?: string } {
+	context: { recordSource?: string; track: InstallTrack; tagName?: string; fromTag: boolean },
+): { recorded: string; track: InstallTrack } {
 	if (context.recordSource !== undefined) {
-		return { recorded: context.recordSource, track: context.track, commit: context.commitSha };
+		return { recorded: context.recordSource, track: context.track };
 	}
 	switch (source.version.type) {
 		case "latest": {
@@ -795,10 +799,12 @@ function githubRecordSource(
 			if (context.fromTag && context.tagName) {
 				return { recorded: `${base}@${context.tagName}`, track: "tag" };
 			}
-			return { recorded: base, track: context.track, commit: context.commitSha };
+			return { recorded: base, track: "branch" };
 		}
 		case "branch":
-			return { recorded: formatInstallSource(source), track: "branch", commit: context.commitSha };
+			return { recorded: formatInstallSource(source), track: "branch" };
+		case "commit":
+			return { recorded: formatInstallSource(source), track: "commit" };
 		default:
 			return { recorded: formatInstallSource(source), track: "tag" };
 	}
@@ -833,7 +839,9 @@ function installedCommit(result: SourceRecordReadResult, installed: ExtensionMan
 }
 
 /**
- * Whether an install resolved to a commit, and the installed copy has no commit or another one.
+ * Whether an install resolved to a commit, and the installed copy has another one.
+ * A copy that names no commit counts as another one, unless the install follows a tag:
+ * a tag names the version, so a same-version copy stays as it is.
  * Commits are compared on their first seven characters, without regard to case.
  * The commit of the install comes from the download resolution, which checked a commit ref before it downloaded it.
  */
@@ -843,7 +851,11 @@ function movesToAnotherCommit(
 	recordData: SourceRecordData,
 ): boolean {
 	const incoming = recordedCommit(recordData);
-	return incoming !== null && installedCommit(installedRecord, installed) !== incoming;
+	if (incoming === null) {
+		return false;
+	}
+	const current = installedCommit(installedRecord, installed);
+	return current === null ? recordedTrack(recordData) !== "tag" : current !== incoming;
 }
 
 /**

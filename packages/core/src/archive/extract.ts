@@ -39,6 +39,24 @@ export interface ExtractResult {
 	files: string[];
 	/** Detected archive format. */
 	format: "zip" | "tarball";
+	/** Full lower-case commit that the archive names, or `undefined`. */
+	commit?: string;
+}
+
+/** A full commit SHA: 40 hexadecimal characters. */
+const FULL_COMMIT_PATTERN = /^[0-9a-f]{40}$/;
+
+/**
+ * Read a full commit from an archive comment.
+ *
+ * `git archive` writes the commit in the comment of a ZIP and in the pax global header of a TAR.
+ *
+ * @param text - Archive comment
+ * @returns The commit in lower case when the trimmed text is exactly 40 hexadecimal characters, otherwise `undefined`
+ */
+export function parseArchiveCommit(text: string | undefined): string | undefined {
+	const candidate = text?.trim().toLowerCase();
+	return candidate && FULL_COMMIT_PATTERN.test(candidate) ? candidate : undefined;
 }
 
 /**
@@ -77,18 +95,16 @@ export async function extractArchive(archivePath: string, options: ExtractOption
 	const extractDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "quarto-ext-"));
 
 	try {
-		let files: string[];
-
-		if (format === "zip") {
-			files = await extractZip(archivePath, extractDir, options);
-		} else {
-			files = await extractTar(archivePath, extractDir, options);
-		}
+		const extracted =
+			format === "zip"
+				? await extractZip(archivePath, extractDir, options)
+				: await extractTar(archivePath, extractDir, options);
 
 		return {
 			extractDir,
-			files,
+			files: extracted.files,
 			format,
+			commit: parseArchiveCommit(extracted.comment),
 		};
 	} catch (error) {
 		await fs.promises.rm(extractDir, { recursive: true, force: true });

@@ -7,8 +7,10 @@ import {
 	formatExtensionId,
 	getErrorMessage,
 	isCancellationError,
+	NoVersionTagError,
 	pluralise,
 	planSourceChange,
+	recordedTrack,
 	reinstallTarget,
 	type AuthConfig,
 	type ExtensionId,
@@ -500,10 +502,31 @@ export class ExtensionsInstalled {
 					}
 					const failureMessage = `Failed to change the update source of extension "${item.label}".`;
 					const auth = await getAuthConfig(context);
+					const track = recordedTrack(extension.record);
+					let to: "tag" | "branch";
+					if (track === "commit") {
+						const choice = await vscode.window.showQuickPick(
+							[
+								{ label: "Latest tag", description: "Follow the version tags of the repository.", to: "tag" as const },
+								{
+									label: "Default branch",
+									description: "Follow the head of the default branch.",
+									to: "branch" as const,
+								},
+							],
+							{ title: `Change the update source of "${item.label}"`, placeHolder: "Switch the pinned install to ..." },
+						);
+						if (!choice) {
+							return;
+						}
+						to = choice.to;
+					} else {
+						to = track === "tag" ? "branch" : "tag";
+					}
 					const plan = await withProgressNotification(`Checking "${item.label}" ...`, async (token) => {
 						try {
 							const planned = await withAbortSignal(token, (signal) =>
-								planSourceChange(extension, { auth, timeout: REGISTRY_FETCH_TIMEOUT_MS, signal }),
+								planSourceChange(extension, { auth, timeout: REGISTRY_FETCH_TIMEOUT_MS, signal, to }),
 							);
 							if (!planned) {
 								logMessage(`Cannot change the update source of "${item.label}": its source is not on GitHub.`, "info");
@@ -511,6 +534,12 @@ export class ExtensionsInstalled {
 							return planned;
 						} catch (error) {
 							if (isCancellationError(error)) {
+								return null;
+							}
+							if (error instanceof NoVersionTagError) {
+								vscode.window.showInformationMessage(
+									`Cannot switch "${item.label}" to the latest tag: ${error.message} The update source is unchanged.`,
+								);
 								return null;
 							}
 							logMessage(`${failureMessage} ${getErrorMessage(error)}`, "error");
@@ -522,12 +551,9 @@ export class ExtensionsInstalled {
 						return;
 					}
 
-					const toBranch = plan.track === "branch";
-					const noTagYet = !toBranch && plan.source.type === "github" && plan.source.version?.type === "commit";
+					const toBranch = to === "branch";
 					const installed = plan.currentVersion ? ` (now ${plan.currentVersion})` : "";
-					const question = noTagYet
-						? `Switch "${item.label}" to the latest tag: the repository has no version tag yet, so install ${plan.targetLabel}${installed}?`
-						: `Switch "${item.label}" to ${toBranch ? "the default branch" : "the latest tag"}: install ${plan.targetLabel}${installed}?`;
+					const question = `Switch "${item.label}" to ${toBranch ? "the default branch" : "the latest tag"}: install ${plan.targetLabel}${installed}?`;
 					const answer = await vscode.window.showWarningMessage(
 						plan.isDowngrade ? `${question} This is an older version than the one installed.` : question,
 						{ modal: true },
@@ -550,9 +576,7 @@ export class ExtensionsInstalled {
 					if (result === true) {
 						invalidateProviderCaches(item.workspaceFolder);
 						vscode.window.showInformationMessage(
-							noTagYet
-								? `Extension "${item.label}" now updates from the latest tag, and follows the default branch until the first version tag.`
-								: `Extension "${item.label}" now updates from ${toBranch ? "the default branch" : "the latest tag"}.`,
+							`Extension "${item.label}" now updates from ${toBranch ? "the default branch" : "the latest tag"}.`,
 						);
 						this.treeDataProvider.refreshAfterAction(context, view);
 					} else if (result === false) {

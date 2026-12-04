@@ -8,7 +8,7 @@
 - refactor: Make `InstallOptions.force` in `@quarto-wizard/core` replace a locally edited copy and reinstall the same version, as replacing an installed copy no longer needs it. A 3.x caller that passes `force: true` now skips the local-edit protection. (#532)
 - refactor: Remove `sourceDisplay` from `InstallOptions` and `UseOptions` in `@quarto-wizard/core`, and remove `updateManifestSource()` and `installSingleExtension()`. Set the recorded source with `InstallOptions.recordSource`. (#532)
 - refactor: Add `record` and `recordStatus` to `InstalledExtension`, `edits` to the `UpdateResult.skipped` entries, `unchanged` and `replacedUntracked` to `InstallResult`, `replaceSameVersion` to `InstallOptions`, and `LocalEditsError` in `@quarto-wizard/core`. (#532)
-- refactor: Add the update source to `@quarto-wizard/core`: `InstallTrack`, `recordedTrack()`, `track` in `InstallOptions` and `UseOptions`, `InstallTarget`, `reinstallTarget()` and `planSourceChange()`. `UpdateInfo.target` replaces `UpdateInfo.source`. A resolved `commitSha` is now the full commit, and `DownloadResult` has `fromTag`. (#533)
+- refactor: Add the update source to `@quarto-wizard/core`: `InstallTrack` (`tag`, `branch` or `commit`), `recordedTrack()`, `track` in `InstallOptions` and `UseOptions`, `InstallTarget`, `reinstallTarget()` and `planSourceChange()`. `UpdateInfo.target` replaces `UpdateInfo.source`. A resolved `commitSha` is now the full commit, and `DownloadResult` has `fromTag`. (#533)
 - feat: Resolve every update to the latest GitHub tag, the highest version among the releases and tags, and never to a lower version. In `@quarto-wizard/core`, `checkForUpdates()` takes `projectDirs`, checks GitHub when a token is set and returns its failures, while `crossSource` and `getLatestRelease()` are removed.
 - feat: Install the highest semantic version among the releases and tags of `owner/repo`, and no longer the release that GitHub marks as latest. Tag names that are not versions are ignored, and a repository that has only prereleases installs its default branch.
 - refactor: Return an `UpdateCheckResult` object from `checkForUpdates()` in `@quarto-wizard/core`, with `updates`, `repositoryFailures` and `checkFailure`, in place of an array of updates. Each `UpdateInfo` now also carries `projectDir`, `latestRef`, `refKind` and `checkedOn`.
@@ -19,6 +19,8 @@
 - refactor: Remove the `defaultBranch` and `latestCommit` options of `ResolveVersionOptions` and `DownloadOptions` in `@quarto-wizard/core`. `resolveVersion()` now reads the head of the default branch from GitHub itself.
 - refactor: Make `checkForUpdates()` in `@quarto-wizard/core` check GitHub first in `auto` mode, with the registry as a fallback when GitHub refuses. `fallbackReason` names why GitHub refused, and the `registry-unavailable` kind of `UpdateCheckFailure` is removed.
 - feat: Require VS Code 1.109 or later.
+- feat: Keep an extension installed from a commit on that commit. Update no longer offers it a version, and Change Update Source moves it to the latest tag or the default branch.
+- feat: Record the update source and the installed commit at the top level of `.quarto-source.yml`, as proposed for Quarto 2.
 
 ### New Features
 

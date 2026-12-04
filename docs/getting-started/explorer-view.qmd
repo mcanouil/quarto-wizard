@@ -227,8 +227,10 @@ For each installed extension, you can:
 - **Update**: Check GitHub and install the update that the update source gives.
   In tag mode, this is a newer tag.
   In branch mode, this is a newer commit.
+  A pinned extension, installed from a commit, has no update.
   When nothing is newer, the message `Extension "<name>" is up to date.` appears.
 - **Change Update Source**: Switch a GitHub extension between the latest tag and the default branch.
+  A pinned extension asks which one.
   See [Update Source](installing-extensions.qmd#update-source).
 - **Remove**: Delete the extension from the `_extensions` directory.
 - **Open Source**: View the extension's GitHub repository (if source is available).
@@ -281,8 +283,8 @@ Prereleases are only considered when the installed version is a prerelease.
 An update never installs a lower version than the one you have.
 In branch mode, Quarto Wizard compares the saved commit with the latest commit of the branch, and Update installs that commit.
 The branch is the default branch, unless the source names one.
-An extension that you installed from a commit follows the latest tag.
-If the repository has no version tag, it follows the head of the default branch.
+An extension that you installed from a commit stays on that commit and has no update.
+To move it, use **Change Update Source**.
 When an extension comes from a subdirectory of a repository, Quarto Wizard compares the installed version with the version in its own `_extension.yml` at the latest tag.
 
 ### Where Updates Are Checked
@@ -335,7 +337,7 @@ You can always run `Quarto Wizard: Sign In with GitHub Session` from the Command
 To sign in or to set a token, see [Optional: GitHub Authentication](installation.qmd#optional-github-authentication).
 
 Hover over an extension to see its latest version and where it was found.
-The tooltip also shows `Updates from: latest tag`, `Updates from: default branch`, `Updates from: <ref> branch`, or `Updates from: default branch until the first version tag`.
+The tooltip also shows `Updates from: latest tag`, `Updates from: default branch`, `Updates from: <ref> branch`, or `Updates from: none, pinned to <commit>`.
 The details of an extension show `Installed from:`.
 When an update is available, they also show `Latest:` with the version and the source of the check, for example `Latest: 1.2.0 (checked on GitHub)`.
 

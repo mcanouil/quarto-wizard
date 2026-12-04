@@ -17,6 +17,7 @@ export {
 	QuartoWizardError,
 	ExtensionError,
 	LocalEditsError,
+	NoVersionTagError,
 	AuthenticationError,
 	RepositoryNotFoundError,
 	NetworkError,

@@ -123,7 +123,7 @@ export function getExtensionSourceUrl(ext: InstalledExtension): string | undefin
 		if (!locator?.subdirectory) {
 			return `https://github.com/${base}`;
 		}
-		const commit = recordedCommit({ source, quartoWizard: ext.record?.quartoWizard });
+		const commit = recordedCommit({ source, commit: ext.record?.commit });
 		const ref = commit ?? splitSourceRef(source).ref ?? "HEAD";
 		return `https://github.com/${locator.owner}/${locator.repo}/tree/${ref}/${locator.subdirectory}`;
 	}

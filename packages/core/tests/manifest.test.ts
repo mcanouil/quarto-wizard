@@ -2,7 +2,13 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
-import { normaliseManifest, getExtensionTypes, inferSourceType, tryParseGitHubLocator } from "../src/types/manifest.js";
+import {
+	normaliseManifest,
+	getExtensionTypes,
+	inferSourceType,
+	recordedCommit,
+	tryParseGitHubLocator,
+} from "../src/types/manifest.js";
 import {
 	parseManifestContent,
 	parseManifestFile,
@@ -456,5 +462,23 @@ describe("tryParseGitHubLocator", () => {
 
 	it("returns null when the repository is missing", () => {
 		expect(tryParseGitHubLocator("owner")).toBeNull();
+	});
+});
+
+describe("recordedCommit", () => {
+	const FULL_COMMIT = "3F9C2E1A4B5D6C7E8F90123456789ABCDEF01234";
+
+	it("reads the short commit from the top-level commit first", () => {
+		expect(recordedCommit({ source: "acme/demo@v1.0.0", commit: FULL_COMMIT })).toBe("3f9c2e1");
+		expect(recordedCommit({ source: "acme/demo@abcdef0", commit: FULL_COMMIT })).toBe("3f9c2e1");
+	});
+
+	it("reads a commit ref of the source when the record has no commit", () => {
+		expect(recordedCommit({ source: "acme/demo@ABCDEF0123" })).toBe("abcdef0");
+	});
+
+	it("returns null when the record names no commit", () => {
+		expect(recordedCommit({ source: "acme/demo@v1.0.0" })).toBeNull();
+		expect(recordedCommit({ source: "acme/demo" })).toBeNull();
 	});
 });
