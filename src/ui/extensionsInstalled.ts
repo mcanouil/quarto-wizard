@@ -18,6 +18,7 @@ import {
 	type LocalEdit,
 	type UpdateCheckResult,
 	type UpdateInfo,
+	PROJECT_CONFIG_FILENAME,
 } from "@quarto-wizard/core";
 import { REGISTRY_FETCH_TIMEOUT_MS } from "../constants";
 import { logMessage, showMessageWithLogs } from "../utils/log";
@@ -42,7 +43,7 @@ import {
 	refreshProjectRoots as rediscoverProjectRoots,
 } from "../utils/projectRootsRegistry";
 import { debounce } from "../utils/debounce";
-import { applyProjectPolicies, onDidChangeProjectConfig } from "../utils/projectConfig";
+import { applyProjectPolicies, clearProjectConfigCache } from "../utils/projectConfig";
 import { ProjectVisibility } from "../utils/projectVisibility";
 import { WorkspaceFolderTreeItem, ExtensionTreeItem, SnippetItemTreeItem } from "./extensionTreeItems";
 import { QuartoExtensionTreeDataProvider } from "./extensionTreeDataProvider";
@@ -271,11 +272,20 @@ export class ExtensionsInstalled {
 			}),
 		);
 
-		context.subscriptions.push(
-			onDidChangeProjectConfig(() => {
-				this.treeDataProvider.refreshAfterAction(context, view);
-			}),
+		const reapplyUpdatePolicies = debounce(
+			() => this.treeDataProvider.reapplyUpdatePolicies(view),
+			PROJECT_ROOTS_REFRESH_DEBOUNCE_MS,
 		);
+		const projectConfigWatcher = vscode.workspace.createFileSystemWatcher(`**/${PROJECT_CONFIG_FILENAME}`);
+		const onProjectConfigChanged = () => {
+			clearProjectConfigCache();
+			reapplyUpdatePolicies();
+		};
+		context.subscriptions.push(projectConfigWatcher.onDidCreate(onProjectConfigChanged));
+		context.subscriptions.push(projectConfigWatcher.onDidChange(onProjectConfigChanged));
+		context.subscriptions.push(projectConfigWatcher.onDidDelete(onProjectConfigChanged));
+		context.subscriptions.push(projectConfigWatcher);
+		context.subscriptions.push({ dispose: () => reapplyUpdatePolicies.cancel() });
 
 		const projectFileWatcher = vscode.workspace.createFileSystemWatcher(QUARTO_PROJECT_GLOB);
 		const onProjectFileChanged = (uri: vscode.Uri) => {
@@ -449,9 +459,9 @@ export class ExtensionsInstalled {
 					if (check.checkFailure || check.repositoryFailures.length > 0) {
 						return { check };
 					}
-					const update = applyProjectPolicies(check.updates).kept[0];
+					const update = applyProjectPolicies(check.updates)[0];
 					if (!update) {
-						return { check, skippedByPolicy: check.updates.length > 0 };
+						return { check };
 					}
 					return { check, update, installed: await install(update.target, token) };
 				});
@@ -464,14 +474,14 @@ export class ExtensionsInstalled {
 						showMessageWithLogs(failureMessage, "error");
 						return;
 					}
-					if (outcome.skippedByPolicy) {
+					if (outcome.check.updates.length === 0) {
+						vscode.window.showInformationMessage(`Extension "${item.label}" is up to date.`);
+						return;
+					}
+					if (!outcome.update) {
 						vscode.window.showInformationMessage(
 							`Extension "${item.label}" has an update that the update policy of the project skips.`,
 						);
-						return;
-					}
-					if (outcome.check.updates.length === 0) {
-						vscode.window.showInformationMessage(`Extension "${item.label}" is up to date.`);
 						return;
 					}
 				}
@@ -722,7 +732,7 @@ export class ExtensionsInstalled {
 				if (await reportCheckFailures(check, failureMessage, auth)) {
 					return;
 				}
-				const updates = applyProjectPolicies(check.updates).kept.filter(
+				const updates = applyProjectPolicies(check.updates).filter(
 					(update) => !this.treeDataProvider.isSelfEmbedded(update.projectDir, update.extension),
 				);
 				const uncheckedCount = check.repositoryFailures.length;
