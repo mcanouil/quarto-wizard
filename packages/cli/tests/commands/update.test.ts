@@ -331,6 +331,20 @@ describe("update: exit codes", () => {
 		expect(fake.stdout()).toContain("not applied, because the update check did not complete");
 	});
 
+	it("a check that throws is reported with kind error and exits 1", async () => {
+		writeExtension(project, "acme/one", "1.0.0", "acme/quarto-one@v1.0.0");
+		const check = vi.fn(async (): Promise<UpdateCheckResult> => {
+			throw new Error("manifest unreadable");
+		});
+		const fake = pipe();
+		expect(await run(["update", "--json"], fake.io, command({ checkForUpdates: check }))).toBe(ExitCode.Error);
+		expect(json(fake.stdout()).projects[0].checkFailure).toEqual({
+			kind: "error",
+			message: "manifest unreadable",
+			resetAt: null,
+		});
+	});
+
 	it("every project failing exits 1", async () => {
 		writeExtension(path.join(root, "a"), "acme/one", "1.0.0", "acme/quarto-one@v1.0.0");
 		writeExtension(path.join(root, "b"), "acme/two", "1.0.0", "acme/quarto-two@v1.0.0");

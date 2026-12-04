@@ -1,18 +1,16 @@
 import * as path from "node:path";
 import {
-	discoverInstalledExtensions,
 	discoverProjectDirs,
 	findInstalledExtension,
 	findProjectRoot,
 	formatExtensionId,
-	isSameExtensionId,
 	parseExtensionId,
 	pluralise,
 	remove,
 	type ExtensionId,
 	type InstalledExtension,
 } from "@quarto-wizard/core";
-import { CliError, InputNeededError, toCliError } from "../errors";
+import { CliError, errorMessage, InputNeededError } from "../errors";
 import { ExitCode } from "../exitCodes";
 import type { CommandHandler } from "../main";
 
@@ -26,17 +24,11 @@ interface FailedItem {
 	error: string;
 }
 
-function messageOf(error: unknown): string {
-	const converted = toCliError(error);
-	return converted instanceof Error ? converted.message : String(converted);
-}
-
 /** The installed extension that embeds `id`, or null when no installed extension embeds it. */
 async function findEmbeddingParent(projectDir: string, id: ExtensionId): Promise<ExtensionId | null> {
 	const parents = discoverProjectDirs(projectDir, { maxDepth: 0 }).filter((project) => project.embeddedIn);
 	for (const parent of parents) {
-		const children = await discoverInstalledExtensions(parent.directory);
-		if (children.some((child) => (id.owner ? isSameExtensionId(child.id, id) : child.id.name === id.name))) {
+		if (await findInstalledExtension(parent.directory, id)) {
 			return parent.embeddedIn!.id;
 		}
 	}
@@ -50,14 +42,14 @@ export const removeCommand: CommandHandler = async ({ io, cwd, args, options, ou
 	io.interrupt.arm();
 
 	const failed: FailedItem[] = [];
-	const targets: { input: string; extension: InstalledExtension }[] = [];
+	const targets: InstalledExtension[] = [];
 	for (const input of inputs) {
 		try {
 			const id = parseExtensionId(input);
 			const extension = await findInstalledExtension(projectDir, id);
 			if (extension) {
-				if (!targets.some((target) => target.extension.directory === extension.directory)) {
-					targets.push({ input, extension });
+				if (!targets.some((target) => target.directory === extension.directory)) {
+					targets.push(extension);
 				}
 				continue;
 			}
@@ -69,7 +61,7 @@ export const removeCommand: CommandHandler = async ({ io, cwd, args, options, ou
 					: `Extension not found: ${input}. Run "list" to see the installed extensions.`,
 			});
 		} catch (error) {
-			failed.push({ id: input, error: messageOf(error) });
+			failed.push({ id: input, error: errorMessage(error) });
 		}
 	}
 
@@ -78,7 +70,7 @@ export const removeCommand: CommandHandler = async ({ io, cwd, args, options, ou
 		if (!interactive) {
 			throw new InputNeededError(question, "--yes");
 		}
-		const names = targets.map((target) => formatExtensionId(target.extension.id)).join(", ");
+		const names = targets.map((target) => formatExtensionId(target.id)).join(", ");
 		const confirmed = await decider.confirm(
 			`Remove ${names}? This deletes the folders, local edits included.`,
 			"--yes",
@@ -89,13 +81,13 @@ export const removeCommand: CommandHandler = async ({ io, cwd, args, options, ou
 	}
 
 	const removed: RemovedItem[] = [];
-	for (const { extension } of targets) {
+	for (const extension of targets) {
 		const id = formatExtensionId(extension.id);
 		try {
 			await remove(extension.id, { projectDir });
 			removed.push({ id, path: path.relative(projectDir, extension.directory) });
 		} catch (error) {
-			failed.push({ id, error: messageOf(error) });
+			failed.push({ id, error: errorMessage(error) });
 		}
 	}
 

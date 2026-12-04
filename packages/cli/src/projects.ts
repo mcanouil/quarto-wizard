@@ -1,16 +1,7 @@
-import * as fs from "node:fs";
 import * as path from "node:path";
-import { discoverProjectDirs, findProjectRoot } from "@quarto-wizard/core";
+import { discoverProjectDirs, findProjectRoot, hasExtensionsDir } from "@quarto-wizard/core";
 
 const RECURSIVE_EXCLUDES = ["**/_site", "**/_freeze", "**/.quarto"];
-
-function hasExtensionsDir(directory: string): boolean {
-	try {
-		return fs.statSync(path.join(directory, "_extensions")).isDirectory();
-	} catch {
-		return false;
-	}
-}
 
 /**
  * Finds the projects that `update` acts on, in walk order.

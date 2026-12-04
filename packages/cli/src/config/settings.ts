@@ -105,7 +105,12 @@ function readUserConfig(file: string, warnings: string[]): Record<string, unknow
 	return raw;
 }
 
-function loadProject(startDir: string): ProjectConfig {
+/**
+ * Loads the nearest `.quarto-wizard.yml`.
+ *
+ * @throws CliError when the file cannot be read or is not valid.
+ */
+export function loadProject(startDir: string): ProjectConfig {
 	try {
 		return loadProjectConfig(startDir);
 	} catch (error) {

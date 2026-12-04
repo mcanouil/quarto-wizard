@@ -23,7 +23,7 @@ import * as semver from "semver";
 import { userConfigDir } from "../config/paths";
 import { loadSettings } from "../config/settings";
 import { resolveToken } from "../config/token";
-import { CliError, InputNeededError, toCliError } from "../errors";
+import { CliError, errorMessage, InputNeededError, toCliError } from "../errors";
 import { ExitCode } from "../exitCodes";
 import type { CliIO } from "../io";
 import type { CommandContext, CommandHandler } from "../main";
@@ -134,7 +134,7 @@ function failure(source: string, error: unknown): FailedItem {
 	}
 	return {
 		source,
-		error: { code: "UNEXPECTED", message: converted instanceof Error ? converted.message : String(error) },
+		error: { code: "UNEXPECTED", message: errorMessage(converted) },
 	};
 }
 

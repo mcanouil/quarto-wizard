@@ -9,7 +9,6 @@ import {
 	formatExtensionId,
 	getEffectiveSourceType,
 	isCancellationError,
-	loadProjectConfig,
 	pluralise,
 	splitSourceRef,
 	tryParseGitHubLocator,
@@ -21,9 +20,9 @@ import {
 	type UpdateCheckResult,
 	type UpdateInfo,
 } from "@quarto-wizard/core";
-import { loadSettings } from "../config/settings";
+import { loadProject, loadSettings } from "../config/settings";
 import { resolveToken } from "../config/token";
-import { CliError, InputNeededError, toCliError } from "../errors";
+import { CliError, errorMessage, InputNeededError } from "../errors";
 import { ExitCode } from "../exitCodes";
 import type { CommandContext, CommandHandler } from "../main";
 import { findProjects } from "../projects";
@@ -79,6 +78,12 @@ interface ProjectReport {
 	failed: { id: string; error: string }[];
 }
 
+interface RunTotals {
+	pending: number;
+	updated: number;
+	failed: number;
+}
+
 interface ProjectRun {
 	label: string;
 	config: ProjectConfig;
@@ -127,19 +132,6 @@ function createSourceMatcher(value: string): (extension: InstalledExtension) => 
 	};
 }
 
-function loadProject(dir: string): ProjectConfig {
-	try {
-		return loadProjectConfig(dir);
-	} catch (error) {
-		throw new CliError(
-			(error as Error).message,
-			ExitCode.Error,
-			"Fix the .quarto-wizard.yml file, or remove it.",
-			"PROJECT_CONFIG_INVALID",
-		);
-	}
-}
-
 function failureItem(failure: UpdateCheckFailure | undefined): FailureItem | null {
 	if (!failure) {
 		return null;
@@ -179,6 +171,16 @@ function checkFailureText(failure: FailureItem): string {
 	return `the update check failed (${failure.kind}): ${failure.message}${reset}`;
 }
 
+function updateStatus(item: UpdateItem, dryRun: boolean, report: ProjectReport): string {
+	if (item.applied) {
+		return "updated";
+	}
+	if (dryRun) {
+		return "available";
+	}
+	return report.checkFailure ? "not applied, because the update check did not complete" : "not applied";
+}
+
 function projectLines(run: ProjectRun, dryRun: boolean, verbose: boolean): string[] {
 	const { label, report } = run;
 	const lines: string[] = [];
@@ -194,14 +196,7 @@ function projectLines(run: ProjectRun, dryRun: boolean, verbose: boolean): strin
 		if (failedIds.has(item.id) || skippedIds.has(item.id)) {
 			continue;
 		}
-		const status = item.applied
-			? "updated"
-			: dryRun
-				? "available"
-				: report.checkFailure
-					? "not applied, because the update check did not complete"
-					: "not applied";
-		lines.push(`${label}: ${item.id} ${item.from} -> ${item.to} (${status})`);
+		lines.push(`${label}: ${item.id} ${item.from} -> ${item.to} (${updateStatus(item, dryRun, report)})`);
 	}
 	for (const item of report.skipped) {
 		lines.push(`${label}: ${item.id} skipped: ${skippedText(item, run.config.update.strategy)}`);
@@ -217,9 +212,7 @@ function projectLines(run: ProjectRun, dryRun: boolean, verbose: boolean): strin
 	return lines;
 }
 
-function mergeChecks(checks: UpdateCheckResult[]): Omit<UpdateCheckResult, "checkedOn"> & {
-	checkedOn: "github" | "registry";
-} {
+function mergeChecks(checks: UpdateCheckResult[]): UpdateCheckResult {
 	return {
 		checkedOn: checks.some((check) => check.checkedOn === "registry") ? "registry" : "github",
 		updates: checks.flatMap((check) => check.updates),
@@ -229,23 +222,15 @@ function mergeChecks(checks: UpdateCheckResult[]): Omit<UpdateCheckResult, "chec
 	};
 }
 
-function interruptedError(ctx: CommandContext): CliError | null {
-	const code = ctx.io.interrupt.exitCode();
-	return code === null ? null : new CliError("Interrupted.", code, undefined, "INTERRUPTED");
-}
-
 /**
  * The exit code of a finished run, first match wins:
  * every check or every write failed is 1, a failure next to a success is 4,
  * a dry run with updates is 10, and anything else is 0.
  */
-function exitCodeOf(runs: ProjectRun[], dryRun: boolean): number {
-	const reports = runs.map((run) => run.report);
+function exitCodeOf(reports: ProjectReport[], dryRun: boolean, totals: RunTotals): number {
 	const checkFailures = reports.filter((report) => report.checkFailure).length;
 	const unchecked = reports.reduce((sum, report) => sum + report.unchecked.length, 0);
-	const writeFailures = reports.reduce((sum, report) => sum + report.failed.length, 0);
-	const written = reports.reduce((sum, report) => sum + report.updates.filter((item) => item.applied).length, 0);
-	const available = runs.reduce((sum, run) => sum + (run.report.checkFailure ? 0 : run.kept.length), 0);
+	const { pending: available, updated: written, failed: writeFailures } = totals;
 
 	if (checkFailures === 0 && unchecked === 0 && writeFailures === 0) {
 		return dryRun && available > 0 ? ExitCode.UpdatesAvailable : ExitCode.Success;
@@ -320,11 +305,7 @@ export function createUpdateCommand(overrides: Partial<UpdateDeps> = {}): Comman
 		};
 
 		if (flags.refresh) {
-			try {
-				await deps.fetchRegistry({ ...checkOptions, forceRefresh: true, allowStale: false });
-			} catch (error) {
-				throw toCliError(error);
-			}
+			await deps.fetchRegistry({ ...checkOptions, forceRefresh: true, allowStale: false });
 		}
 
 		const runs: ProjectRun[] = [];
@@ -339,29 +320,18 @@ export function createUpdateCommand(overrides: Partial<UpdateDeps> = {}): Comman
 			if (flags.recursive) {
 				output.progress(`Checking ${label} (${index + 1}/${projectDirs.length})`);
 			}
+			const targets = matchesSource === null ? [undefined] : matched.map((extension) => extension.id);
 			const checks: UpdateCheckResult[] = [];
+			let checkError: string | null = null;
 			try {
-				if (matchesSource === null) {
-					checks.push(await deps.checkForUpdates({ ...checkOptions, projectDirs: [dir] }));
-				} else {
-					for (const extension of matched) {
-						checks.push(await deps.checkForUpdates({ ...checkOptions, projectDirs: [dir], extension: extension.id }));
-					}
+				for (const extension of targets) {
+					checks.push(await deps.checkForUpdates({ ...checkOptions, projectDirs: [dir], extension }));
 				}
 			} catch (error) {
-				if (isCancellationError(error) || io.interrupt.exitCode() !== null) {
-					throw interruptedError(ctx) ?? toCliError(error);
+				if (isCancellationError(error) || io.interrupt.signal.aborted) {
+					throw error;
 				}
-				const converted = toCliError(error);
-				checks.push({
-					checkedOn: "github",
-					updates: [],
-					repositoryFailures: [],
-					checkFailure: {
-						kind: "network",
-						message: converted instanceof Error ? converted.message : String(converted),
-					},
-				});
+				checkError = errorMessage(error);
 			}
 
 			const check = mergeChecks(checks);
@@ -378,7 +348,10 @@ export function createUpdateCommand(overrides: Partial<UpdateDeps> = {}): Comman
 					dir,
 					configPath: config.path,
 					checkedOn: check.checkedOn,
-					checkFailure: failureItem(check.checkFailure),
+					checkFailure:
+						checkError === null
+							? failureItem(check.checkFailure)
+							: { kind: "error", message: checkError, resetAt: null },
 					fallbackReason: failureItem(check.fallbackReason),
 					unchecked: check.repositoryFailures.map(({ repository, message }) => ({ repository, message })),
 					updates: policy.kept.map(updateItem),
@@ -435,31 +408,32 @@ export function createUpdateCommand(overrides: Partial<UpdateDeps> = {}): Comman
 					id: formatExtensionId(extension.id),
 					error,
 				}));
-				const interrupted = interruptedError(ctx);
-				if (interrupted) {
-					throw interrupted;
-				}
+				io.interrupt.signal.throwIfAborted();
 			}
 		}
 
-		const updatedCount = runs.reduce((sum, run) => sum + run.report.updates.filter((item) => item.applied).length, 0);
-		const failedCount = runs.reduce((sum, run) => sum + run.report.failed.length, 0);
+		const reports = runs.map((run) => run.report);
+		const totals: RunTotals = {
+			pending,
+			updated: reports.reduce((sum, report) => sum + report.updates.filter((item) => item.applied).length, 0),
+			failed: reports.reduce((sum, report) => sum + report.failed.length, 0),
+		};
 		output.result(
 			{
 				dryRun: flags.dryRun,
-				projects: runs.map((run) => run.report),
+				projects: reports,
 				tokenSource: token.source,
 			},
 			() => {
 				const summary = [pluralise(runs.length, "project"), `${pluralise(pending, "update")} available`];
 				if (!flags.dryRun) {
-					summary.push(`${updatedCount} updated`, `${failedCount} failed`);
+					summary.push(`${totals.updated} updated`, `${totals.failed} failed`);
 				}
 				const lines = runs.flatMap((run) => projectLines(run, flags.dryRun, flags.verbose));
 				return [...lines, `${summary.join(", ")}.`].join("\n");
 			},
 		);
-		return exitCodeOf(runs, flags.dryRun);
+		return exitCodeOf(reports, flags.dryRun, totals);
 	};
 }
 
