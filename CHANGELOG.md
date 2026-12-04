@@ -21,6 +21,7 @@
 - feat: Require VS Code 1.109 or later.
 - feat: Keep an extension installed from a commit on that commit. Update no longer offers it a version, and Change Update Source moves it to the latest tag or the default branch.
 - feat: Record the update source and the installed commit at the top level of `.quarto-source.yml`, as proposed for Quarto 2.
+- feat: Read `QUARTO_WIZARD_TOKEN` first, then `GH_TOKEN`, then `GITHUB_TOKEN`. `GITHUB_TOKEN` no longer takes precedence.
 
 ### New Features
 
