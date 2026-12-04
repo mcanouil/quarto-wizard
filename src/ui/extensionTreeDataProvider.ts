@@ -23,6 +23,7 @@ import { getCacheTTL, getRegistryUrl } from "../utils/extensionDetails";
 import type { QuartoProjectRoot } from "../utils/quartoProjectDiscovery";
 import type { ProjectVisibility } from "../utils/projectVisibility";
 import { getAuthConfig } from "../utils/auth";
+import { applyProjectPolicies } from "../utils/projectConfig";
 import { getQuartoVersionInfo, type QuartoVersionInfo } from "../services/quartoVersion";
 import { validateQuartoRequirement } from "../utils/versionValidation";
 import { buildProjectTree, type ProjectTreeNode } from "./projectTreeBuilder";
@@ -695,7 +696,7 @@ export class QuartoExtensionTreeDataProvider implements vscode.TreeDataProvider<
 				logMessage(`Failed to check for updates: ${result.checkFailure.message}.`, "error");
 				state = "failed";
 			} else {
-				this.storeUpdates(projectDirs, result);
+				this.storeUpdates(projectDirs, { ...result, updates: applyProjectPolicies(result.updates).kept });
 				state = result.checkedOn === "registry" && auth.githubToken ? "registrySignedIn" : result.checkedOn;
 			}
 			this._onDidChangeCounts.fire();

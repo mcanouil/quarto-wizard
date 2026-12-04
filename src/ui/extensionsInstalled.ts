@@ -42,6 +42,7 @@ import {
 	refreshProjectRoots as rediscoverProjectRoots,
 } from "../utils/projectRootsRegistry";
 import { debounce } from "../utils/debounce";
+import { applyProjectPolicies, onDidChangeProjectConfig } from "../utils/projectConfig";
 import { ProjectVisibility } from "../utils/projectVisibility";
 import { WorkspaceFolderTreeItem, ExtensionTreeItem, SnippetItemTreeItem } from "./extensionTreeItems";
 import { QuartoExtensionTreeDataProvider } from "./extensionTreeDataProvider";
@@ -270,6 +271,12 @@ export class ExtensionsInstalled {
 			}),
 		);
 
+		context.subscriptions.push(
+			onDidChangeProjectConfig(() => {
+				this.treeDataProvider.refreshAfterAction(context, view);
+			}),
+		);
+
 		const projectFileWatcher = vscode.workspace.createFileSystemWatcher(QUARTO_PROJECT_GLOB);
 		const onProjectFileChanged = (uri: vscode.Uri) => {
 			invalidateProviderCaches(resolveCacheKeyForUri(uri));
@@ -439,9 +446,12 @@ export class ExtensionsInstalled {
 					if (!check || token.isCancellationRequested) {
 						return {};
 					}
-					const update = check.updates[0];
-					if (!update || check.checkFailure || check.repositoryFailures.length > 0) {
+					if (check.checkFailure || check.repositoryFailures.length > 0) {
 						return { check };
+					}
+					const update = applyProjectPolicies(check.updates).kept[0];
+					if (!update) {
+						return { check, skippedByPolicy: check.updates.length > 0 };
 					}
 					return { check, update, installed: await install(update.target, token) };
 				});
@@ -452,6 +462,12 @@ export class ExtensionsInstalled {
 					}
 					if (outcome.check.repositoryFailures.length > 0) {
 						showMessageWithLogs(failureMessage, "error");
+						return;
+					}
+					if (outcome.skippedByPolicy) {
+						vscode.window.showInformationMessage(
+							`Extension "${item.label}" has an update that the update policy of the project skips.`,
+						);
 						return;
 					}
 					if (outcome.check.updates.length === 0) {
@@ -706,7 +722,7 @@ export class ExtensionsInstalled {
 				if (await reportCheckFailures(check, failureMessage, auth)) {
 					return;
 				}
-				const updates = check.updates.filter(
+				const updates = applyProjectPolicies(check.updates).kept.filter(
 					(update) => !this.treeDataProvider.isSelfEmbedded(update.projectDir, update.extension),
 				);
 				const uncheckedCount = check.repositoryFailures.length;
