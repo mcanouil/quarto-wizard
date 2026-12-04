@@ -50,7 +50,12 @@ export function getProjectConfig(projectDir: string): ProjectConfig {
 		}
 	} catch (error) {
 		reportOnce(`${getErrorMessage(error)}. The default update policy applies.`, true);
-		config = { path: null, update: { ...DEFAULT_UPDATE_POLICY }, directories: [], warnings: [] };
+		config = {
+			path: null,
+			update: { ...DEFAULT_UPDATE_POLICY, include: [], exclude: [] },
+			directories: [],
+			warnings: [],
+		};
 	}
 	cache.set(projectDir, config);
 	return config;

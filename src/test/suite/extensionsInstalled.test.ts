@@ -14,6 +14,7 @@ import { ExtensionTreeItem, WorkspaceFolderTreeItem, type FolderCache } from "..
 import { formatExtensionId, getInstalledExtensionsRecord, type InstalledExtension } from "../../utils/extensions";
 import * as quarto from "../../utils/coreOperations";
 import * as constants from "../../constants";
+import { clearProjectConfigCache } from "../../utils/projectConfig";
 import { FakeMemento, makeEmbeddedRoot, makeFolder, makeRoot } from "./projectFixtures";
 import { TREE_COMMANDS_ROOT as FIXTURE_ROOT, stubUpdateBoundary, type UpdateBoundaryOptions } from "./updateFixtures";
 const COMMAND_PREFIX = "treeCommandsTest.";
@@ -614,6 +615,62 @@ suite("Extensions Installed Commands Test Suite", () => {
 			'Failed to update extension "acme/pinned-demo". No install source is recorded for this extension.',
 			'Failed to reinstall extension "acme/pinned-demo". No install source is recorded for this extension.',
 		]);
+	});
+
+	suite("project update policy", () => {
+		const configPath = path.join(FIXTURE_ROOT, ".quarto-wizard.yml");
+
+		setup(() => {
+			fs.writeFileSync(configPath, "update:\n  strategy: patch\n");
+			clearProjectConfigCache();
+		});
+
+		teardown(() => {
+			fs.rmSync(configPath, { force: true });
+			clearProjectConfigCache();
+		});
+
+		test("update all installs nothing and names the updates that the policy skips", async () => {
+			stubNetwork({
+				repositories: {
+					...PINNED_UP_TO_DATE,
+					"acme/registry-demo": { githubTags: ["v2.0.0"] },
+					"acme/github-demo": { githubTags: ["v1.0.0"] },
+				},
+			});
+
+			await runCommand("updateAll");
+
+			assert.deepStrictEqual(installCalls, []);
+			assert.deepStrictEqual(messages, ["The update policy of the project skips 1 available update."]);
+		});
+
+		test("update all installs the updates that the policy keeps", async () => {
+			stubNetwork({
+				repositories: {
+					...PINNED_UP_TO_DATE,
+					"acme/registry-demo": { githubTags: ["v2.0.0"] },
+					"acme/github-demo": { githubTags: ["v1.0.1"] },
+				},
+			});
+
+			await runCommand("updateAll");
+
+			assert.deepStrictEqual(installCalls, [
+				{ source: "acme/github-demo@v1.0.1", workspaceFolder: FIXTURE_ROOT, sourceType: "github" },
+			]);
+		});
+
+		test("update installs nothing when the policy skips the update", async () => {
+			stubNetwork({ repositories: { "acme/registry-demo": { githubTags: ["v2.0.0"] } } });
+
+			await runCommand("update", createItem("acme/registry-demo"));
+
+			assert.deepStrictEqual(installCalls, []);
+			assert.deepStrictEqual(messages, [
+				'Extension "acme/registry-demo" has an update that the update policy of the project skips.',
+			]);
+		});
 	});
 
 	suite("an extension installed without a ref", () => {
