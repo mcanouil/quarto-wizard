@@ -56,13 +56,10 @@ describe("discovery.ts", () => {
 			);
 		});
 
-		it("throws for a path that is not strictly inside _extensions", () => {
+		it("throws for a segment that does not name one folder", () => {
 			expect(() => getExtensionInstallPath(tempDir, { owner: null, name: ".." })).toThrow(ExtensionError);
 			expect(() => getExtensionInstallPath(tempDir, { owner: null, name: "." })).toThrow(ExtensionError);
 			expect(() => getExtensionInstallPath(tempDir, { owner: "..", name: "x" })).toThrow(ExtensionError);
-		});
-
-		it("throws for a segment that does not name one folder", () => {
 			expect(() => getExtensionInstallPath(tempDir, { owner: "acme", name: "." })).toThrow(ExtensionError);
 			expect(() => getExtensionInstallPath(tempDir, { owner: ".", name: "demo" })).toThrow(ExtensionError);
 			expect(() => getExtensionInstallPath(tempDir, { owner: "a/..", name: "demo" })).toThrow(ExtensionError);

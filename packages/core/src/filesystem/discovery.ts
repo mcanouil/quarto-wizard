@@ -297,9 +297,9 @@ export function discoverInstalledExtensionsSync(
  *
  * @param projectDir - Project root directory
  * @param extensionId - Extension ID to find
- * @returns InstalledExtension or null if not found
+ * @returns InstalledExtension or null if not found, including a bare name that is not a folder name
  * @throws ExtensionError when a name without an owner matches several owners,
- *   or when the owner or the name does not name exactly one folder
+ *   or when an owner is given and the owner or the name does not name exactly one folder
  */
 export async function findInstalledExtension(
 	projectDir: string,
