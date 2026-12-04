@@ -65,18 +65,18 @@ export function getCacheFilePath(cacheDir?: string): string {
 }
 
 /**
- * Read cached registry if valid.
+ * Read the cache entry for a URL, with the time it was written.
  *
  * @param cacheDir - Cache directory
  * @param url - Expected registry URL
- * @param ttl - Cache TTL in milliseconds
- * @returns Cached registry or null if cache is invalid/expired
+ * @param ttl - Cache TTL in milliseconds (`Infinity` accepts any age)
+ * @returns The registry and its write time, or null if the cache is invalid or expired
  */
-export async function readCachedRegistry(
+export async function readCachedRegistryEntry(
 	cacheDir: string,
 	url: string,
 	ttl: number = DEFAULT_CACHE_TTL,
-): Promise<Registry | null> {
+): Promise<{ registry: Registry; cachedAt: Date } | null> {
 	const cacheFile = getCacheFilePath(cacheDir);
 
 	try {
@@ -100,13 +100,29 @@ export async function readCachedRegistry(
 			return null;
 		}
 
-		return cached.registry;
+		return { registry: cached.registry, cachedAt: new Date(cached.timestamp) };
 	} catch {
 		// Cache read/parse failed (corrupted JSON, partial write, permission issue).
 		// Return null to trigger fresh fetch; cache corruption is self-healing since
 		// successful registry fetches will overwrite the corrupted cache.
 		return null;
 	}
+}
+
+/**
+ * Read cached registry if valid.
+ *
+ * @param cacheDir - Cache directory
+ * @param url - Expected registry URL
+ * @param ttl - Cache TTL in milliseconds
+ * @returns Cached registry or null if cache is invalid/expired
+ */
+export async function readCachedRegistry(
+	cacheDir: string,
+	url: string,
+	ttl: number = DEFAULT_CACHE_TTL,
+): Promise<Registry | null> {
+	return (await readCachedRegistryEntry(cacheDir, url, ttl))?.registry ?? null;
 }
 
 /**
