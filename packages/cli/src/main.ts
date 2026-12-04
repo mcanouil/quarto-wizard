@@ -2,7 +2,7 @@ import * as path from "node:path";
 import { Command, CommanderError } from "commander";
 import packageJson from "../package.json";
 import { configListCommand, configPathCommand } from "./commands/config";
-import { userConfigDir } from "./config/paths";
+import { userConfigFile } from "./config/paths";
 import { createDecider, type Decider } from "./decisions";
 import { CliError } from "./errors";
 import { ExitCode } from "./exitCodes";
@@ -76,8 +76,7 @@ Examples:
 `;
 
 export function versionLine(io: CliIO): string {
-	const configFile = path.join(userConfigDir(io.env, process.platform), "config.yml");
-	return `quarto-wizard ${packageJson.version} (Node ${process.version})\nconfig: ${configFile}`;
+	return `quarto-wizard ${packageJson.version} (Node ${process.version})\nconfig: ${userConfigFile(io.env, process.platform)}`;
 }
 
 /**
