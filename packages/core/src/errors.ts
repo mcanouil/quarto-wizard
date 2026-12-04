@@ -277,3 +277,12 @@ export function wrapError(error: unknown, context?: string): QuartoWizardError {
 		cause: error instanceof Error ? error : undefined,
 	});
 }
+
+/**
+ * Throw a CancellationError when the signal has been aborted.
+ */
+export function throwIfCancelled(signal?: AbortSignal): void {
+	if (signal?.aborted) {
+		throw new CancellationError();
+	}
+}

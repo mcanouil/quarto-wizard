@@ -12,7 +12,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as yaml from "js-yaml";
 import type { AuthConfig } from "../types/auth.js";
-import { ExtensionError, getErrorMessage } from "../errors.js";
+import { ExtensionError, getErrorMessage, throwIfCancelled } from "../errors.js";
 import { pluralise } from "../pluralise.js";
 import { parseInstallSource, formatInstallSource, type InstallSource } from "./install.js";
 import { downloadGitHubArchive, downloadFromUrl } from "../github/download.js";
@@ -523,13 +523,14 @@ async function stageBrandSource(
 	source: InstallSource,
 	options: UseBrandOptions,
 ): Promise<{ extractDir: string; stagedDir: string; isLocal: boolean }> {
-	const { auth, onProgress } = options;
+	const { auth, onProgress, signal } = options;
 
 	if (source.type === "github") {
 		onProgress?.({ phase: "resolving", message: `Resolving ${source.owner}/${source.repo}...` });
 
 		const result = await downloadGitHubArchive(source.owner, source.repo, source.version, {
 			auth,
+			signal,
 			onProgress: (p) => {
 				onProgress?.({ phase: p.phase, message: p.message });
 			},
@@ -559,7 +560,7 @@ async function stageBrandSource(
 
 	if (source.type === "url") {
 		onProgress?.({ phase: "downloading", message: "Downloading archive..." });
-		const archivePath = await downloadFromUrl(source.url, { auth });
+		const archivePath = await downloadFromUrl(source.url, { auth, signal });
 
 		onProgress?.({ phase: "extracting", message: "Extracting archive..." });
 		const extracted = await extractArchive(archivePath);
@@ -606,7 +607,8 @@ async function stageBrandSource(
  * ```
  */
 export async function useBrand(source: string | InstallSource, options: UseBrandOptions): Promise<UseBrandResult> {
-	const { projectDir, confirmOverwrite, cleanupExtra, onProgress } = options;
+	const { projectDir, confirmOverwrite, cleanupExtra, onProgress, signal } = options;
+	throwIfCancelled(signal);
 	const installSource = typeof source === "string" ? parseInstallSource(source) : source;
 	const sourceString = formatInstallSource(installSource);
 
@@ -706,6 +708,7 @@ export async function useBrand(source: string | InstallSource, options: UseBrand
 		}
 
 		// Step 7: Copy files.
+		throwIfCancelled(signal);
 		onProgress?.({ phase: "copying", message: "Copying brand files..." });
 
 		const created: string[] = [];
@@ -713,6 +716,7 @@ export async function useBrand(source: string | InstallSource, options: UseBrand
 		const skipped: string[] = [];
 
 		for (const file of filesToCopy) {
+			throwIfCancelled(signal);
 			const targetPath = path.join(brandDir, file.targetRel);
 			const targetDir = path.dirname(targetPath);
 

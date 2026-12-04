@@ -13,7 +13,7 @@ import { glob } from "glob";
 import { minimatch } from "minimatch";
 import type { AuthConfig } from "../types/auth.js";
 import type { InstallTrack, SourceType } from "../types/manifest.js";
-import { ExtensionError } from "../errors.js";
+import { ExtensionError, throwIfCancelled } from "../errors.js";
 import { pathExists } from "../filesystem/walk.js";
 import {
 	install,
@@ -205,6 +205,11 @@ export type SelectTargetSubdirCallback = () => Promise<string | null | undefined
 export interface UseOptions {
 	/** Project directory. */
 	projectDir: string;
+	/**
+	 * AbortSignal for cancellation.
+	 * An aborted signal rejects with a `CancellationError`, and it is checked before each write.
+	 */
+	signal?: AbortSignal;
 	/** Authentication configuration. */
 	auth?: AuthConfig;
 	/** Skip template copying. */
@@ -310,11 +315,14 @@ async function twoPhaseUse(source: InstallSource, options: UseOptions): Promise<
 		onProgress,
 		targetSubdir: staticTargetSubdir,
 		selectTargetSubdir,
+		signal,
 	} = options;
 
 	if (!selectFiles) {
 		throw new ExtensionError("selectFiles callback is required for twoPhaseUse");
 	}
+
+	throwIfCancelled(signal);
 
 	let dryRunResult: InstallResult | null = null;
 
@@ -327,6 +335,7 @@ async function twoPhaseUse(source: InstallSource, options: UseOptions): Promise<
 			auth,
 			keepSourceDir: true,
 			dryRun: true,
+			signal,
 			sourceType: options.sourceType,
 			track: options.track,
 			// Do NOT pass selectExtension here - we'll handle it after file selection
@@ -488,6 +497,7 @@ async function twoPhaseUse(source: InstallSource, options: UseOptions): Promise<
 			}
 
 			for (const plan of plans) {
+				throwIfCancelled(signal);
 				const result = await installPlannedExtension(plan, recordData, (p) =>
 					onProgress?.({ phase: p.phase, message: p.message }),
 				);
@@ -501,9 +511,11 @@ async function twoPhaseUse(source: InstallSource, options: UseOptions): Promise<
 
 		// Copy selected template files (ONCE, after all extensions installed)
 		// This happens even if no extensions were installed (all skipped)
+		throwIfCancelled(signal);
 		onProgress?.({ phase: "copying", message: "Copying template files..." });
 
 		const { templateFiles, skippedFiles } = await copyTemplateFiles(sourceRoot, projectDir, {
+			signal,
 			filesToCopy: selectionResult.selectedFiles,
 			overwriteAll: selectionResult.overwriteExisting,
 			targetSubdir: effectiveTargetSubdir,
@@ -556,7 +568,10 @@ export async function use(source: string | InstallSource, options: UseOptions): 
 		onProgress,
 		dryRun = false,
 		targetSubdir,
+		signal,
 	} = options;
+
+	throwIfCancelled(signal);
 
 	const installSource = typeof source === "string" ? parseInstallSource(source) : source;
 
@@ -575,6 +590,7 @@ export async function use(source: string | InstallSource, options: UseOptions): 
 		force: options.force,
 		keepSourceDir: !noTemplate || dryRun,
 		dryRun,
+		signal,
 		sourceType: options.sourceType,
 		track: options.track,
 		selectExtension,
@@ -683,9 +699,11 @@ export async function use(source: string | InstallSource, options: UseOptions): 
 			};
 		}
 
+		throwIfCancelled(signal);
 		onProgress?.({ phase: "copying", message: "Copying template files..." });
 
 		const { templateFiles, skippedFiles } = await copyTemplateFiles(sourceRoot, projectDir, {
+			signal,
 			filesToCopy,
 			overwriteAll,
 			targetSubdir,
@@ -726,6 +744,8 @@ interface CopyTemplateOptions {
 	onProgress?: (file: string) => void;
 	/** Subdirectory within projectDir where files should be copied. */
 	targetSubdir?: string;
+	/** Checked before each file is written. */
+	signal?: AbortSignal;
 }
 
 /**
@@ -736,7 +756,8 @@ async function copyTemplateFiles(
 	projectDir: string,
 	options: CopyTemplateOptions,
 ): Promise<{ templateFiles: string[]; skippedFiles: string[] }> {
-	const { filesToCopy, overwriteAll, confirmOverwrite, confirmOverwriteBatch, onProgress, targetSubdir } = options;
+	const { filesToCopy, overwriteAll, confirmOverwrite, confirmOverwriteBatch, onProgress, targetSubdir, signal } =
+		options;
 
 	if (filesToCopy.length === 0) {
 		return { templateFiles: [], skippedFiles: [] };
@@ -789,6 +810,7 @@ async function copyTemplateFiles(
 
 	// Copy files
 	for (const file of filesToCopy) {
+		throwIfCancelled(signal);
 		const sourcePath = path.join(sourceRoot, file);
 		const targetPath = path.join(effectiveTargetDir, file);
 

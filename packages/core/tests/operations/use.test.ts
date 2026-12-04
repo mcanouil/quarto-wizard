@@ -10,7 +10,7 @@ import * as os from "node:os";
 import * as tar from "tar";
 import { getTemplateFiles, use } from "../../src/operations/use.js";
 import { readSourceRecord, writeSourceRecord, type SourceRecord } from "../../src/filesystem/sourceRecord.js";
-import { LocalEditsError } from "../../src/errors.js";
+import { CancellationError, LocalEditsError } from "../../src/errors.js";
 import { downloadGitHubArchive } from "../../src/github/download.js";
 import {
 	createSubdirectoryRepositoryArchive,
@@ -741,5 +741,58 @@ describe("use from a repository subdirectory", () => {
 			});
 		}
 		expect(result.install.extension.recordStatus).toBe("ok");
+	});
+});
+
+describe("use cancellation", () => {
+	let sourceDir: string;
+	let projectDir: string;
+
+	beforeEach(() => {
+		sourceDir = fs.mkdtempSync(path.join(os.tmpdir(), "qw-use-cancel-source-"));
+		projectDir = fs.mkdtempSync(path.join(os.tmpdir(), "qw-use-cancel-project-"));
+		const extDir = path.join(sourceDir, "_extensions", "owner", "my-ext");
+		fs.mkdirSync(extDir, { recursive: true });
+		fs.writeFileSync(path.join(extDir, "_extension.yml"), "title: Test\ncontributes:\n  shortcodes:\n    - test.lua");
+		fs.writeFileSync(path.join(extDir, "test.lua"), "-- test");
+		fs.writeFileSync(path.join(sourceDir, "a.qmd"), "a");
+		fs.writeFileSync(path.join(sourceDir, "b.qmd"), "b");
+	});
+
+	afterEach(() => {
+		fs.rmSync(sourceDir, { recursive: true, force: true });
+		fs.rmSync(projectDir, { recursive: true, force: true });
+	});
+
+	it("rejects with a cancellation error when the signal is already aborted and writes nothing", async () => {
+		const controller = new AbortController();
+		controller.abort();
+
+		await expect(
+			use({ type: "local", path: sourceDir }, { projectDir, signal: controller.signal }),
+		).rejects.toBeInstanceOf(CancellationError);
+		expect(fs.readdirSync(projectDir)).toEqual([]);
+	});
+
+	it("stops between files when the signal aborts", async () => {
+		const controller = new AbortController();
+
+		await expect(
+			use(
+				{ type: "local", path: sourceDir },
+				{
+					projectDir,
+					signal: controller.signal,
+					onProgress: ({ file }) => {
+						if (file) {
+							controller.abort();
+						}
+					},
+				},
+			),
+		).rejects.toBeInstanceOf(CancellationError);
+
+		const copied = ["a.qmd", "b.qmd"].filter((file) => fs.existsSync(path.join(projectDir, file)));
+		expect(copied).toEqual(["a.qmd"]);
 	});
 });

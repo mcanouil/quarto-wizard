@@ -15,6 +15,7 @@ import {
 	useBrand,
 } from "../../src/operations/brand.js";
 import { downloadGitHubArchive } from "../../src/github/download.js";
+import { CancellationError } from "../../src/errors.js";
 import { SOURCE_RECORD_FILENAME } from "../../src/filesystem/sourceRecord.js";
 import {
 	createSubdirectoryRepositoryArchive,
@@ -885,5 +886,55 @@ describe("useBrand from a repository subdirectory", () => {
 
 		expect(result.success).toBe(true);
 		expect(fs.readFileSync(path.join(projectDir, "_brand", "_brand.yml"), "utf-8")).toBe("color:\n  primary: d\n");
+	});
+});
+
+describe("useBrand cancellation", () => {
+	let sourceDir: string;
+	let projectDir: string;
+
+	beforeEach(() => {
+		sourceDir = createTempDir();
+		projectDir = createTempDir();
+		createFile(
+			sourceDir,
+			"_brand.yml",
+			["logo:", "  images:", "    main:", "      path: logos/logo.svg", '      alt: "Logo"'].join("\n"),
+		);
+		createFile(sourceDir, "logos/logo.svg", "<svg></svg>");
+	});
+
+	afterEach(() => {
+		fs.rmSync(sourceDir, { recursive: true, force: true });
+		fs.rmSync(projectDir, { recursive: true, force: true });
+	});
+
+	it("rejects with a cancellation error when the signal is already aborted and writes nothing", async () => {
+		const controller = new AbortController();
+		controller.abort();
+
+		await expect(useBrand(sourceDir, { projectDir, signal: controller.signal })).rejects.toBeInstanceOf(
+			CancellationError,
+		);
+		expect(fs.readdirSync(projectDir)).toEqual([]);
+	});
+
+	it("stops between files when the signal aborts", async () => {
+		const controller = new AbortController();
+
+		await expect(
+			useBrand(sourceDir, {
+				projectDir,
+				signal: controller.signal,
+				onProgress: ({ file }) => {
+					if (file) {
+						controller.abort();
+					}
+				},
+			}),
+		).rejects.toBeInstanceOf(CancellationError);
+
+		expect(fs.existsSync(path.join(projectDir, "_brand", "_brand.yml"))).toBe(true);
+		expect(fs.existsSync(path.join(projectDir, "_brand", "logos", "logo.svg"))).toBe(false);
 	});
 });
