@@ -86,7 +86,7 @@ function readFlags(options: Record<string, unknown>): InstallFlags {
  * Turns a local source into an absolute path: `~/` is the home directory, and a relative path starts at `cwd`.
  * Any other source is returned as it is.
  */
-function absoluteLocalSource(input: string, cwd: string): string {
+export function absoluteLocalSource(input: string, cwd: string): string {
 	if (isBareName(input)) {
 		return input;
 	}
