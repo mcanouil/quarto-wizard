@@ -122,6 +122,15 @@ describe("remove", () => {
 		expect(exists("_extensions", "acme", "parent", "_extensions", "acme", "child", "_extension.yml")).toBe(true);
 	});
 
+	it("an extension embedded in a parent with no source is not said to belong to the parent", async () => {
+		writeExtension(project, "acme/parent");
+		writeExtension(path.join(project, "_extensions", "acme", "parent"), "acme/child");
+		const fake = pipe();
+		expect(await run(["remove", "acme/child", "--yes"], fake.io)).toBe(ExitCode.Error);
+		expect(fake.stderr()).not.toContain("embedded in");
+		expect(fake.stderr()).toContain("Extension not found: acme/child");
+	});
+
 	it("remove ../foo exits 1 and deletes nothing outside _extensions", async () => {
 		writeExtension(project, "acme/demo");
 		fs.mkdirSync(path.join(project, "foo"));

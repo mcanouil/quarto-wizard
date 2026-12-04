@@ -223,6 +223,24 @@ describe("update: which projects", () => {
 		expect(fake.stdout()).toContain("1 project");
 	});
 
+	it("a directory argument without -r acts on that directory, not on the enclosing project", async () => {
+		writeExtension(project, "acme/top", "1.0.0", "acme/quarto-top@v1.0.0");
+		const examples = path.join(project, "examples");
+		writeExtension(examples, "acme/ex", "1.0.0", "acme/quarto-ex@v1.0.0");
+		const check = fakeCheck({});
+		expect(await run(["update", "examples"], pipe().io, command({ checkForUpdates: check }))).toBe(0);
+		expect(check.mock.calls.map((call) => call[0].projectDirs)).toEqual([[examples]]);
+	});
+
+	it("a directory argument that does not exist is an error", async () => {
+		writeExtension(project, "acme/top", "1.0.0", "acme/quarto-top@v1.0.0");
+		const check = fakeCheck({});
+		const fake = pipe();
+		expect(await run(["update", "exmaples"], fake.io, command({ checkForUpdates: check }))).toBe(ExitCode.Error);
+		expect(fake.stderr()).toContain("exmaples");
+		expect(check).not.toHaveBeenCalled();
+	});
+
 	it("a folder with no installed extensions is an error", async () => {
 		const fake = pipe();
 		expect(await run(["update"], fake.io, command({ checkForUpdates: fakeCheck({}) }))).toBe(ExitCode.Error);
@@ -480,6 +498,15 @@ describe("update: sources", () => {
 		]);
 	});
 
+	it("a --source that matches no installed extension is an error", async () => {
+		writeExtension(project, "acme/one", "1.0.0", "acme/quarto-one@v1.0.0");
+		const fake = pipe();
+		expect(await run(["update", "--source", "acme/one"], fake.io, command({ checkForUpdates: fakeCheck({}) }))).toBe(
+			ExitCode.Error,
+		);
+		expect(fake.stderr()).toContain("acme/one");
+	});
+
 	it("a bad --source is a usage error", async () => {
 		writeExtension(project, "acme/one", "1.0.0", "acme/quarto-one@v1.0.0");
 		expect(await run(["update", "--source", "a/b/c"], pipe().io, command({ checkForUpdates: fakeCheck({}) }))).toBe(
@@ -657,6 +684,7 @@ describe("update: interrupts", () => {
 			),
 		).toBe(ExitCode.Interrupted);
 		expect(fake.stderr()).toContain("Interrupted.");
+		expect(fake.stdout()).toContain("acme/one 1.0.0 -> 1.1.0 (updated)");
 	});
 
 	it("SIGTERM returns 143", async () => {
@@ -667,7 +695,14 @@ describe("update: interrupts", () => {
 		const { interrupt, fire } = controllableInterrupt();
 		const apply = fakeApply({ before: () => fire(ExitCode.Terminated) });
 		const deps = { checkForUpdates: fakeCheck({ "acme/one": "1.1.0", "acme/two": "1.1.0" }), applyUpdates: apply };
-		expect(await run(["update", "-r", "--yes"], pipe(root, { interrupt }).io, command(deps))).toBe(ExitCode.Terminated);
+		const fake = pipe(root, { interrupt });
+		expect(await run(["update", "-r", "--yes", "--json"], fake.io, command(deps))).toBe(ExitCode.Terminated);
 		expect(apply).toHaveBeenCalledTimes(1);
+		const report = json(fake.stdout());
+		expect(report.projects.map((each: { updates: { applied: boolean }[] }) => each.updates[0].applied)).toEqual([
+			true,
+			false,
+		]);
+		expect(report.warnings.join(" ")).toContain("Interrupted");
 	});
 });

@@ -26,7 +26,7 @@ interface FailedItem {
 
 /** The installed extension that embeds `id`, or null when no installed extension embeds it. */
 async function findEmbeddingParent(projectDir: string, id: ExtensionId): Promise<ExtensionId | null> {
-	const parents = discoverProjectDirs(projectDir, { maxDepth: 0 }).filter((project) => project.embeddedIn);
+	const parents = discoverProjectDirs(projectDir, { maxDepth: 0 }).filter((project) => project.embeddedIn?.source);
 	for (const parent of parents) {
 		if (await findInstalledExtension(parent.directory, id)) {
 			return parent.embeddedIn!.id;

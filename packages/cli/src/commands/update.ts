@@ -1,3 +1,4 @@
+import * as fs from "node:fs";
 import * as path from "node:path";
 import {
 	applyUpdatePolicy,
@@ -8,6 +9,7 @@ import {
 	fetchRegistry,
 	formatExtensionId,
 	getEffectiveSourceType,
+	hasExtensionsDir,
 	isCancellationError,
 	pluralise,
 	splitSourceRef,
@@ -258,7 +260,13 @@ export function createUpdateCommand(overrides: Partial<UpdateDeps> = {}): Comman
 		const cwd = dirArg === undefined ? ctx.cwd : path.resolve(ctx.cwd, dirArg);
 		const matchesSource = flags.source === undefined ? null : createSourceMatcher(flags.source);
 		const settings = loadSettings(io, cwd, output);
-		const projectDirs = findProjects(cwd, flags.recursive);
+		if (dirArg !== undefined && !fs.existsSync(cwd)) {
+			throw new CliError(`Directory not found: ${dirArg}.`, ExitCode.Error, undefined, "NOT_FOUND");
+		}
+		const projectDirs =
+			dirArg !== undefined && !flags.recursive
+				? [cwd].filter((dir) => hasExtensionsDir(dir))
+				: findProjects(cwd, flags.recursive);
 		io.interrupt.arm();
 
 		if (projectDirs.length === 0) {
@@ -364,6 +372,15 @@ export function createUpdateCommand(overrides: Partial<UpdateDeps> = {}): Comman
 			});
 		}
 
+		if (matchesSource !== null && runs.length === 0) {
+			throw new CliError(
+				`No installed extension comes from ${flags.source}.`,
+				ExitCode.Error,
+				"Pass the repository of the source, as owner/repo or repo. Run list to see the installed extensions.",
+				"SOURCE_NOT_FOUND",
+			);
+		}
+
 		const toApply = runs.filter((run) => !run.report.checkFailure && run.kept.length > 0);
 		const pending = toApply.reduce((sum, run) => sum + run.kept.length, 0);
 		if (!flags.dryRun && pending > 0 && !flags.yes && interactive) {
@@ -408,7 +425,10 @@ export function createUpdateCommand(overrides: Partial<UpdateDeps> = {}): Comman
 					id: formatExtensionId(extension.id),
 					error,
 				}));
-				io.interrupt.signal.throwIfAborted();
+				if (io.interrupt.signal.aborted) {
+					output.warn("Interrupted. The report lists the updates written before the stop.");
+					break;
+				}
 			}
 		}
 
