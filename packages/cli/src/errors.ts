@@ -1,3 +1,4 @@
+import { QuartoWizardError, RateLimitError } from "@quarto-wizard/core";
 import { ExitCode } from "./exitCodes";
 
 /**
@@ -31,4 +32,19 @@ export class InputNeededError extends CliError {
 		);
 		this.name = "InputNeededError";
 	}
+}
+
+/**
+ * Turns an error raised by core into a `CliError` with exit code 1, and leaves any other error as it is.
+ * A rate limit error also names the time when the limit resets, if GitHub gave it.
+ */
+export function toCliError(error: unknown): unknown {
+	if (error instanceof CliError || !(error instanceof QuartoWizardError)) {
+		return error;
+	}
+	let message = error.message;
+	if (error instanceof RateLimitError && error.resetAt) {
+		message = `${message} The limit resets at ${error.resetAt.toISOString()}.`;
+	}
+	return new CliError(message, ExitCode.Error, error.suggestion, error.code);
 }
