@@ -87,6 +87,10 @@ describe("resolveInstallSource", () => {
 		await expect(resolveInstallSource(os.tmpdir())).resolves.toEqual({ type: "local", path: os.tmpdir() });
 	});
 
+	it("expands ~/ in the returned local path", async () => {
+		await expect(resolveInstallSource("~/")).resolves.toEqual({ type: "local", path: os.homedir() });
+	});
+
 	it("passes owner/repo through without a registry call", async () => {
 		await expect(resolveInstallSource("quarto-ext/lightbox@v1.0.0")).resolves.toEqual({
 			type: "github",
