@@ -645,7 +645,7 @@ suite("Extensions Installed Commands Test Suite", () => {
 			writeSourceRecord(extensionDir, {
 				source,
 				kind: "github",
-				...(commit && { quartoWizard: { commit } }),
+				...(commit && { commit }),
 			});
 			setRoots([makeRoot(makeFolder("unpinned", unpinnedRoot))]);
 			const installed = await getInstalledExtensionsRecord(unpinnedRoot);
@@ -703,10 +703,10 @@ suite("Extensions Installed Commands Test Suite", () => {
 			assert.deepStrictEqual(recorded, [{ source: `${UNPINNED_ID}@v1.3.0`, recordSource: undefined, track: "tag" }]);
 		});
 
-		test("reinstall installs the recorded commit and records the source without a ref", async () => {
+		test("reinstall in tag mode installs the latest tag, even when the record names a commit", async () => {
 			await runCommand("reinstall", await unpinnedItem(UNPINNED_ID, "fed9876"));
 
-			assert.deepStrictEqual(recorded, [{ source: `${UNPINNED_ID}@fed9876`, recordSource: UNPINNED_ID, track: "tag" }]);
+			assert.deepStrictEqual(recorded, [{ source: UNPINNED_ID, recordSource: undefined, track: "tag" }]);
 		});
 
 		test("reinstall of a tagged extension installs the source as recorded", async () => {
@@ -779,7 +779,7 @@ suite("Extensions Installed Commands Test Suite", () => {
 
 		async function switchItem(
 			source: string,
-			quartoWizard: { track: InstallTrack; commit?: string },
+			recorded: { track: InstallTrack; commit?: string },
 			version: string | null = "1.0.0",
 		): Promise<ExtensionTreeItem> {
 			const extensionDir = path.join(switchRoot, "_extensions", "acme", "switch-demo");
@@ -788,7 +788,7 @@ suite("Extensions Installed Commands Test Suite", () => {
 				path.join(extensionDir, "_extension.yml"),
 				`title: Switch demo\nauthor: Acme\n${version ? `version: ${version}\n` : ""}contributes: {}\n`,
 			);
-			writeSourceRecord(extensionDir, { source, kind: "github", quartoWizard });
+			writeSourceRecord(extensionDir, { source, kind: "github", ...recorded });
 			setRoots([makeRoot(makeFolder("switch", switchRoot))]);
 			const installed = await getInstalledExtensionsRecord(switchRoot);
 			return new ExtensionTreeItem(
@@ -828,20 +828,17 @@ suite("Extensions Installed Commands Test Suite", () => {
 			);
 		});
 
-		test("a repository with no version tag asks without claiming a tag", async () => {
+		test("a repository with no version tag says so and changes nothing", async () => {
 			stubNetwork({ repositories: { [SWITCH_ID]: { latestCommit: HEAD } } });
 
 			await runCommand("changeUpdateSource", await switchItem(SWITCH_ID, { track: "branch", commit: HEAD }));
 
-			assert.deepStrictEqual(
-				dialogs.map((dialog) => dialog.message),
-				[
-					`Switch "${SWITCH_ID}" to the latest tag: the repository has no version tag yet, so install default branch @ fed9876 (now 1.0.0)?`,
-				],
-			);
+			assert.deepStrictEqual(dialogs, []);
+			assert.deepStrictEqual(installs, []);
+			assert.deepStrictEqual(errors, []);
 			assert.ok(
 				messages.includes(
-					`Extension "${SWITCH_ID}" now updates from the latest tag, and follows the default branch until the first version tag.`,
+					`Cannot switch "${SWITCH_ID}" to the latest tag: ${SWITCH_ID} has no version tag that this install can follow. The update source is unchanged.`,
 				),
 				messages.join("\n"),
 			);
@@ -861,6 +858,30 @@ suite("Extensions Installed Commands Test Suite", () => {
 				[[`${SWITCH_ID}@v1.3.0`, undefined, "tag", true]],
 			);
 			assert.ok(messages.includes(`Extension "${SWITCH_ID}" now updates from the latest tag.`), messages.join("\n"));
+		});
+
+		test("asks which source a pinned install switches to", async () => {
+			stubNetwork({ repositories: { [SWITCH_ID]: { githubTags: ["v1.3.0"] } } });
+			const picks: string[][] = [];
+			const original = vscode.window.showQuickPick;
+			vscode.window.showQuickPick = (async (items: readonly vscode.QuickPickItem[]) => {
+				picks.push(items.map((entry) => entry.label));
+				return items[0];
+			}) as unknown as typeof vscode.window.showQuickPick;
+			try {
+				await runCommand(
+					"changeUpdateSource",
+					await switchItem(`${SWITCH_ID}@${HEAD}`, { track: "commit", commit: HEAD }),
+				);
+			} finally {
+				vscode.window.showQuickPick = original;
+			}
+
+			assert.deepStrictEqual(picks, [["Latest tag", "Default branch"]]);
+			assert.deepStrictEqual(
+				installs.map((install) => [install.source, install.track]),
+				[[`${SWITCH_ID}@v1.3.0`, "tag"]],
+			);
 		});
 
 		test("an unknown installed version leaves out the now part", async () => {
@@ -973,7 +994,8 @@ suite("Extensions Installed Commands Test Suite", () => {
 			writeSourceRecord(extensionDir, {
 				source: "acme/branch-demo@dev",
 				kind: "github",
-				quartoWizard: { track: "branch", commit },
+				track: "branch",
+				commit,
 			});
 			setRoots([makeRoot(makeFolder("branch", root))]);
 			const installed = await getInstalledExtensionsRecord(root);

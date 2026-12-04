@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
+import * as zlib from "node:zlib";
 import { ZipArchive } from "archiver";
 import * as tar from "tar";
 import {
@@ -11,6 +12,7 @@ import {
 	resolveSubdirectoryRoot,
 	findExtensionRoot,
 	cleanupExtraction,
+	parseArchiveCommit,
 } from "../src/archive/extract.js";
 import { extractZip } from "../src/archive/zip.js";
 import { extractTar } from "../src/archive/tar.js";
@@ -20,10 +22,10 @@ import { SecurityError } from "../src/errors.js";
  * Create a ZIP archive from a source directory.
  * Cross-platform alternative to execSync('zip ...').
  */
-async function createZipArchive(sourceDir: string, zipPath: string): Promise<void> {
+async function createZipArchive(sourceDir: string, zipPath: string, comment?: string): Promise<void> {
 	return new Promise((resolve, reject) => {
 		const output = fs.createWriteStream(zipPath);
-		const archive = new ZipArchive({ zlib: { level: 9 } });
+		const archive = new ZipArchive({ zlib: { level: 9 }, comment });
 
 		output.on("close", () => resolve());
 		archive.on("error", (err) => reject(err));
@@ -60,8 +62,9 @@ const USTAR_BLOCK_SIZE = 512;
  * @param name - Entry name
  * @param typeflag - ustar type flag ("0" file, "1" hard link, "2" symbolic link)
  * @param linkname - Link target, for link entries
+ * @param size - Size in bytes of the data that follows the header
  */
-function createUstarHeader(name: string, typeflag: string, linkname: string): Buffer {
+function createUstarHeader(name: string, typeflag: string, linkname: string, size = 0): Buffer {
 	const header = Buffer.alloc(USTAR_BLOCK_SIZE);
 	const write = (value: string, offset: number, length: number) => {
 		header.write(value.slice(0, length), offset, length, "utf8");
@@ -71,7 +74,7 @@ function createUstarHeader(name: string, typeflag: string, linkname: string): Bu
 	write("0000644\0", 100, 8); // mode
 	write("0000000\0", 108, 8); // uid
 	write("0000000\0", 116, 8); // gid
-	write("00000000000\0", 124, 12); // size: link entries carry no data
+	write(`${size.toString(8).padStart(11, "0")}\0`, 124, 12);
 	write("00000000000\0", 136, 12); // mtime
 	header.fill(" ", USTAR_CHECKSUM_OFFSET, USTAR_CHECKSUM_OFFSET + USTAR_CHECKSUM_WIDTH);
 	write(typeflag, 156, 1);
@@ -89,7 +92,7 @@ function createUstarHeader(name: string, typeflag: string, linkname: string): Bu
 }
 
 /**
- * Write an uncompressed tar containing one regular file and one link entry.
+ * Write an uncompressed tar with a regular file, a link entry and, optionally, a second regular file after the link.
  *
  * The header is assembled by hand rather than by archiving a real link with `tar.create`:
  * node-tar's writer emits a late, unhandled stream error when it walks a hard link, which
@@ -101,37 +104,62 @@ function createUstarHeader(name: string, typeflag: string, linkname: string): Bu
  * @param typeflag - "1" for a hard link, "2" for a symbolic link
  * @param linkName - Name of the link entry
  * @param targetName - Name of the file the link points at
+ * @param trailingName - Name of a regular file written after the link entry, if any
  */
 async function createTarWithLinkEntry(
 	tarPath: string,
 	typeflag: "1" | "2",
 	linkName: string,
 	targetName: string,
+	trailingName?: string,
 ): Promise<void> {
+	const blocks = [
+		...createUstarFileEntry(targetName),
+		createUstarHeader(linkName, typeflag, targetName),
+		...(trailingName ? createUstarFileEntry(trailingName) : []),
+		// Two zero blocks mark the end of the archive.
+		Buffer.alloc(USTAR_BLOCK_SIZE * 2),
+	];
+	await fs.promises.writeFile(tarPath, Buffer.concat(blocks));
+}
+
+/**
+ * Build the header and padded content blocks of a small regular file entry.
+ *
+ * @param name - Entry name
+ */
+function createUstarFileEntry(name: string): Buffer[] {
 	const content = Buffer.from("link-target\n", "utf8");
 	const paddedContent = Buffer.alloc(Math.ceil(content.length / USTAR_BLOCK_SIZE) * USTAR_BLOCK_SIZE);
 	content.copy(paddedContent);
 
-	const fileHeader = createUstarHeader(targetName, "0", "");
-	fileHeader.write(`${content.length.toString(8).padStart(11, "0")}\0`, 124, 12, "utf8");
-	// Rewriting the size invalidates the checksum computed for a zero-length entry.
-	fileHeader.fill(" ", USTAR_CHECKSUM_OFFSET, USTAR_CHECKSUM_OFFSET + USTAR_CHECKSUM_WIDTH);
-	let checksum = 0;
-	for (const byte of fileHeader) {
-		checksum += byte;
-	}
-	fileHeader.write(`${checksum.toString(8).padStart(6, "0")}\0 `, USTAR_CHECKSUM_OFFSET, USTAR_CHECKSUM_WIDTH, "utf8");
+	return [createUstarHeader(name, "0", "", content.length), paddedContent];
+}
 
-	await fs.promises.writeFile(
-		tarPath,
-		Buffer.concat([
-			fileHeader,
-			paddedContent,
-			createUstarHeader(linkName, typeflag, targetName),
-			// Two zero blocks mark the end of the archive.
-			Buffer.alloc(USTAR_BLOCK_SIZE * 2),
-		]),
-	);
+/**
+ * Write a gzipped tar that starts with a pax global header carrying a comment, as `git archive` writes it.
+ *
+ * @param tarPath - Destination archive path
+ * @param comment - Value of the `comment` record of the global header
+ */
+async function createTarWithGlobalComment(tarPath: string, comment: string): Promise<void> {
+	const body = `comment=${comment}\n`;
+	// A pax record is "<length> <key>=<value>\n", where the length counts its own digits.
+	let length = body.length + 3;
+	if (`${length} ${body}`.length !== length) {
+		length += 1;
+	}
+	const record = Buffer.from(`${length} ${body}`, "utf8");
+	const paddedRecord = Buffer.alloc(Math.ceil(record.length / USTAR_BLOCK_SIZE) * USTAR_BLOCK_SIZE);
+	record.copy(paddedRecord);
+
+	const blocks = [
+		createUstarHeader("pax_global_header", "g", "", record.length),
+		paddedRecord,
+		...createUstarFileEntry("_extension.yml"),
+		Buffer.alloc(USTAR_BLOCK_SIZE * 2),
+	];
+	await fs.promises.writeFile(tarPath, zlib.gzipSync(Buffer.concat(blocks)));
 }
 
 describe("detectArchiveFormat", () => {
@@ -364,7 +392,7 @@ describe("ZIP extraction", () => {
 	it("extracts zip archive", async () => {
 		const destDir = path.join(tempDir, "dest");
 
-		const files = await extractZip(zipPath, destDir);
+		const { files } = await extractZip(zipPath, destDir);
 
 		expect(files.length).toBeGreaterThan(0);
 		expect(fs.existsSync(path.join(destDir, "_extension.yml"))).toBe(true);
@@ -379,15 +407,6 @@ describe("ZIP extraction", () => {
 		});
 
 		expect(progressFiles.length).toBeGreaterThan(0);
-	});
-
-	it("rejects hard links in tar archives", async () => {
-		const hardLinkTarPath = path.join(tempDir, "hardlink.tar");
-		await createTarWithLinkEntry(hardLinkTarPath, "1", "hardlink.txt", "original.txt");
-
-		const destDir = path.join(tempDir, "dest-hardlink");
-
-		await expect(extractTar(hardLinkTarPath, destDir)).rejects.toThrow(SecurityError);
 	});
 });
 
@@ -411,10 +430,47 @@ describe("TAR extraction", () => {
 		await fs.promises.rm(tempDir, { recursive: true, force: true });
 	});
 
+	it("rejects hard links in tar archives", async () => {
+		const hardLinkTarPath = path.join(tempDir, "hardlink.tar");
+		await createTarWithLinkEntry(hardLinkTarPath, "1", "hardlink.txt", "original.txt");
+
+		const destDir = path.join(tempDir, "dest-hardlink");
+
+		await expect(extractTar(hardLinkTarPath, destDir)).rejects.toThrow(SecurityError);
+	});
+
+	it("rejects a tar entry whose path leaves the destination", async () => {
+		const traversalTarPath = path.join(tempDir, "traversal.tar");
+		await fs.promises.writeFile(
+			traversalTarPath,
+			Buffer.concat([createUstarHeader("../escape.txt", "0", ""), Buffer.alloc(USTAR_BLOCK_SIZE * 2)]),
+		);
+
+		const destDir = path.join(tempDir, "dest-traversal");
+
+		await expect(extractTar(traversalTarPath, destDir)).rejects.toThrow(SecurityError);
+		expect(fs.existsSync(path.join(tempDir, "escape.txt"))).toBe(false);
+	});
+
+	it("writes and reports no tar entry after a refused one", async () => {
+		const linkTarPath = path.join(tempDir, "link-then-file.tar");
+		await createTarWithLinkEntry(linkTarPath, "2", "link.txt", "original.txt", "after.txt");
+
+		const destDir = path.join(tempDir, "dest-link-then-file");
+		const progressFiles: string[] = [];
+
+		await expect(extractTar(linkTarPath, destDir, { onProgress: (file) => progressFiles.push(file) })).rejects.toThrow(
+			SecurityError,
+		);
+		expect(progressFiles).toEqual(["original.txt"]);
+		expect(fs.existsSync(path.join(destDir, "link.txt"))).toBe(false);
+		expect(fs.existsSync(path.join(destDir, "after.txt"))).toBe(false);
+	});
+
 	it("extracts tar.gz archive", async () => {
 		const destDir = path.join(tempDir, "dest");
 
-		const files = await extractTar(tarPath, destDir);
+		const { files } = await extractTar(tarPath, destDir);
 
 		expect(files.length).toBeGreaterThan(0);
 		expect(fs.existsSync(path.join(destDir, "_extension.yml"))).toBe(true);
@@ -476,6 +532,69 @@ describe("extractArchive", () => {
 		} finally {
 			await cleanupExtraction(result.extractDir);
 		}
+	});
+});
+
+describe("archive commit", () => {
+	const SHA = "0123456789abcdef0123456789abcdef01234567";
+	let tempDir: string;
+	let sourceDir: string;
+
+	beforeEach(async () => {
+		tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "commit-test-"));
+		sourceDir = path.join(tempDir, "source");
+		await fs.promises.mkdir(sourceDir);
+		await fs.promises.writeFile(path.join(sourceDir, "_extension.yml"), "title: Test");
+	});
+
+	afterEach(async () => {
+		await fs.promises.rm(tempDir, { recursive: true, force: true });
+	});
+
+	async function extractCommit(archivePath: string): Promise<string | undefined> {
+		const result = await extractArchive(archivePath);
+		await cleanupExtraction(result.extractDir);
+		return result.commit;
+	}
+
+	it("reads the commit from the comment of a zip that git archive wrote", async () => {
+		const zipPath = path.join(tempDir, "commented.zip");
+		await createZipArchive(sourceDir, zipPath, SHA);
+
+		expect(await extractCommit(zipPath)).toBe(SHA);
+	});
+
+	it("reads the commit from the pax global header of a tar.gz that git archive wrote", async () => {
+		const tarPath = path.join(tempDir, "commented.tar.gz");
+		await createTarWithGlobalComment(tarPath, SHA);
+
+		expect(await extractCommit(tarPath)).toBe(SHA);
+	});
+
+	it("leaves the commit out when the archive has no comment", async () => {
+		const zipPath = path.join(tempDir, "plain.zip");
+		const tarPath = path.join(tempDir, "plain.tar.gz");
+		await createZipArchive(sourceDir, zipPath);
+		await createTarArchive(sourceDir, tarPath);
+
+		expect(await extractCommit(zipPath)).toBeUndefined();
+		expect(await extractCommit(tarPath)).toBeUndefined();
+	});
+
+	it("leaves the commit out when the comment is not a full commit", async () => {
+		const zipPath = path.join(tempDir, "short.zip");
+		await createZipArchive(sourceDir, zipPath, "abc1234");
+
+		expect(await extractCommit(zipPath)).toBeUndefined();
+	});
+
+	it("ignores a comment that is not a full commit", () => {
+		expect(parseArchiveCommit(undefined)).toBeUndefined();
+		expect(parseArchiveCommit("")).toBeUndefined();
+		expect(parseArchiveCommit("abc1234")).toBeUndefined();
+		expect(parseArchiveCommit(`${SHA}0`)).toBeUndefined();
+		expect(parseArchiveCommit("g123456789abcdef0123456789abcdef01234567")).toBeUndefined();
+		expect(parseArchiveCommit(` ${SHA.toUpperCase()}\n`)).toBe(SHA);
 	});
 });
 

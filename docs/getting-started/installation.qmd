@@ -126,7 +126,7 @@ fig-alt='{{< meta alt-text.quick-start >}}'
 
 ### Visual Studio Code
 
-- VS Code version 1.96.0 or later.
+- VS Code version 1.109.0 or later.
 - Alternatively, Positron IDE is also supported.
 
 ### Internet Connection

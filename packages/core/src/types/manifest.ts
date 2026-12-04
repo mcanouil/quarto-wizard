@@ -195,34 +195,43 @@ export function shortCommit(commit: string): string {
 	return normaliseCommit(commit).slice(0, 7);
 }
 
+const INSTALL_TRACKS = ["tag", "branch", "commit"] as const;
+
 /**
- * What an update follows for a GitHub install: the latest tag, or the head of a branch.
+ * What a GitHub install fetched: the latest tag, the head of a branch, or one commit.
  */
-export type InstallTrack = "tag" | "branch";
+export type InstallTrack = (typeof INSTALL_TRACKS)[number];
+
+/**
+ * Whether a value is an `InstallTrack`.
+ */
+export function isInstallTrack(value: unknown): value is InstallTrack {
+	return typeof value === "string" && (INSTALL_TRACKS as readonly string[]).includes(value);
+}
 
 /**
  * Update mode that an install record names.
  *
- * Only a GitHub record can say `branch`; a missing record, another kind, or a missing or unknown value is `tag`.
+ * Only a GitHub record can say `branch` or `commit`.
+ * A missing record, another kind, or a missing or unknown value is `tag`.
  *
  * @param record - Install record, or null when there is none
- * @returns `branch` when the record says so, otherwise `tag`
+ * @returns `branch` or `commit` when a GitHub record says so, otherwise `tag`
  */
-export function recordedTrack(record: { kind: string; quartoWizard?: { track?: InstallTrack } } | null): InstallTrack {
-	return record?.kind === "github" && record.quartoWizard?.track === "branch" ? "branch" : "tag";
+export function recordedTrack(record: { kind: string; track?: string } | null): InstallTrack {
+	return record?.kind === "github" && isInstallTrack(record.track) ? record.track : "tag";
 }
 
 /**
  * Seven-character commit in lower case that an install record holds, or null.
  *
- * The commit is `quarto-wizard.commit` for an unpinned source, or the commit ref of a pinned one.
+ * The commit is the top-level `commit` of the record, else the commit ref of the source.
  *
- * @param data - Source and Quarto Wizard data of an install record
+ * @param data - Source and commit of an install record
  * @returns The commit, or null when the record names none
  */
-export function recordedCommit(data: { source: string; quartoWizard?: { commit?: string } }): string | null {
-	const tracked = data.quartoWizard?.commit;
-	return tracked ? shortCommit(tracked) : extractCommitFromSource(data.source);
+export function recordedCommit(data: { source: string; commit?: string }): string | null {
+	return data.commit ? shortCommit(data.commit) : extractCommitFromSource(data.source);
 }
 
 /**

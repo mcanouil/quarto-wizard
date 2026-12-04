@@ -234,6 +234,30 @@ suite("Detected Projects View Test Suite", () => {
 			]);
 		});
 
+		test("the picker shows folder icons and puts the hint in the prompt", () => {
+			const root = makeRoot(folderA, "docs");
+			register([root]);
+			const picker = {
+				items: [] as (vscode.QuickPickItem & { root: QuartoProjectRoot })[],
+				selectedItems: [],
+				placeholder: undefined as string | undefined,
+				prompt: undefined as string | undefined,
+				onDidAccept: () => undefined,
+				onDidHide: () => undefined,
+				show: () => undefined,
+				hide: () => undefined,
+				dispose: () => undefined,
+			};
+			stubs.replace(vscode.window, "createQuickPick", () => picker);
+
+			commandHandlers.get("quartoWizard.detectedProjects.select")?.();
+
+			assert.strictEqual(picker.items[0].resourceUri?.fsPath, vscode.Uri.file(root.fsPath).fsPath);
+			assert.strictEqual(picker.items[0].iconPath, vscode.ThemeIcon.Folder);
+			assert.ok(picker.prompt?.includes("Tick the projects"));
+			assert.ok(!picker.placeholder?.includes("Tick the projects"));
+		});
+
 		test("saveToSettings saves every root", async () => {
 			const roots = [makeRoot(folderA, "docs"), makeRoot(folderB, "docs")];
 			register(roots);

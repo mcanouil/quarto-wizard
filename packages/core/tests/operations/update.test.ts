@@ -3,6 +3,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { trackAndCommit } from "../recordFields.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
@@ -184,10 +185,10 @@ describe("checkForUpdates", () => {
 	}
 
 	/** Install record of a GitHub source, with its update mode and its commit when set. */
-	function githubRecord(source: string, track: "tag" | "branch", commit?: string): string {
+	function githubRecord(source: string, track: "tag" | "branch" | "commit", commit?: string): string {
 		const ref = source.includes("@") ? `ref: ${source.slice(source.lastIndexOf("@") + 1)}\n` : "";
-		const commitLine = commit ? `  commit: ${commit}\n` : "";
-		return `version: 1\nsource: ${source}\n${ref}kind: github\nfiles: {}\nquarto-wizard:\n  track: ${track}\n${commitLine}`;
+		const commitLine = commit ? `commit: ${commit}\n` : "";
+		return `version: 1\nsource: ${source}\nkind: github\n${ref}track: ${track}\n${commitLine}files: {}\n`;
 	}
 
 	describe("registry fallback", () => {
@@ -1620,6 +1621,21 @@ describe("checkForUpdates", () => {
 			expect(found?.target.recordSource).toBe("quarto-ext/fontawesome");
 		});
 
+		it("keeps an install of an explicit tag on tags when the repository has no usable version tag", async () => {
+			setupRecordedExtension(
+				"quarto-ext",
+				"fontawesome",
+				"1.0.0",
+				githubRecord("quarto-ext/fontawesome@v1.0.0-beta", "tag", INSTALLED_COMMIT),
+			);
+			vi.mocked(fetchTags).mockResolvedValue([tag("nightly")]);
+			vi.mocked(fetchDefaultBranchHead).mockResolvedValue(LATEST_COMMIT);
+
+			const result = await checkForUpdates({ projectDirs: [tempDir], source: "github" });
+
+			expect(result.updates).toHaveLength(0);
+		});
+
 		it("follows the default branch on GitHub when a stable install sees only prerelease tags", async () => {
 			setupRecordedExtension(
 				"quarto-ext",
@@ -1754,6 +1770,31 @@ describe("checkForUpdates", () => {
 			expect(fetchReleases).toHaveBeenCalledTimes(1);
 			expect(fetchLatestCommit).not.toHaveBeenCalled();
 			expect(result.updates).toHaveLength(0);
+		});
+	});
+
+	describe("pinned to a commit", () => {
+		const PINNED_COMMIT = "abc1234567890abcdef1234567890abcdef12345";
+
+		it("skips a pinned install", async () => {
+			setupRecordedExtension(
+				"quarto-ext",
+				"fontawesome",
+				"1.0.0",
+				githubRecord("quarto-ext/fontawesome@abc1234", "commit", PINNED_COMMIT),
+			);
+			vi.mocked(fetchReleases).mockResolvedValue([release("v2.0.0")]);
+			vi.mocked(fetchTags).mockResolvedValue([tag("v2.0.0")]);
+			vi.mocked(fetchDefaultBranchHead).mockResolvedValue("def5678901234567890abcdef1234567890abcd");
+
+			const result = await checkForUpdates({ projectDirs: [tempDir], auth: TOKEN });
+
+			expect(result.updates).toHaveLength(0);
+			expect(result.checkFailure).toBeUndefined();
+			expect(result.repositoryFailures).toEqual([]);
+			expect(fetchReleases).not.toHaveBeenCalled();
+			expect(fetchTags).not.toHaveBeenCalled();
+			expect(fetchDefaultBranchHead).not.toHaveBeenCalled();
 		});
 	});
 
@@ -2346,7 +2387,7 @@ describe("applyUpdates", () => {
 			const record = recordIn(installedDir);
 			expect(record.source).toBe(`acme/repo@${SUBDIRECTORY_REPOSITORY_TAG}`);
 			expect(record.ref).toBe(SUBDIRECTORY_REPOSITORY_TAG);
-			expect(record.quartoWizard).toEqual({ track: "tag" });
+			expect(trackAndCommit(record)).toEqual({ track: "tag" });
 			expect(fs.readFileSync(path.join(installedDir, "_extension.yml"), "utf-8")).not.toMatch(/^source/m);
 		});
 
@@ -2360,7 +2401,8 @@ describe("applyUpdates", () => {
 				source: "acme/repo@dev",
 				kind: "github",
 				ref: "dev",
-				quartoWizard: { track: "branch", commit: oldCommit },
+				track: "branch",
+				commit: oldCommit,
 			});
 			vi.mocked(fetchLatestCommit).mockResolvedValue(FULL_COMMIT);
 			vi.mocked(downloadGitHubArchive).mockImplementationOnce(async () => ({
@@ -2378,7 +2420,7 @@ describe("applyUpdates", () => {
 			const record = recordIn(installedDir);
 			expect(record.source).toBe("acme/repo@dev");
 			expect(record.ref).toBe("dev");
-			expect(record.quartoWizard).toEqual({ track: "branch", commit: FULL_COMMIT });
+			expect(trackAndCommit(record)).toEqual({ track: "branch", commit: FULL_COMMIT });
 		});
 
 		it("passes the record source and the mode of the update to install", async () => {
@@ -2403,13 +2445,13 @@ describe("applyUpdates", () => {
 			const record = recordIn(installedDir);
 			expect(record.source).toBe("acme/repo@dev");
 			expect(record.ref).toBe("dev");
-			expect(record.quartoWizard).toEqual({ track: "branch", commit: FULL_COMMIT });
+			expect(trackAndCommit(record)).toEqual({ track: "branch", commit: FULL_COMMIT });
 		});
 
-		it("an update of an unpinned extension to a commit records quarto-wizard.commit", async () => {
+		it("an update of an unpinned extension to a commit records the commit", async () => {
 			const { update, installedDir } = githubUpdate(
 				"acme/repo",
-				{ tagName: "fed9876", commitSha: "fed9876" },
+				{ tagName: "fed9876", commitSha: FULL_COMMIT },
 				"github",
 				TAG_MODE_COMMIT,
 			);
@@ -2419,18 +2461,18 @@ describe("applyUpdates", () => {
 			const record = recordIn(installedDir);
 			expect(record.source).toBe("acme/repo");
 			expect(record).not.toHaveProperty("ref");
-			expect(record.quartoWizard).toEqual({ track: "tag", commit: "fed9876" });
+			expect(trackAndCommit(record)).toEqual({ track: "tag", commit: FULL_COMMIT });
 		});
 
 		it("a commit update with an equal manifest version writes the new copy and its commit", async () => {
 			const { update, installedDir } = githubUpdate(
 				"acme/repo",
-				{ tagName: "fed9876", commitSha: "fed9876" },
+				{ tagName: "fed9876", commitSha: FULL_COMMIT },
 				"github",
 				TAG_MODE_COMMIT,
 			);
 			fs.writeFileSync(path.join(installedDir, "_extension.yml"), "title: X\nversion: 1.0.0\n");
-			writeSourceRecord(installedDir, { source: "acme/repo", kind: "github", quartoWizard: { commit: "aaaaaaa" } });
+			writeSourceRecord(installedDir, { source: "acme/repo", kind: "github", commit: "aaaaaaa" });
 
 			const result = await applyUpdates([update], { projectDirs: [] });
 
@@ -2438,13 +2480,13 @@ describe("applyUpdates", () => {
 			expect(result.skipped).toEqual([]);
 			expect(result.updated).toHaveLength(1);
 			expect(fs.readFileSync(path.join(installedDir, "x.lua"), "utf-8")).toBe("-- x\n");
-			expect(recordIn(installedDir).quartoWizard).toEqual({ track: "tag", commit: "fed9876" });
+			expect(trackAndCommit(recordIn(installedDir))).toEqual({ track: "tag", commit: FULL_COMMIT });
 		});
 
 		it("a commit update of an extension pinned to a commit at an equal version writes the new copy", async () => {
 			const { update, installedDir } = githubUpdate(
 				"acme/repo@aaaaaaa",
-				{ tagName: "fed9876", commitSha: "fed9876" },
+				{ tagName: "fed9876", commitSha: FULL_COMMIT },
 				"github",
 				TAG_MODE_COMMIT,
 			);
@@ -2459,7 +2501,7 @@ describe("applyUpdates", () => {
 			expect(result.updated).toHaveLength(1);
 			const record = recordIn(installedDir);
 			expect(record.source).toBe("acme/repo");
-			expect(record.quartoWizard).toEqual({ track: "tag", commit: "fed9876" });
+			expect(trackAndCommit(record)).toEqual({ track: "tag", commit: FULL_COMMIT });
 		});
 
 		it("moves a tag-mode record with a commit to the first version tag and drops the commit", async () => {
@@ -2470,7 +2512,8 @@ describe("applyUpdates", () => {
 			writeSourceRecord(installedDir, {
 				source: "acme/repo",
 				kind: "github",
-				quartoWizard: { track: "tag", commit: FULL_COMMIT },
+				track: "tag",
+				commit: FULL_COMMIT,
 			});
 			vi.mocked(fetchReleases).mockResolvedValue([]);
 			vi.mocked(fetchTags).mockResolvedValue([tag(SUBDIRECTORY_REPOSITORY_TAG)]);
@@ -2493,7 +2536,7 @@ describe("applyUpdates", () => {
 			const record = recordIn(installedDir);
 			expect(record.source).toBe(`acme/repo@${SUBDIRECTORY_REPOSITORY_TAG}`);
 			expect(record.ref).toBe(SUBDIRECTORY_REPOSITORY_TAG);
-			expect(record.quartoWizard).toEqual({ track: "tag" });
+			expect(trackAndCommit(record)).toEqual({ track: "tag" });
 		});
 
 		it("an update of a pinned extension records the new ref", async () => {
@@ -2553,7 +2596,8 @@ describe("applyUpdates", () => {
 
 			const record = recordIn(installedDir);
 			expect(record.kind).toBe("github");
-			expect(record.quartoWizard).toEqual({ track: "tag", sourceType: "registry" });
+			expect(trackAndCommit(record)).toEqual({ track: "tag" });
+			expect(record.quartoWizard).toEqual({ sourceType: "registry" });
 		});
 	});
 });

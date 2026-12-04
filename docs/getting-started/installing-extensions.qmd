@@ -235,6 +235,9 @@ An extension from GitHub follows one update source:
 - **Latest tag**: the highest version tag of the repository.
   This is the default.
 - **Default branch**: the latest commit of the default branch, as `quarto add` does in Quarto 2.
+- **Pinned**: one commit.
+  An extension that you installed from a commit, such as `owner/ext@abc1234`, stays on it.
+  Update never offers it a version.
 
 The setting `quartoWizard.install.updateSource` (`latestTag` or `defaultBranch`) selects the update source of new installs.
 The install does not ask you to choose.
@@ -243,7 +246,8 @@ Update and Update All follow the saved value.
 A change of the setting does not change the extensions that you already installed.
 
 To change the update source of an installed extension, right-click the extension and select **Change Update Source**.
-Quarto Wizard first shows the target and asks you to confirm, for example:
+For a pinned extension, Quarto Wizard first asks you to choose **Latest tag** or **Default branch**.
+Quarto Wizard then shows the target and asks you to confirm, for example:
 
 `Switch "owner/ext" to the default branch: install default branch @ abc1234 (now 1.4.0)?`
 

@@ -395,7 +395,7 @@ suite("Quarto Utils Test Suite", () => {
 
 					const read = readSourceRecord(installedDir);
 					assert.strictEqual(read.status, "ok");
-					assert.strictEqual(read.status === "ok" && read.record.quartoWizard?.track, "tag");
+					assert.strictEqual(read.status === "ok" && read.record.track, "tag");
 				});
 
 				suite("with the update source setting on the default branch", () => {
@@ -428,8 +428,8 @@ suite("Quarto Utils Test Suite", () => {
 
 						const read = readSourceRecord(installedDir);
 						assert.strictEqual(read.status, "ok");
-						assert.strictEqual(read.status === "ok" && read.record.quartoWizard?.track, "branch");
-						assert.strictEqual(read.status === "ok" && read.record.quartoWizard?.commit, HEAD_COMMIT);
+						assert.strictEqual(read.status === "ok" && read.record.track, "branch");
+						assert.strictEqual(read.status === "ok" && read.record.commit, HEAD_COMMIT);
 					});
 
 					test("a template use follows the branch instead of the latest tag", async () => {

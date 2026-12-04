@@ -18,6 +18,14 @@ import { STORAGE_KEY_USE_VSCODE_GITHUB_SESSION } from "../constants";
 export const GITHUB_SCOPES = ["repo"];
 
 /**
+ * The sign-in request that says why Quarto Wizard asks for GitHub access.
+ * A provider that does not show `detail` still signs the user in.
+ */
+const SIGN_IN_PROMPT = {
+	detail: "Quarto Wizard uses your GitHub account to read private extension repositories and to avoid rate limits.",
+};
+
+/**
  * Key for storing manual GitHub token in SecretStorage.
  */
 const MANUAL_TOKEN_KEY = "quartoWizard.githubToken";
@@ -81,7 +89,7 @@ export async function getAuthConfig(context: vscode.ExtensionContext): Promise<A
  */
 export async function enableVSCodeSessionAuth(context: vscode.ExtensionContext): Promise<boolean> {
 	try {
-		const session = await vscode.authentication.getSession("github", GITHUB_SCOPES, { createIfNone: true });
+		const session = await vscode.authentication.getSession("github", GITHUB_SCOPES, { createIfNone: SIGN_IN_PROMPT });
 		if (!session) {
 			logMessage("GitHub sign-in did not return a session.", "warn");
 			return false;
@@ -172,7 +180,7 @@ async function signInToGitHub(prefix: string, context?: vscode.ExtensionContext)
 	}
 	try {
 		const session = await vscode.authentication.getSession("github", GITHUB_SCOPES, {
-			createIfNone: true,
+			createIfNone: SIGN_IN_PROMPT,
 		});
 		return Boolean(session);
 	} catch {

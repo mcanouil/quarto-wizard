@@ -34,22 +34,22 @@
 		"directory": "packages/core"
 	},
 	"dependencies": {
-		"glob": "^13.0.6",
-		"js-yaml": "^5.4.1",
-		"minimatch": "^10.2.6",
-		"semver": "^7.8.5",
-		"tar": "^7.5.22",
-		"undici": "^8.10.2",
+		"glob": "^15.0.0",
+		"js-yaml": "^5.5.0",
+		"minimatch": "^11.0.10",
+		"semver": "^7.8.6",
+		"tar": "^8.1.2",
+		"undici": "^8.14.0",
 		"unzipper": "^0.12.5"
 	},
 	"devDependencies": {
 		"@types/archiver": "^8.0.0",
-		"@types/node": "^26.5.0",
+		"@types/node": "^26.6.11",
 		"@types/semver": "^7.8.0",
 		"@types/unzipper": "^0.10.11",
 		"archiver": "^8.0.0",
 		"typescript": "^6.0.3",
-		"vitest": "^5.0.0"
+		"vitest": "^5.1.2"
 	},
 	"engines": {
 		"node": ">=25.0.0"

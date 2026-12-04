@@ -17,7 +17,7 @@ import * as yaml from "js-yaml";
 import * as semver from "semver";
 import { ExtensionError } from "../errors.js";
 import { formatLocalEdit, type LocalEdit } from "../types/localEdit.js";
-import type { InstallTrack } from "../types/manifest.js";
+import { isInstallTrack, type InstallTrack } from "../types/manifest.js";
 
 /** File name of the install record in an extension folder. */
 export const SOURCE_RECORD_FILENAME = ".quarto-source.yml";
@@ -53,16 +53,16 @@ export interface SourceRecord {
 	kind: SourceRecordKind;
 	/** The text after the last `@` of a GitHub source. */
 	ref?: string;
+	/** What a GitHub install fetched: the latest tag, the head of a branch, or one commit. */
+	track?: InstallTrack;
+	/** Full commit SHA in lower case that the install fetched, when it is known. */
+	commit?: string;
 	/** Path relative to the extension folder, to the lowercase hex sha256 of the file. */
 	files: Record<string, string>;
 	/** Data that only Quarto Wizard uses (YAML key `quarto-wizard`). */
 	quartoWizard?: {
-		/** Update mode of a GitHub install: the latest tag, or the head of a branch. */
-		track?: InstallTrack;
 		/** YAML key `source-type`. */
 		sourceType?: "registry";
-		/** Full commit SHA of an unpinned install from a branch. */
-		commit?: string;
 	};
 }
 
@@ -155,24 +155,14 @@ function parseQuartoWizard(value: unknown): SourceRecord["quartoWizard"] {
 	if (!isPlainObject(value)) {
 		return undefined;
 	}
-	const data: NonNullable<SourceRecord["quartoWizard"]> = {};
-	if (value.track === "tag" || value.track === "branch") {
-		data.track = value.track;
-	}
-	if (value["source-type"] === "registry") {
-		data.sourceType = "registry";
-	}
-	if (typeof value.commit === "string") {
-		data.commit = value.commit;
-	}
-	return Object.keys(data).length > 0 ? data : undefined;
+	return value["source-type"] === "registry" ? { sourceType: "registry" } : undefined;
 }
 
 function parseSourceRecord(raw: unknown): SourceRecord | undefined {
 	if (!isPlainObject(raw)) {
 		return undefined;
 	}
-	const { version, source, kind, ref, files } = raw;
+	const { version, source, kind, ref, track, commit, files } = raw;
 	if (!Number.isInteger(version) || typeof source !== "string" || !isSourceRecordKind(kind)) {
 		return undefined;
 	}
@@ -194,6 +184,12 @@ function parseSourceRecord(raw: unknown): SourceRecord | undefined {
 	};
 	if (typeof ref === "string") {
 		record.ref = ref;
+	}
+	if (isInstallTrack(track)) {
+		record.track = track;
+	}
+	if (typeof commit === "string") {
+		record.commit = commit;
 	}
 	const quartoWizard = parseQuartoWizard(raw["quarto-wizard"]);
 	if (quartoWizard) {
@@ -272,15 +268,12 @@ export function writeSourceRecord(
 		source: record.source,
 		kind: record.kind,
 		...(record.ref !== undefined && { ref: record.ref }),
+		...(record.track !== undefined && { track: record.track }),
+		...(record.commit !== undefined && { commit: record.commit }),
 		files: hashExtensionFiles(dir),
 	};
-	const { track, sourceType, commit } = record.quartoWizard ?? {};
-	if (track !== undefined || sourceType !== undefined || commit !== undefined) {
-		written.quartoWizard = {
-			...(track !== undefined && { track }),
-			...(sourceType !== undefined && { sourceType }),
-			...(commit !== undefined && { commit }),
-		};
+	if (record.quartoWizard?.sourceType !== undefined) {
+		written.quartoWizard = { sourceType: record.quartoWizard.sourceType };
 	}
 	fs.writeFileSync(
 		path.join(dir, SOURCE_RECORD_FILENAME),
@@ -295,16 +288,20 @@ function dumpYaml(value: unknown): string {
 }
 
 /** Top-level keys of the install record that Quarto Wizard writes itself. */
-const OWN_RECORD_KEYS = ["version", "source", "kind", "ref", "files", "quarto-wizard"];
+const OWN_RECORD_KEYS = ["version", "source", "kind", "ref", "track", "commit", "files", "quarto-wizard"];
 
-/** Keys of the `quarto-wizard` block that Quarto Wizard writes itself. */
+/**
+ * Keys of the `quarto-wizard` block that Quarto Wizard writes itself, or wrote before `track` and `commit`
+ * moved to the top level. A rewrite drops a stale value of these keys.
+ */
 const OWN_QUARTO_WIZARD_KEYS = ["track", "source-type", "commit"];
 
 /**
  * Format a record as YAML.
  *
- * The YAML keys are in this order: `version`, `source`, `kind`, `ref`, `files`, the kept keys, `quarto-wizard`.
- * The record has no empty `ref` or `quartoWizard` key, as `writeSourceRecord` builds it.
+ * The YAML keys are in this order: `version`, `source`, `kind`, `ref`, `track`, `commit`, `files`, the kept keys,
+ * `quarto-wizard`.
+ * The record has no empty `ref`, `track`, `commit` or `quartoWizard` key, as `writeSourceRecord` builds it.
  * The keys of `previousKeys` that Quarto Wizard does not own are kept as they are, in their order.
  * This holds for the top-level keys and for the keys of the `quarto-wizard` block.
  * `yaml.dump` leaves out a key whose value is undefined.
@@ -316,9 +313,7 @@ function formatSourceRecord(record: SourceRecord, previousKeys: Record<string, u
 	const paths = Object.keys(hashes).sort(compareCodePoints);
 	const files = paths.length === 0 ? "files: {}\n" : "files:\n" + indent(dumpEntries(hashes, paths));
 	const keptKeys = dumpEntries(otherKeys(previousKeys, OWN_RECORD_KEYS));
-	const ownQuartoWizard = wizard
-		? dumpYaml({ track: wizard.track, "source-type": wizard.sourceType, commit: wizard.commit })
-		: "";
+	const ownQuartoWizard = wizard ? dumpYaml({ "source-type": wizard.sourceType }) : "";
 	const quartoWizardBody =
 		ownQuartoWizard + dumpEntries(otherKeys(previousKeys?.["quarto-wizard"], OWN_QUARTO_WIZARD_KEYS));
 	const quartoWizard = quartoWizardBody === "" ? "" : "quarto-wizard:\n" + indent(quartoWizardBody);
