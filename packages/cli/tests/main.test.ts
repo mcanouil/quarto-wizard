@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vitest";
+import { run } from "../src/main";
+import { CliError } from "../src/errors";
+import { ExitCode } from "../src/exitCodes";
+import { fakeIO } from "./helpers";
+import packageJson from "../package.json";
+
+describe("run", () => {
+	it("returns 2 on an unknown command and suggests the nearest one", async () => {
+		const fake = fakeIO();
+		const code = await run(["instal"], fake.io);
+		expect(code).toBe(ExitCode.Usage);
+		expect(fake.stderr()).toContain("install");
+		expect(fake.stdout()).toBe("");
+	});
+
+	it("returns 2 on an unknown flag", async () => {
+		const fake = fakeIO();
+		expect(await run(["list", "--nope"], fake.io)).toBe(ExitCode.Usage);
+	});
+
+	it("--version prints the version and the Node version and returns 0", async () => {
+		const fake = fakeIO();
+		const code = await run(["--version"], fake.io);
+		expect(code).toBe(ExitCode.Success);
+		expect(fake.stdout()).toContain(`quarto-wizard ${packageJson.version} (Node ${process.version})`);
+	});
+
+	it("--help lists every command of the spec and returns 0", async () => {
+		const fake = fakeIO();
+		const code = await run(["--help"], fake.io);
+		expect(code).toBe(ExitCode.Success);
+		const help = fake.stdout();
+		for (const command of ["install|add", "use", "list", "update", "remove", "search", "info", "config"]) {
+			expect(help).toContain(command);
+		}
+		const useFake = fakeIO();
+		expect(await run(["use", "--help"], useFake.io)).toBe(ExitCode.Success);
+		expect(useFake.stdout()).toContain("template");
+		expect(useFake.stdout()).toContain("brand");
+		const configFake = fakeIO();
+		expect(await run(["config", "--help"], configFake.io)).toBe(ExitCode.Success);
+		expect(configFake.stdout()).toContain("path");
+		expect(configFake.stdout()).toContain("list");
+	});
+
+	it("writes a usage error as JSON on stderr under --json", async () => {
+		const fake = fakeIO();
+		const code = await run(["--json", "instal"], fake.io);
+		expect(code).toBe(ExitCode.Usage);
+		expect(fake.stdout()).toBe("");
+		const lines = fake.stderr().trim().split("\n");
+		expect(lines).toHaveLength(1);
+		const parsed = JSON.parse(lines[0]);
+		expect(parsed.schemaVersion).toBe(1);
+		expect(parsed.error.code).toBe("USAGE");
+		expect(parsed.error.message).toContain("instal");
+	});
+
+	it("returns the exit code of a CliError thrown by a command", async () => {
+		const fake = fakeIO();
+		const code = await run(["search", "foo"], fake.io, {
+			search: async () => {
+				throw new CliError("Registry unreachable.", ExitCode.Error, "Try again later.", "NETWORK");
+			},
+		});
+		expect(code).toBe(ExitCode.Error);
+		expect(fake.stderr()).toContain("Registry unreachable.");
+		expect(fake.stderr()).toContain("Try again later.");
+	});
+
+	it("returns 1 and prints the message of an unexpected error", async () => {
+		const fake = fakeIO();
+		const code = await run(["search", "foo"], fake.io, {
+			search: async () => {
+				throw new Error("boom");
+			},
+		});
+		expect(code).toBe(ExitCode.Error);
+		expect(fake.stderr()).toContain("boom");
+	});
+
+	it("returns the code a command returns", async () => {
+		const fake = fakeIO();
+		const code = await run(["update"], fake.io, { update: async () => ExitCode.UpdatesAvailable });
+		expect(code).toBe(ExitCode.UpdatesAvailable);
+	});
+
+	it("resolves -C against the working directory", async () => {
+		const fake = fakeIO({ cwd: "/work" });
+		let seen = "";
+		await run(["-C", "sub", "list"], fake.io, {
+			list: async (ctx) => {
+				seen = ctx.cwd;
+				return ExitCode.Success;
+			},
+		});
+		expect(seen).toMatch(/[\\/]work[\\/]sub$/);
+	});
+
+	it("returns the interrupt code when a signal arrived during the command", async () => {
+		const fake = fakeIO();
+		fake.io.interrupt = { ...fake.io.interrupt, exitCode: () => ExitCode.Interrupted };
+		const code = await run(["list"], fake.io, { list: async () => ExitCode.Success });
+		expect(code).toBe(ExitCode.Interrupted);
+	});
+});
