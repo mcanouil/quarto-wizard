@@ -19,7 +19,7 @@ import {
 	type SourceRecordKind,
 	type SourceRecordReadResult,
 } from "./sourceRecord.js";
-import { isInside, pathExists } from "./walk.js";
+import { pathExists } from "./walk.js";
 
 /** Name of the extensions directory. */
 export const EXTENSIONS_DIR = "_extensions";
@@ -298,7 +298,8 @@ export function discoverInstalledExtensionsSync(
  * @param projectDir - Project root directory
  * @param extensionId - Extension ID to find
  * @returns InstalledExtension or null if not found
- * @throws ExtensionError when a name without an owner matches several owners
+ * @throws ExtensionError when a name without an owner matches several owners,
+ *   or when the owner or the name does not name exactly one folder
  */
 export async function findInstalledExtension(
 	projectDir: string,
@@ -336,23 +337,27 @@ export async function findInstalledExtension(
 }
 
 /**
+ * Whether a segment of an extension ID names exactly one folder.
+ */
+function isFolderName(segment: string): boolean {
+	return segment !== "" && segment !== "." && segment !== ".." && !/[\\/]/.test(segment);
+}
+
+/**
  * Get the installation path for an extension.
  *
  * @param projectDir - Project root directory
  * @param extensionId - Extension ID
  * @returns Path where the extension should be installed
- * @throws ExtensionError when the path is not strictly inside the extensions directory
+ * @throws ExtensionError when the owner or the name does not name exactly one folder
  */
 export function getExtensionInstallPath(projectDir: string, extensionId: ExtensionId): string {
-	const extensionsDir = getExtensionsDir(projectDir);
-	const extPath = extensionId.owner
-		? path.join(extensionsDir, extensionId.owner, extensionId.name)
-		: path.join(extensionsDir, extensionId.name);
-
-	if (extPath === extensionsDir || !isInside(extensionsDir, extPath)) {
+	const { owner, name } = extensionId;
+	if (!isFolderName(name) || (owner && !isFolderName(owner))) {
 		throw new ExtensionError(
-			`Invalid extension "${formatExtensionId(extensionId)}": its folder must be inside ${extensionsDir}.`,
+			`Invalid extension "${formatExtensionId(extensionId)}": the owner and the name must each be one folder name.`,
 		);
 	}
-	return extPath;
+	const extensionsDir = getExtensionsDir(projectDir);
+	return owner ? path.join(extensionsDir, owner, name) : path.join(extensionsDir, name);
 }
