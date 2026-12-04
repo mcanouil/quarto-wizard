@@ -15,7 +15,7 @@ If a workspace holds more than one Quarto project, each project uses its own nea
 A project in a subfolder can therefore have a policy that is different from the policy of its parent folder.
 
 Quarto Wizard reads the file again when you change, add or delete it in the workspace.
-If the file is in a folder above the workspace, click **Refresh** in the **Extensions** view after you change it.
+If the file is in a folder above the workspace, click **Refresh** in the **Extensions Installed** view after you change it.
 
 ## Example
 
@@ -47,7 +47,9 @@ If a version is not a semantic version, for example `1.0` or a commit, only `all
 Write each entry as `owner/name`.
 An entry matches the installed extension, for example `mcanouil/iconify`.
 It also matches the repository that the extension came from, for example `mcanouil/quarto-iconify`, because the two names are often different.
-An entry with no slash matches the name of the repository under any owner.
+An entry with no slash matches the name of the repository under any owner, and never the name of the installed extension.
+For example, `quarto-iconify` matches `mcanouil/iconify` installed from `mcanouil/quarto-iconify`, but `iconify` does not.
+If you are not sure, write `owner/name`.
 The match ignores case.
 
 ## What the File Cannot Hold
@@ -77,6 +79,6 @@ When a project has no file, every update applies.
 
 ## What Changes in Explorer View
 
-The **Extensions** view does not show an update that the policy skips.
+The **Extensions Installed** view does not show an update that the policy skips.
 **Update All** does not install it.
 If you click **Update** on an extension, and the policy skips its update, Quarto Wizard tells you and installs nothing.
