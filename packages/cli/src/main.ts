@@ -1,8 +1,9 @@
 import * as path from "node:path";
-import { Command, CommanderError } from "commander";
+import { Command, CommanderError, Option } from "commander";
 import packageJson from "../package.json";
 import { configListCommand, configPathCommand } from "./commands/config";
 import { infoCommand } from "./commands/info";
+import { installCommand } from "./commands/install";
 import { listCommand } from "./commands/list";
 import { searchCommand } from "./commands/search";
 import { userConfigFile } from "./config/paths";
@@ -32,6 +33,8 @@ export interface CommandContext {
 	options: GlobalOptions & Record<string, unknown>;
 	output: Output;
 	decider: Decider;
+	/** True when the run may prompt; see `isInteractive`. */
+	interactive: boolean;
 }
 
 export type CommandHandler = (ctx: CommandContext) => Promise<number>;
@@ -57,7 +60,7 @@ function notAvailable(name: string): CommandHandler {
 }
 
 const defaultHandlers: CommandHandlers = {
-	install: notAvailable("install"),
+	install: installCommand,
 	useTemplate: notAvailable("use template"),
 	useBrand: notAvailable("use brand"),
 	list: listCommand,
@@ -68,6 +71,10 @@ const defaultHandlers: CommandHandlers = {
 	configPath: configPathCommand,
 	configList: configListCommand,
 };
+
+function collect(value: string, previous: string[]): string[] {
+	return [...previous, value];
+}
 
 function missingSubcommandMessage(argv: string[]): string {
 	const words = argv.filter((word) => !word.startsWith("-"));
@@ -137,13 +144,15 @@ export async function run(argv: string[], io: CliIO, handlers: Partial<CommandHa
 				quiet: options.quiet === true,
 				colour: resolveColour(io, options.color),
 			});
+			const interactive = isInteractive(io, { prompt: options.prompt, json: options.json === true });
 			const ctx: CommandContext = {
 				io,
 				cwd: options.directory ? path.resolve(io.cwd, options.directory) : io.cwd,
 				args: command.processedArgs,
 				options,
 				output,
-				decider: createDecider(io, isInteractive(io, { prompt: options.prompt, json: options.json === true })),
+				decider: createDecider(io, interactive),
+				interactive,
 			};
 			exitCode = await allHandlers[name](ctx);
 		};
@@ -153,6 +162,17 @@ export async function run(argv: string[], io: CliIO, handlers: Partial<CommandHa
 		.alias("add")
 		.description("install extensions into the project")
 		.argument("<source...>", "registry name, GitHub repository, URL or local path")
+		.option("--trust", "trust the authors of the sources for this run, and save nothing")
+		.option("--yes", "answer yes to confirmations; never implies --trust or --force")
+		.option("--all", "install every extension of a source that holds several")
+		.option("--extension <id>", "install this extension of the source (repeatable)", collect, [])
+		.option("--force", "replace an installed copy even with local changes, or at the same version")
+		.addOption(
+			new Option("--track <mode>", "what updates follow: the latest tag or the branch")
+				.choices(["tag", "branch"])
+				.default("tag"),
+		)
+		.option("--ignore-quarto-version", "install even when Quarto does not satisfy quarto-required")
 		.action(action("install"));
 
 	const use = program.command("use").description("copy a template or a brand into the project");

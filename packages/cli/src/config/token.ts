@@ -1,8 +1,7 @@
 import { execFileSync } from "node:child_process";
-import * as fs from "node:fs";
 import * as os from "node:os";
-import * as path from "node:path";
 import { resolveEnvToken, type TokenSource } from "@quarto-wizard/core";
+import { findExecutable } from "../executables";
 import type { CliIO } from "../io";
 
 export interface ResolvedToken {
@@ -10,28 +9,8 @@ export interface ResolvedToken {
 	source: TokenSource | "gh" | "none";
 }
 
-/**
- * First `gh` (`gh.exe` on Windows) in the absolute entries of `PATH`.
- * A relative entry, an empty entry or `.` is skipped, so a `gh` planted in a cloned repository never runs.
- */
-export function findGh(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string | null {
-	const name = platform === "win32" ? "gh.exe" : "gh";
-	const isAbsolute = platform === "win32" ? path.win32.isAbsolute : path.posix.isAbsolute;
-	const delimiter = platform === "win32" ? ";" : path.delimiter;
-	for (const entry of (env.PATH ?? env.Path ?? "").split(delimiter)) {
-		if (entry === "" || entry === "." || !isAbsolute(entry)) {
-			continue;
-		}
-		const candidate = path.join(entry, name);
-		if (fs.existsSync(candidate)) {
-			return candidate;
-		}
-	}
-	return null;
-}
-
 function defaultRunGh(io: CliIO): string | null {
-	const gh = findGh(io.env, process.platform);
+	const gh = findExecutable("gh", io.env, process.platform);
 	if (gh === null) {
 		return null;
 	}

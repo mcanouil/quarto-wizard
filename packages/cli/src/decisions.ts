@@ -13,7 +13,8 @@ export type TrustAnswer = "once" | "always" | "no";
 export interface Decider {
 	confirm(question: string, flag: string): Promise<boolean>;
 	select<T>(question: string, choices: { name: string; value: T }[], flag: string): Promise<T[]>;
-	trust(author: string): Promise<TrustAnswer>;
+	/** `always` is false when remembering the author would trust too much, such as every URL on a host. */
+	trust(author: string, options?: { always: boolean }): Promise<TrustAnswer>;
 }
 
 const nonInteractive: Decider = {
@@ -53,14 +54,14 @@ export function createDecider(io: CliIO, interactive: boolean): Decider {
 	return {
 		confirm: (question) => ask(() => confirm({ message: question }, context)),
 		select: (question, choices) => ask(() => checkbox({ message: question, choices }, context)),
-		trust: (author) =>
+		trust: (author, options = { always: true }) =>
 			ask(() =>
 				select<TrustAnswer>(
 					{
 						message: `Trust extensions by "${author}"?`,
 						choices: [
 							{ name: "Yes, this time", value: "once" },
-							{ name: "Yes, and remember this author", value: "always" },
+							...(options.always ? [{ name: "Yes, and remember this author", value: "always" as const }] : []),
 							{ name: "No", value: "no" },
 						],
 					},
