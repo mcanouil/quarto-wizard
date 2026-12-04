@@ -2,7 +2,8 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { findGh, resolveToken } from "../src/config/token";
+import { resolveToken } from "../src/config/token";
+import { findExecutable } from "../src/executables";
 import { fakeIO } from "./helpers";
 
 describe("resolveToken", () => {
@@ -34,7 +35,7 @@ describe("resolveToken", () => {
 	});
 });
 
-describe("findGh", () => {
+describe("findExecutable", () => {
 	let dir: string;
 	beforeEach(() => {
 		dir = fs.mkdtempSync(path.join(os.tmpdir(), "qw-gh-"));
@@ -47,7 +48,7 @@ describe("findGh", () => {
 		const relative = path.join(dir, "rel");
 		fs.mkdirSync(relative);
 		fs.writeFileSync(path.join(relative, "gh"), "");
-		const found = findGh({ PATH: [".", "", "rel"].join(path.delimiter) }, "linux");
+		const found = findExecutable("gh", { PATH: [".", "", "rel"].join(path.delimiter) }, "linux");
 		expect(found).toBeNull();
 	});
 
@@ -55,13 +56,13 @@ describe("findGh", () => {
 		const bin = path.join(dir, "bin");
 		fs.mkdirSync(bin);
 		fs.writeFileSync(path.join(bin, "gh"), "");
-		expect(findGh({ PATH: bin }, "linux")).toBe(path.join(bin, "gh"));
+		expect(findExecutable("gh", { PATH: bin }, "linux")).toBe(path.join(bin, "gh"));
 	});
 
 	it("looks for gh.exe on win32", () => {
 		const bin = path.join(dir, "bin");
 		fs.mkdirSync(bin);
 		fs.writeFileSync(path.join(bin, "gh.exe"), "");
-		expect(findGh({ PATH: bin }, "win32")).toBe(path.join(bin, "gh.exe"));
+		expect(findExecutable("gh", { PATH: bin }, "win32")).toBe(path.join(bin, "gh.exe"));
 	});
 });
