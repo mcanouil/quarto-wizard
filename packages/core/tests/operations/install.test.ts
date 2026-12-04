@@ -261,6 +261,10 @@ describe("parseInstallSource", () => {
 			}
 		});
 
+		it("asks for a path prefix on a backslash path without one", () => {
+			expect(() => parseInstallSource("vendor\\ext")).toThrow('Local path "vendor\\ext" needs a path prefix');
+		});
+
 		it("accepts ./ext.zip", () => {
 			expect(parseInstallSource("./ext.zip")).toEqual({ type: "local", path: "./ext.zip" });
 			expect(parseInstallSource("../dist/ext.tar.gz")).toEqual({ type: "local", path: "../dist/ext.tar.gz" });

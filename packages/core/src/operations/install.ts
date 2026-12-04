@@ -317,6 +317,12 @@ export function parseInstallSource(input: string): InstallSource {
 		});
 	}
 
+	if (input.includes("\\") && !input.includes("/")) {
+		throw new ExtensionError(`Local path "${input}" needs a path prefix`, {
+			suggestion: `Use ".\\${input}" or an absolute path`,
+		});
+	}
+
 	if (isBareName(input)) {
 		throw new ExtensionError(`"${input}" is a bare name, not an install source`, {
 			code: "BARE_NAME",
