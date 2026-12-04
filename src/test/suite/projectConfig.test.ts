@@ -9,7 +9,7 @@ import { QuartoExtensionTreeDataProvider } from "../../ui/extensionTreeDataProvi
 import type { TreeItemType } from "../../ui/extensionTreeItems";
 import type { QuartoProjectRoot } from "../../utils/quartoProjectDiscovery";
 import { ProjectVisibility } from "../../utils/projectVisibility";
-import { getProjectConfig, handleProjectConfigChange, onDidChangeProjectConfig } from "../../utils/projectConfig";
+import { clearProjectConfigCache, getProjectConfig } from "../../utils/projectConfig";
 import { FakeMemento, makeFolder, makeRoot } from "./projectFixtures";
 import { stubUpdateBoundary, type UpdateBoundaryOptions } from "./updateFixtures";
 
@@ -32,9 +32,9 @@ suite("Project Configuration Test Suite", () => {
 		restoreBoundary?.();
 		restoreBoundary = undefined;
 		for (const dir of tempDirs) {
-			handleProjectConfigChange(vscode.Uri.file(path.join(dir, ".quarto-wizard.yml")));
 			fs.rmSync(dir, { recursive: true, force: true });
 		}
+		clearProjectConfigCache();
 		tempDirs = [];
 	});
 
@@ -136,21 +136,23 @@ suite("Project Configuration Test Suite", () => {
 		assert.deepStrictEqual(provider.getProjectCounts(dir), { extensions: 1, updates: 1 });
 	});
 
-	test("a change to the file refreshes the policy", async () => {
+	test("a change to the file applies the new policy without a new check", async () => {
 		const dir = projectWith("update:\n  strategy: patch\n");
-		const provider = await check([rootAt(dir)]);
+		const requests: string[] = [];
+		const provider = await check([rootAt(dir)], {
+			token: "test-token",
+			requests,
+			repositories: { "acme/demo": { githubTags: ["v2.0.0"] } },
+		});
 		assert.strictEqual(provider.getProjectCounts(dir).updates, 0);
+		const requestCount = requests.length;
 
-		const configPath = path.join(dir, ".quarto-wizard.yml");
-		fs.writeFileSync(configPath, "update:\n  strategy: all\n");
-		const changed: string[] = [];
-		const subscription = onDidChangeProjectConfig((file) => changed.push(file));
-		handleProjectConfigChange(vscode.Uri.file(configPath));
-		subscription.dispose();
-		await provider.checkUpdate({} as vscode.ExtensionContext);
+		fs.writeFileSync(path.join(dir, ".quarto-wizard.yml"), "update:\n  strategy: all\n");
+		clearProjectConfigCache();
+		provider.reapplyUpdatePolicies();
 
-		assert.deepStrictEqual(changed, [configPath]);
 		assert.strictEqual(provider.getProjectCounts(dir).updates, 1);
+		assert.strictEqual(requests.length, requestCount);
 	});
 
 	test("a nested project uses its own file, not the workspace folder's", async () => {

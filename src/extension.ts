@@ -18,7 +18,6 @@ import { setManualToken, clearManualToken, enableVSCodeSessionAuth, disableVSCod
 import { SchemaCache } from "@quarto-wizard/schema";
 import { SnippetCache } from "@quarto-wizard/snippets";
 import { registerYamlProviders } from "./providers/registerYamlProviders";
-import { registerProjectConfigWatcher } from "./utils/projectConfig";
 import { registerShortcodeCompletionProvider } from "./providers/shortcodeCompletionProvider";
 import { registerElementAttributeProviders } from "./providers/elementAttributeCompletionProvider";
 import { registerCellOptionProviders } from "./providers/cellOptionCompletionProvider";
@@ -158,8 +157,6 @@ export function activate(context: vscode.ExtensionContext) {
 
 	// Shared snippet cache for completion provider and tree view
 	const snippetCache = new SnippetCache();
-
-	registerProjectConfigWatcher(context);
 
 	// Initialise the Extensions Installed tree view provider
 	extensionsInstalled = new ExtensionsInstalled(context, schemaCache, snippetCache);

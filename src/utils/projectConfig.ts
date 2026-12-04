@@ -1,7 +1,5 @@
-import * as vscode from "vscode";
 import {
 	DEFAULT_UPDATE_POLICY,
-	PROJECT_CONFIG_FILENAME,
 	applyUpdatePolicy,
 	formatExtensionId,
 	getErrorMessage,
@@ -20,12 +18,6 @@ const SKIP_REASONS: Record<SkippedUpdate["reason"], string> = {
 
 const cache = new Map<string, ProjectConfig>();
 const reported = new Set<string>();
-const changeEmitter = new vscode.EventEmitter<string>();
-
-/**
- * Fires with the path of a `.quarto-wizard.yml` file that was created, changed or deleted.
- */
-export const onDidChangeProjectConfig: vscode.Event<string> = changeEmitter.event;
 
 function reportOnce(message: string, notify: boolean): void {
 	if (reported.has(message)) {
@@ -36,10 +28,6 @@ function reportOnce(message: string, notify: boolean): void {
 	if (notify) {
 		void showMessageWithLogs(message, "warning");
 	}
-}
-
-function defaultConfig(): ProjectConfig {
-	return { path: null, update: { ...DEFAULT_UPDATE_POLICY }, directories: [], warnings: [] };
 }
 
 /**
@@ -62,57 +50,40 @@ export function getProjectConfig(projectDir: string): ProjectConfig {
 		}
 	} catch (error) {
 		reportOnce(`${getErrorMessage(error)}. The default update policy applies.`, true);
-		config = defaultConfig();
+		config = { path: null, update: { ...DEFAULT_UPDATE_POLICY }, directories: [], warnings: [] };
 	}
 	cache.set(projectDir, config);
 	return config;
 }
 
 /**
- * Splits updates into the ones that the policy of their project applies and the ones it skips.
+ * Keeps the updates that the policy of their project applies, and logs the ones it skips.
  *
  * @param updates - Updates found by a check, each with its project directory.
- * @returns Updates to apply and skipped updates, each in input order.
+ * @returns The updates to apply, in input order.
  */
-export function applyProjectPolicies(updates: UpdateInfo[]): { kept: UpdateInfo[]; skipped: SkippedUpdate[] } {
-	const kept: UpdateInfo[] = [];
-	const skipped: SkippedUpdate[] = [];
-	for (const update of updates) {
-		const result = applyUpdatePolicy([update], getProjectConfig(update.projectDir).update);
-		kept.push(...result.kept);
-		skipped.push(...result.skipped);
+export function applyProjectPolicies(updates: UpdateInfo[]): UpdateInfo[] {
+	const byProject = Map.groupBy(updates, (update) => update.projectDir);
+	const kept = new Set<UpdateInfo>();
+	for (const [projectDir, projectUpdates] of byProject) {
+		const result = applyUpdatePolicy(projectUpdates, getProjectConfig(projectDir).update);
+		for (const update of result.kept) {
+			kept.add(update);
+		}
+		for (const { update, reason } of result.skipped) {
+			logMessage(
+				`Skipped the update of ${formatExtensionId(update.extension.id)} to ${update.latestVersion}: ${SKIP_REASONS[reason]}.`,
+				"debug",
+			);
+		}
 	}
-	for (const { update, reason } of skipped) {
-		logMessage(
-			`Skipped the update of ${formatExtensionId(update.extension.id)} to ${update.latestVersion}: ${SKIP_REASONS[reason]}.`,
-			"debug",
-		);
-	}
-	return { kept, skipped };
+	return updates.filter((update) => kept.has(update));
 }
 
 /**
- * Clears the cached configurations after a change to a `.quarto-wizard.yml` file.
- *
- * @param uri - The file that changed.
+ * Clears the cached configurations, so that the next read loads each file again.
  */
-export function handleProjectConfigChange(uri: vscode.Uri): void {
+export function clearProjectConfigCache(): void {
 	cache.clear();
 	reported.clear();
-	changeEmitter.fire(uri.fsPath);
-}
-
-/**
- * Watches the `.quarto-wizard.yml` files of the workspace.
- *
- * @param context - The extension context.
- */
-export function registerProjectConfigWatcher(context: vscode.ExtensionContext): void {
-	const watcher = vscode.workspace.createFileSystemWatcher(`**/${PROJECT_CONFIG_FILENAME}`);
-	context.subscriptions.push(
-		watcher,
-		watcher.onDidCreate(handleProjectConfigChange),
-		watcher.onDidChange(handleProjectConfigChange),
-		watcher.onDidDelete(handleProjectConfigChange),
-	);
 }

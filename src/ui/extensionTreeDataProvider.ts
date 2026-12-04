@@ -90,6 +90,7 @@ export class QuartoExtensionTreeDataProvider implements vscode.TreeDataProvider<
 
 	// Guard against concurrent update-check operations
 	private pendingCheck: Promise<number> | null = null;
+	private lastCheck: { projectDirs: string[]; result: UpdateCheckResult } | undefined;
 
 	private readonly visibilityListener: vscode.Disposable;
 
@@ -696,7 +697,8 @@ export class QuartoExtensionTreeDataProvider implements vscode.TreeDataProvider<
 				logMessage(`Failed to check for updates: ${result.checkFailure.message}.`, "error");
 				state = "failed";
 			} else {
-				this.storeUpdates(projectDirs, { ...result, updates: applyProjectPolicies(result.updates).kept });
+				this.lastCheck = { projectDirs, result };
+				this.storeUpdates(projectDirs, result);
 				state = result.checkedOn === "registry" && auth.githubToken ? "registrySignedIn" : result.checkedOn;
 			}
 			this._onDidChangeCounts.fire();
@@ -725,6 +727,21 @@ export class QuartoExtensionTreeDataProvider implements vscode.TreeDataProvider<
 		});
 
 		return this.pendingCheck;
+	}
+
+	/**
+	 * Applies the update policies again to the result of the last complete check, without a new check.
+	 */
+	reapplyUpdatePolicies(view?: vscode.TreeView<TreeItemType>): void {
+		if (!this.lastCheck) {
+			return;
+		}
+		this.storeUpdates(this.lastCheck.projectDirs, this.lastCheck.result);
+		this._onDidChangeCounts.fire();
+		this._onDidChangeTreeData.fire();
+		if (view) {
+			this.updateViewState(view);
+		}
 	}
 
 	/**
@@ -774,7 +791,7 @@ export class QuartoExtensionTreeDataProvider implements vscode.TreeDataProvider<
 				}
 			}
 		}
-		for (const update of result.updates) {
+		for (const update of applyProjectPolicies(result.updates)) {
 			const folderCache = this.cache[update.projectDir];
 			const root = this.getProjectRoot(update.projectDir);
 			// A self-embedded extension has no update, so none is stored for it.
