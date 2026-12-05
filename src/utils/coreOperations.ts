@@ -329,7 +329,7 @@ async function confirmReplaceLocalEdits(prefix: string, edited: readonly EditedE
  * Creates the callback that core calls once with every extension of the run that has local changes.
  *
  * @param prefix - Log prefix for messages
- * @param cancellationToken - When cancelled, the callback refuses without a dialog
+ * @param cancellationToken - When cancelled before or during the dialog, the callback refuses
  * @returns The callback for `confirmLocalEdits`
  */
 function createConfirmLocalEditsCallback(
@@ -337,7 +337,8 @@ function createConfirmLocalEditsCallback(
 	cancellationToken: vscode.CancellationToken | undefined,
 ): ConfirmLocalEditsCallback {
 	return wrapWithCancellation(
-		(edited: readonly EditedExtension[]) => confirmReplaceLocalEdits(prefix, edited),
+		async (edited: readonly EditedExtension[]) =>
+			(await confirmReplaceLocalEdits(prefix, edited)) && !cancellationToken?.isCancellationRequested,
 		cancellationToken,
 		false,
 	);

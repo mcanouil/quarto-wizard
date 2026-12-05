@@ -497,7 +497,7 @@ suite("Quarto Utils Test Suite", () => {
 					(vscode.window as { showWarningMessage: unknown }).showWarningMessage = async (message: string) => {
 						warnings.push(message);
 						source.cancel();
-						return undefined;
+						return "Replace anyway";
 					};
 
 					const result = await installQuartoExtension("acme/demo", testWorkspaceDir, {
