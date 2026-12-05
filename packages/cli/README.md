@@ -1,5 +1,7 @@
 # quarto-wizard
 
+[![npm version](https://img.shields.io/npm/v/quarto-wizard?logo=npm&label=npm)](https://www.npmjs.com/package/quarto-wizard)
+
 Install, update and remove Quarto extensions from the command line.
 It is the command-line companion of the [Quarto Wizard](https://m.canouil.dev/quarto-wizard/) extension for Visual Studio Code and Positron, and it shares the same core.
 
