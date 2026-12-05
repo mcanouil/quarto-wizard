@@ -5,11 +5,13 @@ import { configListCommand, configPathCommand } from "./commands/config";
 import { infoCommand } from "./commands/info";
 import { installCommand } from "./commands/install";
 import { listCommand } from "./commands/list";
+import { removeCommand } from "./commands/remove";
 import { searchCommand } from "./commands/search";
+import { updateCommand } from "./commands/update";
 import { useBrandCommand, useTemplateCommand } from "./commands/use";
 import { userConfigFile } from "./config/paths";
 import { createDecider, type Decider } from "./decisions";
-import { CliError } from "./errors";
+import { CliError, toCliError } from "./errors";
 import { ExitCode } from "./exitCodes";
 import { isInteractive, type CliIO } from "./io";
 import { Output, resolveColour } from "./output";
@@ -54,19 +56,13 @@ export type CommandName =
 
 export type CommandHandlers = Record<CommandName, CommandHandler>;
 
-function notAvailable(name: string): CommandHandler {
-	return async () => {
-		throw new CliError(`The ${name} command is not available yet.`, ExitCode.Error, undefined, "NOT_IMPLEMENTED");
-	};
-}
-
 const defaultHandlers: CommandHandlers = {
 	install: installCommand,
 	useTemplate: useTemplateCommand,
 	useBrand: useBrandCommand,
 	list: listCommand,
-	update: notAvailable("update"),
-	remove: notAvailable("remove"),
+	update: updateCommand,
+	remove: removeCommand,
 	search: searchCommand,
 	info: infoCommand,
 	configPath: configPathCommand,
@@ -198,11 +194,21 @@ export async function run(argv: string[], io: CliIO, handlers: Partial<CommandHa
 		.action(action("useBrand"));
 
 	program.command("list").description("list the extensions of the project").action(action("list"));
-	program.command("update").description("update the extensions of the project").action(action("update"));
+	program
+		.command("update")
+		.description("update the extensions of the project")
+		.argument("[dir]", "act on this folder, or walk from it with -r")
+		.option("-r, --recursive", "update every project below the directory")
+		.option("--dry-run", "report the available updates and change nothing")
+		.option("--yes", "answer yes to the confirmation")
+		.option("--source <id>", "update only extensions installed from this repository (owner/repo or repo)")
+		.option("--refresh", "fetch the registry again before the check")
+		.action(action("update"));
 	program
 		.command("remove")
 		.description("remove extensions from the project")
 		.argument("<id...>", "extension id, owner/name or name")
+		.option("--yes", "answer yes to the confirmation")
 		.action(action("remove"));
 	program.command("search").description("search the extension registry").argument("<query>").action(action("search"));
 	program
@@ -247,11 +253,12 @@ export async function run(argv: string[], io: CliIO, handlers: Partial<CommandHa
 			}
 			return ExitCode.Usage;
 		}
-		if (error instanceof CliError) {
-			fallbackOutput().error(error);
-			return error.exitCode;
+		const converted = toCliError(error);
+		if (converted instanceof CliError) {
+			fallbackOutput().error(converted);
+			return converted.exitCode;
 		}
-		const message = error instanceof Error ? error.message : String(error);
+		const message = converted instanceof Error ? converted.message : String(converted);
 		fallbackOutput().error(new CliError(message, ExitCode.Error, undefined, "UNEXPECTED"));
 		return ExitCode.Error;
 	}

@@ -48,3 +48,9 @@ export function toCliError(error: unknown): unknown {
 	}
 	return new CliError(message, ExitCode.Error, error.suggestion, error.code);
 }
+
+/** The message of an error, after `toCliError`. */
+export function errorMessage(error: unknown): string {
+	const converted = toCliError(error);
+	return converted instanceof Error ? converted.message : String(converted);
+}
