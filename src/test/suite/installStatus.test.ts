@@ -3,6 +3,7 @@ import * as vscode from "vscode";
 import type { ExtensionId, UseResult } from "@quarto-wizard/core";
 import type { InstallStatus, UseStatus } from "../../utils/coreOperations";
 import { notifyInstallStatus, succeeded, untrackedNote } from "../../utils/installStatus";
+import { Stubs } from "./stubs";
 
 const DEMO: ExtensionId = { owner: "acme", name: "demo" };
 const OTHER: ExtensionId = { owner: "acme", name: "other" };
@@ -32,29 +33,25 @@ function unchanged(overrides: Partial<Extract<InstallStatus, { status: "unchange
 }
 
 suite("Install Status Test Suite", () => {
-	let originalShowInformationMessage: typeof vscode.window.showInformationMessage;
-	let originalShowErrorMessage: typeof vscode.window.showErrorMessage;
+	const stubs = new Stubs();
 	let infos: string[];
 	let errors: string[];
 
 	setup(() => {
-		originalShowInformationMessage = vscode.window.showInformationMessage;
-		originalShowErrorMessage = vscode.window.showErrorMessage;
 		infos = [];
 		errors = [];
-		vscode.window.showInformationMessage = (async (message: string) => {
+		stubs.replace(vscode.window, "showInformationMessage", async (message: string) => {
 			infos.push(message);
 			return undefined;
-		}) as unknown as typeof vscode.window.showInformationMessage;
-		vscode.window.showErrorMessage = (async (message: string) => {
+		});
+		stubs.replace(vscode.window, "showErrorMessage", async (message: string) => {
 			errors.push(message);
 			return undefined;
-		}) as unknown as typeof vscode.window.showErrorMessage;
+		});
 	});
 
 	teardown(() => {
-		vscode.window.showInformationMessage = originalShowInformationMessage;
-		vscode.window.showErrorMessage = originalShowErrorMessage;
+		stubs.restore();
 	});
 
 	suite("notifyInstallStatus", () => {
