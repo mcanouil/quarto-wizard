@@ -311,8 +311,7 @@ jobs:
             echo "::error::The built CLI reports \"${SHOWN}\", and the release is ${VERSION}."
             exit 1
           fi
-          npm pack -w packages/cli
-          mv "quarto-wizard-${VERSION}.tgz" "${GITHUB_WORKSPACE}/"
+          npm pack -w packages/cli --pack-destination "${GITHUB_WORKSPACE}"
 
       - name: Generate artifact attestation
         uses: actions/attest-build-provenance@v4
