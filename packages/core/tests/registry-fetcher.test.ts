@@ -6,16 +6,14 @@ import { CancellationError } from "../src/errors.js";
 import { fetchRegistry } from "../src/registry/fetcher.js";
 import { parseRegistry } from "../src/types/registry.js";
 import { getCacheFilePath } from "../src/registry/cache.js";
-import { proxyFetch } from "../src/proxy/index.js";
 
-vi.mock("../src/proxy/index.js", () => ({
-	proxyFetch: vi.fn(),
-}));
+const fetchMock = vi.fn<typeof fetch>();
+vi.stubGlobal("fetch", fetchMock);
 
 describe("fetchRegistry", () => {
 	beforeEach(() => {
 		vi.resetAllMocks();
-		vi.mocked(proxyFetch).mockResolvedValue(new Response("{}", { status: 200 }));
+		fetchMock.mockResolvedValue(new Response("{}", { status: 200 }));
 	});
 
 	it("sends no request when the signal is already aborted", async () => {
@@ -24,7 +22,7 @@ describe("fetchRegistry", () => {
 
 		await expect(fetchRegistry({ cacheDir: "", signal: controller.signal })).rejects.toBeInstanceOf(CancellationError);
 
-		expect(proxyFetch).not.toHaveBeenCalled();
+		expect(fetchMock).not.toHaveBeenCalled();
 	});
 });
 
@@ -48,7 +46,7 @@ describe("fetchRegistry with allowStale", () => {
 	beforeEach(() => {
 		vi.resetAllMocks();
 		cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "qw-registry-"));
-		vi.mocked(proxyFetch).mockRejectedValue(new Error("offline"));
+		fetchMock.mockRejectedValue(new Error("offline"));
 	});
 
 	afterEach(() => {
@@ -78,7 +76,7 @@ describe("fetchRegistry with allowStale", () => {
 	it("rejects instead of returning the cache when the signal aborts during the fetch", async () => {
 		writeCache(url, 48 * 60 * 60 * 1000);
 		const controller = new AbortController();
-		vi.mocked(proxyFetch).mockImplementation(async () => {
+		fetchMock.mockImplementation(async () => {
 			controller.abort();
 			throw new Error("offline");
 		});
