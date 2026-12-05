@@ -775,7 +775,12 @@ export class QuartoExtensionTreeDataProvider implements vscode.TreeDataProvider<
 	 * Replaces the updates and the failed checks of each project with the result of a complete check.
 	 */
 	private storeUpdates(projectDirs: string[], result: UpdateCheckResult): void {
-		const failedRepositories = new Set(result.repositoryFailures.map((failure) => failure.repository.toLowerCase()));
+		// A failure with a folder names an unreadable manifest, and its id is no repository.
+		const failedRepositories = new Set(
+			result.repositoryFailures
+				.filter((failure) => !failure.directory)
+				.map((failure) => failure.repository.toLowerCase()),
+		);
 		for (const dir of projectDirs) {
 			// A refresh during the check can replace the cache and drop a project.
 			const folderCache = this.cache[dir];

@@ -74,6 +74,7 @@ For `update`, the first matching rule wins:
 6. `0`.
 
 A dry run with updates in one project and a failed check in another exits with `4`.
+An extension whose manifest cannot be read is listed as `unchecked`, and the run exits with `4`.
 
 ## Runs Without a Terminal
 

@@ -260,6 +260,7 @@ jobs:
           CHANGELOG: ${{ env.CHANGELOG }}
           REPO: ${{ github.repository }}
           DOCS_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+          TYPE: ${{ github.event.inputs.type }}
         shell: bash
         run: |
           # The single quotes are the point. `envsubst` reads the list of
@@ -267,6 +268,16 @@ jobs:
           # shellcheck disable=SC2016
           envsubst '${WIZARD_VERSION} ${REPO} ${DOCS_URL}' \
             < .github/workflows/assets/install-instructions.md \
+            >> "${CHANGELOG}"
+          # Only a stable release is on npm, so a pre-release installs from the tarball.
+          if [ "${TYPE}" = "pre-release" ]; then
+            CLI_NOTES=install-instructions-cli-prerelease.md
+          else
+            CLI_NOTES=install-instructions-cli.md
+          fi
+          # shellcheck disable=SC2016
+          envsubst '${WIZARD_VERSION} ${REPO}' \
+            < ".github/workflows/assets/${CLI_NOTES}" \
             >> "${CHANGELOG}"
 
       - name: Package extension
@@ -699,7 +710,8 @@ jobs:
   # Trusted publishing: npm exchanges the OIDC token of this job for a
   # short-lived publish token, so the repository holds no `NPM_TOKEN`. npm
   # supports it from 11.5.1. The trusted publisher on npmjs.com names this
-  # workflow file, so a rename breaks the publish.
+  # workflow file, so a rename breaks the publish. Only a stable release
+  # is published.
   publish-npm:
     runs-on: ubuntu-latest
 
@@ -714,12 +726,14 @@ jobs:
 
     steps:
       - name: Set up Node.js
+        if: ${{ github.event.inputs.type != 'pre-release' }}
         uses: actions/setup-node@v7
         with:
           node-version: 24.x
           registry-url: https://registry.npmjs.org
 
       - name: Download release bundle
+        if: ${{ github.event.inputs.type != 'pre-release' }}
         uses: actions/download-artifact@v8
         with:
           name: release-bundle
@@ -730,6 +744,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # A pre-release carries a plain version number, and npm ranges such as
+          # `^4` pick a plain version whatever its dist-tag is. It would also
+          # spend the number of the next stable release. So npm gets stable
+          # releases only. The step ends green, so `publish-release` still runs.
+          if [ "${TYPE}" = "pre-release" ]; then
+            echo "::notice::quarto-wizard@${VERSION} is a pre-release, so it is not published to npm."
+            exit 0
+          fi
+
           if [ -z "${VERSION}" ]; then
             echo "::error::The package job reported no version."
             exit 1
@@ -756,14 +779,10 @@ jobs:
             exit 1
           fi
 
-          DIST_TAG=latest
-          if [ "${TYPE}" = "pre-release" ]; then
-            DIST_TAG=next
-          fi
           npm publish "./quarto-wizard-${VERSION}.tgz" \
             --provenance \
             --access public \
-            --tag "${DIST_TAG}"
+            --tag latest
 
   # The release flips from draft to published here, after every store has
   # taken the version. Publication is what creates the tag and what makes the

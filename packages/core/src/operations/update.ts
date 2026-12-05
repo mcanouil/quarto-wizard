@@ -93,6 +93,8 @@ export interface RepositoryFailure {
 	repository: string;
 	/** Reason of the failure. */
 	message: string;
+	/** Folder of an extension whose manifest cannot be read. Set only then, and `repository` is its id. */
+	directory?: string;
 }
 
 /**
@@ -366,11 +368,27 @@ async function collectCandidates(
 					extensions = [];
 				}
 			} else {
-				extensions = await discoverInstalledExtensions(projectDir);
+				extensions = await discoverInstalledExtensions(projectDir, { includeInvalid: true });
 			}
 			// An embedded extension of an installed parent changes only when its parent is updated.
 			return extensions
 				.filter((ext) => !isEmbeddedInInstalledParent(ext.directory, installedParents))
+				.filter((ext) => {
+					if (!ext.invalid) {
+						return true;
+					}
+					// A folder without a manifest is not an extension, and Quarto ignores it.
+					// Without a readable manifest there is no source to check, and no update can be offered.
+					// Each folder is reported once, so two projects with the same id give two entries.
+					if (ext.invalid === "unparseable") {
+						failures.set(`invalid:${ext.directory}`, {
+							repository: formatExtensionId(ext.id),
+							message: `The manifest in ${ext.directory} cannot be read.`,
+							directory: ext.directory,
+						});
+					}
+					return false;
+				})
 				.map((ext) => toCandidate(ext, projectDir))
 				.filter((c): c is UpdateCandidate => c !== null);
 		}),
