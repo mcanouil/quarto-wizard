@@ -253,7 +253,20 @@ describe("trust", () => {
 		expect(trust).toHaveBeenLastCalledWith("example.com", { always: false });
 
 		await ensureTrusted({ type: "url", url: "https://example.com/files/x.zip" }, { ...ctx, trusted: ["Example.COM"] });
-		expect(trust).toHaveBeenCalledTimes(3);
+		expect(trust).toHaveBeenCalledTimes(4);
+	});
+
+	it("a trusted GitHub owner does not trust a host of the same name, and a host is asked once per run", async () => {
+		const trust = vi.fn(async () => "once" as const);
+		const decider: Decider = { confirm: vi.fn(), select: vi.fn(), trust };
+		const trusted = ["acme"];
+		const ctx = { decider, trustFlag: false, configDir, trusted };
+
+		await ensureTrusted({ type: "url", url: "https://acme/files/x.zip" }, ctx);
+		expect(trust).toHaveBeenCalledTimes(1);
+
+		await ensureTrusted({ type: "url", url: "https://acme/files/y.zip" }, ctx);
+		expect(trust).toHaveBeenCalledTimes(1);
 	});
 
 	it("asks once for two sources of one author in a run", async () => {

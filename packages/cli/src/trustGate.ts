@@ -46,7 +46,9 @@ export async function ensureTrusted(source: InstallSource, ctx: TrustContext): P
 	if (author === null || ctx.trustFlag) {
 		return;
 	}
-	const wanted = author.name.toLowerCase();
+	// A host never matches a GitHub owner of the same name, such as `acme` and `https://acme/x.zip`.
+	const key = author.canRemember ? author.name : `host:${author.name}`;
+	const wanted = key.toLowerCase();
 	if (ctx.trusted.some((trusted) => trusted.toLowerCase() === wanted)) {
 		return;
 	}
@@ -57,5 +59,5 @@ export async function ensureTrusted(source: InstallSource, ctx: TrustContext): P
 	if (answer === "always" && author.canRemember) {
 		addTrustedAuthor(ctx.configDir, author.name);
 	}
-	ctx.trusted.push(author.name);
+	ctx.trusted.push(key);
 }
