@@ -1,972 +1,974 @@
 {
-	"name": "quarto-wizard",
-	"displayName": "Quarto Wizard",
-	"description": "A Visual Studio Code extension that helps you manage Quarto projects.",
-	"version": "3.6.3",
-	"private": true,
-	"workspaces": [
-		"packages/*"
-	],
-	"publisher": "mcanouil",
-	"author": {
-		"name": "Mickaël CANOUIL",
-		"url": "https://mickael.canouil.fr"
-	},
-	"license": "MIT",
-	"icon": "assets/logo/logo.png",
-	"galleryBanner": {
-		"color": "#333333",
-		"theme": "dark"
-	},
-	"keywords": [
-		"quarto",
-		"markdown",
-		"pandoc",
-		"extension",
-		"lua",
-		"latex",
-		"reveal.js",
-		"html",
-		"typst"
-	],
-	"categories": [
-		"Programming Languages",
-		"Data Science",
-		"Machine Learning",
-		"Notebooks"
-	],
-	"pricing": "Free",
-	"homepage": "https://m.canouil.dev/quarto-wizard/",
-	"repository": {
-		"type": "git",
-		"url": "https://github.com/mcanouil/quarto-wizard"
-	},
-	"bugs": {
-		"url": "https://github.com/mcanouil/quarto-wizard/issues"
-	},
-	"sponsor": {
-		"url": "https://github.com/sponsors/mcanouil"
-	},
-	"engines": {
-		"vscode": "^1.109.0"
-	},
-	"activationEvents": [
-		"onLanguage:quarto",
-		"onLanguage:yaml",
-		"workspaceContains:**/*.{qmd,rmd}",
-		"workspaceContains:**/_quarto.{yml,yaml}",
-		"workspaceContains:**/_brand.{yml,yaml}",
-		"workspaceContains:**/_extension.{yml,yaml}",
-		"workspaceContains:**/_schema.{yml,yaml,json}",
-		"workspaceContains:**/_extensions/**/_snippets.json",
-		"onWebviewPanel:quartoWizard.typstPreview",
-		"onUri"
-	],
-	"main": "./dist/extension",
-	"scripts": {
-		"build:schema": "npx tsc -p packages/schema && node packages/schema/scripts/copy-schemas.mjs",
-		"build:snippets": "npx tsc -p packages/snippets",
-		"build:core": "npx tsc -p packages/core",
-		"build:cli": "npm run build:core && npx webpack -c packages/cli/webpack.config.mjs --mode production",
-		"vscode:prepublish": "npm run build:schema && npm run build:snippets && npm run build:core && npx webpack --mode production && npm run check:bundle",
-		"webpack": "npm run build:schema && npm run build:snippets && npm run build:core && npx webpack --mode development --stats-error-details",
-		"watch": "npm run build:schema && npm run build:snippets && npm run build:core && npx webpack --watch --mode development --stats-error-details",
-		"test-compile": "npm run build:schema && npm run build:snippets && npm run build:core && npx tsc -p ./",
-		"pretest": "npm run test-compile && npm run lint",
-		"test": "vscode-test",
-		"test:watch": "npm run test-compile && vscode-test",
-		"test:manual": "node ./out/test/runTest.js",
-		"test:screenshots": "node --test scripts/screenshots/tests/",
-		"check:bundle": "node scripts/check-bundle.mjs",
-		"lint": "eslint --fix --cache --format unix \"src/**/*.{ts,tsx}\"",
-		"lint:check": "eslint --cache --format unix \"src/**/*.{ts,tsx}\"",
-		"format": "prettier --write \"src/**/*.{ts,tsx}\" \"packages/*/src/**/*.ts\" \"packages/*/tests/**/*.ts\"",
-		"format:check": "prettier --check \"src/**/*.{ts,tsx}\" \"packages/*/src/**/*.ts\" \"packages/*/tests/**/*.ts\"",
-		"sync-metadata": "node scripts/sync-package-metadata.mjs",
-		"docs:api": "node scripts/process-api-docs.mjs && npm run docs:format",
-		"docs:build": "npm run docs:api && cd docs && quarto render",
-		"docs:preview": "npm run docs:api && cd docs && quarto preview",
-		"docs:clean": "rm -rf docs/api docs/_site",
-		"docs:format": "prettier --write \"docs/**/*.{qmd,yml}\"",
-		"docs:screenshots": "npm run webpack && node scripts/screenshots/capture.mjs",
-		"update:deps": "npx npm-check-updates -u --reject @types/vscode,typescript,mocha --workspaces --root && npm install",
-		"prepare": "husky"
-	},
-	"lint-staged": {
-		"{src/**/*.{ts,tsx},packages/*/src/**/*.ts,packages/*/tests/**/*.ts}": "prettier --write"
-	},
-	"overrides": {
-		"@azure/msal-node": "^7.1.2",
-		"diff": "^8.0.3",
-		"serialize-javascript": "^7.0.7"
-	},
-	"dependencies": {
-		"@quarto-wizard/core": "*",
-		"@quarto-wizard/schema": "*",
-		"@quarto-wizard/snippets": "*",
-		"js-yaml": "^5.5.0",
-		"minimatch": "^11.0.10",
-		"semver": "^7.8.6"
-	},
-	"devDependencies": {
-		"@eslint/js": "^10.0.1",
-		"@types/mocha": "^10.0.10",
-		"@types/node": "^26.6.11",
-		"@types/semver": "^7.8.0",
-		"@types/vscode": "1.109.0",
-		"@vscode/test-cli": "^0.0.15",
-		"@vscode/test-electron": "^3.1.0",
-		"@vscode/vsce": "^4.1.1",
-		"eslint": "^10.16.0",
-		"eslint-formatter-unix": "^9.0.1",
-		"eslint-plugin-tsdoc": "^0.5.4",
-		"glob": "^15.0.0",
-		"husky": "^9.1.7",
-		"lint-staged": "^17.6.3",
-		"lru-cache": "^11.5.4",
-		"mocha": "^11.7.6",
-		"playwright-core": "^1.65.2",
-		"prettier": "^3.10.2",
-		"ts-loader": "^9.6.2",
-		"typedoc": "^0.28.20",
-		"typedoc-plugin-markdown": "^4.14.1",
-		"typescript": "^6.0.3",
-		"typescript-eslint": "^8.74.0",
-		"webpack": "^5.113.0",
-		"webpack-cli": "^7.3.1"
-	},
-	"capabilities": {
-		"untrustedWorkspaces": {
-			"supported": "limited",
-			"description": "The Typst preview is off in an untrusted workspace, because it runs the Typst compiler over the content of the workspace. The registry address and the two install confirmation settings are read from your own settings rather than from the workspace. Every other feature works.",
-			"restrictedConfigurations": [
-				"quartoWizard.registry.url",
-				"quartoWizard.ask.trustAuthors",
-				"quartoWizard.ask.confirmInstall"
-			]
-		}
-	},
-	"contributes": {
-		"commands": [
-			{
-				"command": "quartoWizard.installExtension",
-				"title": "Install Extensions",
-				"shortTitle": "Install",
-				"icon": "$(add)",
-				"category": "Quarto Wizard",
-				"description": "Opens the extension browser to browse and install Quarto extensions from the registry."
-			},
-			{
-				"command": "quartoWizard.useTemplate",
-				"title": "Use Template",
-				"shortTitle": "Quarto Use Template",
-				"icon": "$(new-file)",
-				"category": "Quarto Wizard",
-				"description": "Opens the template browser to select and install Quarto templates."
-			},
-			{
-				"command": "quartoWizard.useBrand",
-				"title": "Use Brand",
-				"shortTitle": "Use Brand",
-				"icon": "$(symbol-color)",
-				"category": "Quarto Wizard",
-				"description": "Download and apply a Quarto brand to your project."
-			},
-			{
-				"command": "quartoWizard.showOutput",
-				"title": "Show Quarto Wizard Log Output",
-				"shortTitle": "Show Log",
-				"icon": "$(output)",
-				"category": "Quarto Wizard",
-				"description": "Displays the extension's output log for debugging and troubleshooting."
-			},
-			{
-				"command": "quartoWizard.clearRecent",
-				"title": "Clear Recently Installed Extensions",
-				"shortTitle": "Clear Recent",
-				"icon": "$(clear-all)",
-				"category": "Quarto Wizard",
-				"description": "Clears the list of recently installed extensions and templates."
-			},
-			{
-				"command": "quartoWizard.clearCache",
-				"title": "Clear Extension Cache",
-				"shortTitle": "Clear Cache",
-				"icon": "$(trash)",
-				"category": "Quarto Wizard",
-				"description": "Clears the cached registry data to force a fresh download."
-			},
-			{
-				"command": "quartoWizard.newQuartoReprex",
-				"title": "Quarto Reproducible Document",
-				"icon": "$(new-file)",
-				"category": "Quarto Wizard",
-				"description": "Creates a new reproducible example document for R, Python, or Julia."
-			},
-			{
-				"command": "quartoWizard.getExtensionsDetails",
-				"title": "Get Extensions Details",
-				"category": "Quarto Wizard",
-				"description": "Retrieves detailed information about extensions in the current workspace."
-			},
-			{
-				"command": "quartoWizard.extensionsInstalled.refresh",
-				"title": "Refresh Installed Extensions",
-				"shortTitle": "Refresh",
-				"icon": "$(refresh)",
-				"category": "Quarto Wizard",
-				"description": "Reload the list of installed extensions in the Explorer View."
-			},
-			{
-				"command": "quartoWizard.extensionsInstalled.openSource",
-				"title": "Open Extension Source",
-				"shortTitle": "Open Source",
-				"icon": "$(link-external)",
-				"category": "Quarto Wizard",
-				"description": "Open the extension's source (GitHub, URL, registry, or local folder)."
-			},
-			{
-				"command": "quartoWizard.extensionsInstalled.reinstall",
-				"title": "Reinstall Extension",
-				"shortTitle": "Reinstall",
-				"icon": "$(sync)",
-				"category": "Quarto Wizard",
-				"description": "Reinstall the extension from its original source."
-			},
-			{
-				"command": "quartoWizard.extensionsInstalled.changeUpdateSource",
-				"title": "Change Update Source",
-				"shortTitle": "Change Update Source",
-				"icon": "$(git-branch)",
-				"category": "Quarto Wizard",
-				"description": "Switch the extension between following the latest tag and following the default branch."
-			},
-			{
-				"command": "quartoWizard.extensionsInstalled.update",
-				"title": "Update Extension",
-				"shortTitle": "Update",
-				"icon": "$(cloud-download)",
-				"category": "Quarto Wizard",
-				"description": "Update a specific extension to its latest version."
-			},
-			{
-				"command": "quartoWizard.extensionsInstalled.remove",
-				"title": "Remove Extension",
-				"shortTitle": "Remove",
-				"icon": "$(remove)",
-				"category": "Quarto Wizard",
-				"description": "Remove a specific extension from the workspace."
-			},
-			{
-				"command": "quartoWizard.extensionsInstalled.revealInExplorer",
-				"title": "Reveal in Explorer View",
-				"shortTitle": "Reveal in Explorer",
-				"icon": "$(folder-opened)",
-				"category": "Quarto Wizard",
-				"description": "Open the extension's folder in the file explorer."
-			},
-			{
-				"command": "quartoWizard.extensionsInstalled.updateAll",
-				"title": "Update All Extensions",
-				"shortTitle": "Update All",
-				"icon": "$(cloud-download)",
-				"category": "Quarto Wizard",
-				"description": "Update all outdated extensions in the workspace."
-			},
-			{
-				"command": "quartoWizard.extensionsInstalled.removeMultiple",
-				"title": "Remove Multiple Extensions",
-				"shortTitle": "Remove Multiple",
-				"icon": "$(trash)",
-				"category": "Quarto Wizard",
-				"description": "Select and remove multiple extensions at once."
-			},
-			{
-				"command": "quartoWizard.extensionsInstalled.hideProject",
-				"title": "Hide Project",
-				"shortTitle": "Hide",
-				"icon": "$(eye-closed)",
-				"category": "Quarto Wizard",
-				"description": "Hide the project from the Extensions Installed view."
-			},
-			{
-				"command": "quartoWizard.detectedProjects.select",
-				"title": "Select Projects to Show",
-				"shortTitle": "Select Projects",
-				"icon": "$(eye)",
-				"category": "Quarto Wizard",
-				"description": "Choose which detected projects the Extensions Installed view shows."
-			},
-			{
-				"command": "quartoWizard.detectedProjects.saveToSettings",
-				"title": "Save to Workspace Settings",
-				"shortTitle": "Save",
-				"icon": "$(save)",
-				"category": "Quarto Wizard",
-				"description": "Save the current project visibility to the workspace settings."
-			},
-			{
-				"command": "quartoWizard.extensionsInstalled.insertSnippet",
-				"title": "Insert Snippet",
-				"shortTitle": "Insert",
-				"icon": "$(insert)",
-				"category": "Quarto Wizard",
-				"description": "Insert the selected snippet at the cursor position in the active editor."
-			},
-			{
-				"command": "quartoWizard.setGitHubToken",
-				"title": "Set GitHub Token (Manual)",
-				"shortTitle": "Set Token",
-				"icon": "$(key)",
-				"category": "Quarto Wizard",
-				"description": "Manually set a GitHub personal access token for authentication."
-			},
-			{
-				"command": "quartoWizard.signInWithGitHubSession",
-				"title": "Sign In with GitHub Session",
-				"shortTitle": "Sign In",
-				"icon": "$(sign-in)",
-				"category": "Quarto Wizard",
-				"description": "Authorise Quarto Wizard to use your VSCode GitHub session for private repositories."
-			},
-			{
-				"command": "quartoWizard.clearGitHubAuth",
-				"title": "Clear GitHub Authentication",
-				"shortTitle": "Clear Auth",
-				"icon": "$(key)",
-				"category": "Quarto Wizard",
-				"description": "Remove the manually set GitHub token and revoke Quarto Wizard's use of the VSCode GitHub session."
-			},
-			{
-				"command": "quartoWizard.installExtensionFromRegistry",
-				"title": "Install Extension from Registry",
-				"shortTitle": "From Registry",
-				"icon": "$(cloud-download)",
-				"category": "Quarto Wizard",
-				"description": "Install an extension by entering its registry identifier."
-			},
-			{
-				"command": "quartoWizard.installExtensionFromURL",
-				"title": "Install Extension from URL",
-				"shortTitle": "From URL",
-				"icon": "$(link)",
-				"category": "Quarto Wizard",
-				"description": "Install an extension from a direct URL to a .zip or .tar.gz archive."
-			},
-			{
-				"command": "quartoWizard.installExtensionFromGitHub",
-				"title": "Install Extension from GitHub",
-				"shortTitle": "From GitHub",
-				"icon": "$(github)",
-				"category": "Quarto Wizard",
-				"description": "Install an extension from a GitHub repository (owner/repo or owner/repo@version)."
-			},
-			{
-				"command": "quartoWizard.installExtensionFromLocal",
-				"title": "Install Extension from Local",
-				"shortTitle": "From Local",
-				"icon": "$(folder)",
-				"category": "Quarto Wizard",
-				"description": "Install extension(s) from a local directory or archive file."
-			},
-			{
-				"command": "quartoWizard.previewTypstBlock",
-				"title": "Preview Typst Block",
-				"shortTitle": "Preview Typst",
-				"icon": "$(preview)",
-				"category": "Quarto Wizard",
-				"description": "Compile the Typst block under the cursor and show it in a panel."
-			},
-			{
-				"command": "quartoWizard.refreshTypstPreview",
-				"title": "Refresh Typst Preview",
-				"shortTitle": "Refresh Typst",
-				"icon": "$(refresh)",
-				"category": "Quarto Wizard",
-				"description": "Compile the Typst preview again, ignoring the image it holds, the metadata files it read and the brand mode you selected."
-			},
-			{
-				"command": "quartoWizard.toggleTypstBrandMode",
-				"title": "Switch Typst Preview Brand Mode",
-				"shortTitle": "Switch Brand Mode",
-				"icon": "$(color-mode)",
-				"category": "Quarto Wizard",
-				"description": "Show the other side of the brand in the Typst preview of a {typst} cell."
-			},
-			{
-				"command": "quartoWizard.copyTypstPreviewSource",
-				"title": "Copy Typst Preview Source",
-				"shortTitle": "Copy Typst Source",
-				"icon": "$(clippy)",
-				"category": "Quarto Wizard",
-				"description": "Copy the exact source the Typst preview compiled to the clipboard."
-			}
-		],
-		"submenus": [
-			{
-				"id": "quartoWizard.menu",
-				"label": "Quarto Wizard"
-			}
-		],
-		"menus": {
-			"file/newFile": [
-				{
-					"command": "quartoWizard.newQuartoReprex",
-					"group": "Quarto"
-				},
-				{
-					"command": "quartoWizard.useTemplate",
-					"group": "Quarto"
-				}
-			],
-			"explorer/context": [
-				{
-					"submenu": "quartoWizard.menu",
-					"group": "2_execution"
-				},
-				{
-					"command": "quartoWizard.installExtensionFromLocal",
-					"when": "explorerResourceIsFolder || resourceExtname == .zip || resourceExtname == .gz || resourceExtname == .tgz",
-					"group": "2_execution"
-				}
-			],
-			"editor/context": [
-				{
-					"submenu": "quartoWizard.menu",
-					"group": "quartoWizard"
-				}
-			],
-			"quartoWizard.menu": [
-				{
-					"command": "quartoWizard.installExtension",
-					"group": "quartoWizard@1"
-				},
-				{
-					"command": "quartoWizard.useTemplate",
-					"group": "quartoWizard@2"
-				},
-				{
-					"command": "quartoWizard.newQuartoReprex",
-					"group": "quartoWizard@3"
-				},
-				{
-					"command": "quartoWizard.showOutput",
-					"group": "quartoWizard@4"
-				},
-				{
-					"command": "quartoWizard.clearRecent",
-					"group": "quartoWizard@5"
-				},
-				{
-					"command": "quartoWizard.clearCache",
-					"group": "quartoWizard@6"
-				},
-				{
-					"command": "quartoWizard.previewTypstBlock",
-					"when": "editorLangId == quarto",
-					"group": "quartoWizard@7"
-				}
-			],
-			"view/title": [
-				{
-					"command": "quartoWizard.detectedProjects.select",
-					"when": "view == quartoWizard.detectedProjects",
-					"group": "navigation"
-				},
-				{
-					"command": "quartoWizard.detectedProjects.saveToSettings",
-					"when": "view == quartoWizard.detectedProjects",
-					"group": "1_save"
-				},
-				{
-					"command": "quartoWizard.installExtension",
-					"when": "view == quartoWizard.extensionsInstalled",
-					"group": "navigation@1"
-				},
-				{
-					"command": "quartoWizard.useTemplate",
-					"when": "view == quartoWizard.extensionsInstalled",
-					"group": "navigation@2"
-				},
-				{
-					"command": "quartoWizard.extensionsInstalled.updateAll",
-					"when": "view == quartoWizard.extensionsInstalled",
-					"group": "navigation@3"
-				},
-				{
-					"command": "quartoWizard.extensionsInstalled.refresh",
-					"when": "view == quartoWizard.extensionsInstalled",
-					"group": "navigation@4"
-				},
-				{
-					"command": "quartoWizard.signInWithGitHubSession",
-					"when": "view == quartoWizard.extensionsInstalled && quartoWizard.extensionsInstalled.updateCheck == registry",
-					"group": "navigation@5"
-				},
-				{
-					"command": "quartoWizard.showOutput",
-					"when": "view == quartoWizard.extensionsInstalled && quartoWizard.extensionsInstalled.updateCheck =~ /^(failed|registrySignedIn)$/",
-					"group": "navigation@5"
-				}
-			],
-			"view/item/context": [
-				{
-					"command": "quartoWizard.installExtension",
-					"when": "view == quartoWizard.extensionsInstalled && viewItem =~ /^quartoExtensionWorkspaceFolder(:[^:]+)*:install(:|$)/",
-					"group": "inline@1"
-				},
-				{
-					"command": "quartoWizard.useTemplate",
-					"when": "view == quartoWizard.extensionsInstalled && viewItem =~ /^quartoExtensionWorkspaceFolder(:[^:]+)*:template(:|$)/",
-					"group": "inline@2"
-				},
-				{
-					"command": "quartoWizard.extensionsInstalled.removeMultiple",
-					"when": "view == quartoWizard.extensionsInstalled && viewItem =~ /^quartoExtensionWorkspaceFolder(:[^:]+)*:removeMultiple(:|$)/",
-					"group": "inline@3"
-				},
-				{
-					"command": "quartoWizard.extensionsInstalled.hideProject",
-					"when": "view == quartoWizard.extensionsInstalled && viewItem =~ /^quartoExtensionWorkspaceFolder(:[^:]+)*:hide(:|$)/",
-					"group": "inline@4"
-				},
-				{
-					"command": "quartoWizard.extensionsInstalled.hideProject",
-					"when": "view == quartoWizard.extensionsInstalled && viewItem =~ /^quartoExtensionWorkspaceFolder(:[^:]+)*:hide(:|$)/",
-					"group": "navigation@5"
-				},
-				{
-					"command": "quartoWizard.extensionsInstalled.update",
-					"when": "view == quartoWizard.extensionsInstalled && viewItem =~ /^quartoExtensionItem(:[^:]+)*:update(:|$)/",
-					"group": "inline@3"
-				},
-				{
-					"command": "quartoWizard.extensionsInstalled.reinstall",
-					"when": "view == quartoWizard.extensionsInstalled && viewItem =~ /^quartoExtensionItem(:[^:]+)*:reinstall(:|$)/ && !(viewItem =~ /^quartoExtensionItem(:[^:]+)*:update(:|$)/)",
-					"group": "inline@3"
-				},
-				{
-					"command": "quartoWizard.extensionsInstalled.remove",
-					"when": "view == quartoWizard.extensionsInstalled && viewItem =~ /^quartoExtensionItem(:[^:]+)*:remove(:|$)/",
-					"group": "inline@4"
-				},
-				{
-					"command": "quartoWizard.extensionsInstalled.openSource",
-					"when": "view == quartoWizard.extensionsInstalled && viewItem =~ /^quartoExtensionItem(:[^:]+)*:openSource(:|$)/",
-					"group": "inline@5"
-				},
-				{
-					"command": "quartoWizard.extensionsInstalled.update",
-					"when": "view == quartoWizard.extensionsInstalled && viewItem =~ /^quartoExtensionItem(:[^:]+)*:update(:|$)/",
-					"group": "navigation@1"
-				},
-				{
-					"command": "quartoWizard.extensionsInstalled.reinstall",
-					"when": "view == quartoWizard.extensionsInstalled && viewItem =~ /^quartoExtensionItem(:[^:]+)*:reinstall(:|$)/",
-					"group": "navigation@1"
-				},
-				{
-					"command": "quartoWizard.extensionsInstalled.changeUpdateSource",
-					"when": "view == quartoWizard.extensionsInstalled && viewItem =~ /^quartoExtensionItem(:[^:]+)*:changeSource(:|$)/",
-					"group": "navigation@2"
-				},
-				{
-					"command": "quartoWizard.extensionsInstalled.remove",
-					"when": "view == quartoWizard.extensionsInstalled && viewItem =~ /^quartoExtensionItem(:[^:]+)*:remove(:|$)/",
-					"group": "navigation@3"
-				},
-				{
-					"command": "quartoWizard.extensionsInstalled.openSource",
-					"when": "view == quartoWizard.extensionsInstalled && viewItem =~ /^quartoExtensionItem(:[^:]+)*:openSource(:|$)/",
-					"group": "navigation@4"
-				},
-				{
-					"command": "quartoWizard.extensionsInstalled.revealInExplorer",
-					"when": "view == quartoWizard.extensionsInstalled && viewItem =~ /^quartoExtensionItem(:[^:]+)*:reveal(:|$)/",
-					"group": "navigation@5"
-				},
-				{
-					"command": "quartoWizard.extensionsInstalled.insertSnippet",
-					"when": "view == quartoWizard.extensionsInstalled && viewItem == quartoSnippetItem",
-					"group": "inline@1"
-				},
-				{
-					"command": "quartoWizard.extensionsInstalled.insertSnippet",
-					"when": "view == quartoWizard.extensionsInstalled && viewItem == quartoSnippetItem",
-					"group": "navigation@1"
-				}
-			],
-			"commandPalette": [
-				{
-					"command": "quartoWizard.previewTypstBlock",
-					"when": "editorLangId == quarto"
-				},
-				{
-					"command": "quartoWizard.extensionsInstalled.openSource",
-					"when": "false"
-				},
-				{
-					"command": "quartoWizard.extensionsInstalled.reinstall",
-					"when": "false"
-				},
-				{
-					"command": "quartoWizard.extensionsInstalled.changeUpdateSource",
-					"when": "false"
-				},
-				{
-					"command": "quartoWizard.extensionsInstalled.update",
-					"when": "false"
-				},
-				{
-					"command": "quartoWizard.extensionsInstalled.remove",
-					"when": "false"
-				},
-				{
-					"command": "quartoWizard.extensionsInstalled.refresh",
-					"when": "false"
-				},
-				{
-					"command": "quartoWizard.getExtensionsDetails",
-					"when": "false"
-				},
-				{
-					"command": "quartoWizard.extensionsInstalled.revealInExplorer",
-					"when": "false"
-				},
-				{
-					"command": "quartoWizard.extensionsInstalled.insertSnippet",
-					"when": "false"
-				},
-				{
-					"command": "quartoWizard.extensionsInstalled.hideProject",
-					"when": "false"
-				}
-			]
-		},
-		"viewsContainers": {
-			"activitybar": [
-				{
-					"id": "quarto-wizard-explorer",
-					"title": "Quarto Wizard",
-					"icon": "assets/logo/logo.svg",
-					"contextualTitle": "Quarto Wizard",
-					"when": "workspaceFolderCount >= 1"
-				}
-			]
-		},
-		"walkthroughs": [
-			{
-				"id": "quartoWizard.gettingStarted",
-				"title": "Getting Started with Quarto Wizard",
-				"description": "Learn how to manage Quarto extensions and templates",
-				"steps": [
-					{
-						"id": "welcome",
-						"title": "Welcome to Quarto Wizard",
-						"description": "Browse, install and manage Quarto extensions, templates and brands without leaving your editor.",
-						"media": {
-							"markdown": "assets/walkthroughs/welcome.md"
-						}
-					},
-					{
-						"id": "signIn",
-						"title": "Sign In to GitHub",
-						"description": "Check GitHub for new extension tags and reach private repositories.\n[Open Documentation](https://m.canouil.dev/quarto-wizard/getting-started/installation.html#optional-github-authentication)",
-						"media": {
-							"markdown": "assets/walkthroughs/sign-in.md"
-						},
-						"completionEvents": [
-							"onCommand:quartoWizard.signInWithGitHubSession"
-						]
-					},
-					{
-						"id": "installExtension",
-						"title": "Install Extensions",
-						"description": "Install extensions from the registry, GitHub, a URL or a local path.\n[Open Documentation](https://m.canouil.dev/quarto-wizard/getting-started/installing-extensions.html)",
-						"media": {
-							"markdown": "assets/walkthroughs/install-extension.md"
-						},
-						"completionEvents": [
-							"onCommand:quartoWizard.installExtension"
-						]
-					},
-					{
-						"id": "exploreView",
-						"title": "Manage Installed Extensions",
-						"description": "View, update and remove extensions from the Explorer View.\n[Open Documentation](https://m.canouil.dev/quarto-wizard/getting-started/explorer-view.html)",
-						"media": {
-							"markdown": "assets/walkthroughs/explorer-view.md"
-						},
-						"completionEvents": [
-							"onView:quartoWizard.extensionsInstalled"
-						]
-					},
-					{
-						"id": "writeWithExtensions",
-						"title": "Write with Extensions",
-						"description": "Insert extension snippets and preview Typst blocks.\n[Open Documentation](https://m.canouil.dev/quarto-wizard/getting-started/typst-preview.html)",
-						"media": {
-							"markdown": "assets/walkthroughs/write-with-extensions.md"
-						},
-						"completionEvents": [
-							"onCommand:quartoWizard.extensionsInstalled.insertSnippet"
-						]
-					},
-					{
-						"id": "useTemplate",
-						"title": "Use Templates",
-						"description": "Start a document from a template.\n[Open Documentation](https://m.canouil.dev/quarto-wizard/getting-started/using-templates.html)",
-						"media": {
-							"markdown": "assets/walkthroughs/use-template.md"
-						},
-						"completionEvents": [
-							"onCommand:quartoWizard.useTemplate"
-						]
-					},
-					{
-						"id": "useBrand",
-						"title": "Use a Brand",
-						"description": "Download a brand into your project.\n[Open Documentation](https://m.canouil.dev/quarto-wizard/getting-started/installing-extensions.html#using-brands)",
-						"media": {
-							"markdown": "assets/walkthroughs/use-brand.md"
-						},
-						"completionEvents": [
-							"onCommand:quartoWizard.useBrand"
-						]
-					},
-					{
-						"id": "createReprex",
-						"title": "Create Reproducible Documents",
-						"description": "Generate a reproducible example for R, Python or Julia.\n[Open Documentation](https://m.canouil.dev/quarto-wizard/getting-started/reproducible-docs.html)",
-						"media": {
-							"markdown": "assets/walkthroughs/reprex.md"
-						},
-						"completionEvents": [
-							"onCommand:quartoWizard.newQuartoReprex"
-						]
-					},
-					{
-						"id": "browseDirectory",
-						"title": "Browse Extensions Directory",
-						"description": "Explore the full catalogue with filtering and search.\n[Open Extensions Directory](https://m.canouil.dev/quarto-extensions/)",
-						"media": {
-							"markdown": "assets/walkthroughs/browse-directory.md"
-						},
-						"completionEvents": [
-							"onLink:https://m.canouil.dev/quarto-extensions/*"
-						]
-					}
-				]
-			}
-		],
-		"viewsWelcome": [
-			{
-				"view": "quartoWizard.extensionsInstalled",
-				"contents": "No Quarto extensions installed.\n[Install Extensions](command:quartoWizard.installExtension)\n[Use Template](command:quartoWizard.useTemplate)\n[Use Brand](command:quartoWizard.useBrand)\n[Browse Extensions Directory](https://m.canouil.dev/quarto-extensions/)\n\nLearn more: [Documentation](https://m.canouil.dev/quarto-wizard/) | [Credits](https://m.canouil.dev/quarto-wizard/credits.html)"
-			}
-		],
-		"views": {
-			"quarto-wizard-explorer": [
-				{
-					"id": "quartoWizard.detectedProjects",
-					"type": "tree",
-					"name": "Detected Projects",
-					"icon": "assets/logo/logo.svg",
-					"contextualTitle": "Quarto Wizard Detected Projects",
-					"visibility": "collapsed",
-					"when": "workspaceFolderCount >= 1"
-				},
-				{
-					"id": "quartoWizard.extensionsInstalled",
-					"type": "tree",
-					"name": "Extensions Installed",
-					"icon": "assets/logo/logo.svg",
-					"contextualTitle": "Quarto Wizard Extensions Installed",
-					"visibility": "visible",
-					"when": "workspaceFolderCount >= 1"
-				}
-			]
-		},
-		"configuration": {
-			"title": "Quarto Wizard",
-			"properties": {
-				"quartoWizard.ask.trustAuthors": {
-					"order": 1,
-					"scope": "resource",
-					"type": "string",
-					"enum": [
-						"never",
-						"ask"
-					],
-					"enumDescriptions": [
-						"Always trust authors without prompting",
-						"Ask for confirmation each time"
-					],
-					"default": "ask",
-					"markdownDescription": "Ask for confirmation before trusting an extension author. `ask` to ask for confirmation, `never` to always confirm and never ask again.",
-					"title": "Trust Authors",
-					"description": "Prompt before trusting authors."
-				},
-				"quartoWizard.ask.confirmInstall": {
-					"order": 2,
-					"scope": "resource",
-					"type": "string",
-					"enum": [
-						"never",
-						"ask"
-					],
-					"enumDescriptions": [
-						"Install without prompting",
-						"Ask for confirmation each time"
-					],
-					"default": "ask",
-					"markdownDescription": "Ask for confirmation before installing an extension. `ask` to ask for confirmation, `never` to always confirm and never ask again.",
-					"title": "Confirm Installation",
-					"description": "Prompt before installing."
-				},
-				"quartoWizard.install.updateSource": {
-					"order": 3,
-					"scope": "resource",
-					"type": "string",
-					"enum": [
-						"latestTag",
-						"defaultBranch"
-					],
-					"enumDescriptions": [
-						"Follow the latest version tag of the repository",
-						"Follow the head of the default branch"
-					],
-					"default": "latestTag",
-					"markdownDescription": "What updates of a new GitHub install follow. `latestTag` installs the latest version tag and updates when a newer tag appears. `defaultBranch` installs the head of the default branch and updates when the branch moves. Use Change Update Source on an installed extension to switch it later.",
-					"title": "Update Source",
-					"description": "What updates of a new install follow."
-				},
-				"quartoWizard.cache.ttlMinutes": {
-					"order": 10,
-					"scope": "resource",
-					"type": "number",
-					"minimum": 1,
-					"maximum": 1440,
-					"default": 30,
-					"markdownDescription": "Cache duration for extension registry data in minutes. Lower values fetch fresher data but increase network requests. Default is 30 minutes.",
-					"title": "Cache Duration",
-					"description": "Cache duration in minutes."
-				},
-				"quartoWizard.registry.url": {
-					"order": 11,
-					"scope": "resource",
-					"type": "string",
-					"format": "uri",
-					"default": "https://m.canouil.dev/quarto-extensions/extensions.json",
-					"markdownDescription": "URL to the Quarto extensions registry JSON file. Change this to use a custom registry. See [`RawRegistryEntry`](https://m.canouil.dev/quarto-wizard/api/core/types.html#rawregistryentry) in the API reference for the expected JSON schema.",
-					"title": "Registry URL",
-					"description": "Custom registry URL."
-				},
-				"quartoWizard.projectVisibility": {
-					"order": 13,
-					"scope": "resource",
-					"type": "object",
-					"additionalProperties": {
-						"type": "boolean"
-					},
-					"default": {},
-					"markdownDescription": "Which detected Quarto projects the extension shows. Each key is a folder path relative to the workspace folder, with `.` for the folder itself. A value of `false` hides that project and `true` shows it. Projects that are not listed use their default: hidden when `.quartoignore` excludes them or when they come from an installed extension with a source.",
-					"title": "Project Visibility",
-					"description": "Show or hide detected Quarto projects."
-				},
-				"quartoWizard.lint.unknownAttributes": {
-					"order": 12,
-					"scope": "resource",
-					"type": "boolean",
-					"default": false,
-					"markdownDescription": "Report inline attributes not declared by any installed extension schema as `Unknown attribute`. Disabled by default: Quarto Wizard has no built-in schema for Quarto/Pandoc/revealjs internals (for example `width` on `.column`), so this would flag many valid attributes. Enable only when authoring against extensions whose `_schema.yml` declares a complete attribute set.",
-					"title": "Report Unknown Attributes",
-					"description": "Flag inline attributes absent from extension schemas."
-				},
-				"quartoWizard.typstPreview.foreground": {
-					"order": 20,
-					"scope": "resource",
-					"type": "string",
-					"default": "auto",
-					"markdownDescription": "Text colour for the Typst block preview. `auto` derives a colour from the active colour theme kind, because the editor does not expose the colour values themselves. `none` injects nothing, so Typst uses its own default of black. Any other value is a Typst colour expression used as it is, for example `luma(80%)` or `rgb(\"#ff9800\")`. The colour is injected above the block, so a `#set text(fill: ...)` inside the block wins. Applies to a plain `typst` block and to a `{=typst}` raw block only, because a `{typst}` cell carries its own colour options.",
-					"title": "Preview Text Colour",
-					"description": "Text colour injected above a previewed block."
-				},
-				"quartoWizard.typstPreview.background": {
-					"order": 21,
-					"scope": "resource",
-					"type": "string",
-					"default": "auto",
-					"markdownDescription": "Page colour for the Typst block preview. `auto` leaves the page transparent, so the editor or panel background shows through and follows a theme change with no recompile. `none` injects nothing, so Typst uses its own default of white. Any other value is a Typst colour expression used as it is, for example `rgb(\"#1e1e1e\")`. Applies to a plain `typst` block and to a `{=typst}` raw block only.",
-					"title": "Preview Page Colour",
-					"description": "Page colour injected above a previewed block."
-				},
-				"quartoWizard.typstPreview.timeoutMs": {
-					"order": 22,
-					"scope": "resource",
-					"type": "number",
-					"minimum": 1000,
-					"maximum": 300000,
-					"default": 20000,
-					"markdownDescription": "How long one Typst compile may run, in milliseconds. The default of 20000 covers a first-use package download, which is by far the slowest compile a preview makes. Raise it on a slow connection, and lower it to fail faster when no package is ever downloaded.",
-					"title": "Preview Timeout",
-					"description": "Time limit for one preview compile."
-				},
-				"quartoWizard.typstPreview.debounceMs": {
-					"order": 23,
-					"scope": "resource",
-					"type": "number",
-					"minimum": 0,
-					"maximum": 5000,
-					"default": 300,
-					"markdownDescription": "How long the Typst block preview waits after an edit before it compiles again, in milliseconds. Raise it when a block is slow to compile and the preview gets in the way of typing. `0` compiles on every keystroke. Moving the cursor to another block is not an edit and always updates after 250 milliseconds, and saving the document compiles at once.",
-					"title": "Preview Debounce Delay",
-					"description": "Delay between an edit and the next preview compile."
-				},
-				"quartoWizard.typstPreview.maxHeight": {
-					"order": 24,
-					"scope": "resource",
-					"type": "number",
-					"minimum": 20,
-					"maximum": 4000,
-					"default": 200,
-					"markdownDescription": "The greatest height of the image a hover shows, in the points Typst writes into the image. A taller image is scaled down proportionally, and a shorter one is shown at its own size. The `panel` surface scrolls instead, so it is never clamped.",
-					"title": "Preview Maximum Height",
-					"description": "Greatest image height for a hover."
-				},
-				"quartoWizard.typstPreview.surface": {
-					"order": 25,
-					"scope": "resource",
-					"type": "array",
-					"uniqueItems": true,
-					"items": {
-						"type": "string",
-						"enum": [
-							"panel",
-							"hover"
-						],
-						"enumDescriptions": [
-							"Show the image in a panel beside the editor, which follows the cursor while it is open.",
-							"Show the image when the pointer rests on a block."
-						]
-					},
-					"default": [
-						"panel"
-					],
-					"markdownDescription": "Where the Typst block preview is shown. Name both surfaces to have both. An empty list turns the whole feature off. All three block kinds compile to an image, so every kind works on every surface. The **Quarto Wizard: Preview Typst Block** command opens the panel whatever the list holds, unless it is empty. There is no surface that draws the image inside the document, because the editor does not let an extension change the height of a line.",
-					"title": "Preview Surface",
-					"description": "Where a previewed block is shown."
-				},
-				"quartoWizard.typstPreview.codeLens": {
-					"order": 26,
-					"scope": "resource",
-					"type": "boolean",
-					"default": true,
-					"markdownDescription": "Show a code lens above every Typst block, offering to preview it. Turn it off to keep the editor clear: a document of many examples carries one lens per block. The lens is never shown when `#quartoWizard.typstPreview.surface#` is empty.",
-					"title": "Preview Code Lens",
-					"description": "Offer a preview above every Typst block."
-				}
-			}
-		}
-	}
+  "name": "quarto-wizard",
+  "displayName": "Quarto Wizard",
+  "description": "A Visual Studio Code extension that helps you manage Quarto projects.",
+  "version": "3.6.3",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "publisher": "mcanouil",
+  "author": {
+    "name": "Mickaël CANOUIL",
+    "url": "https://mickael.canouil.fr"
+  },
+  "license": "MIT",
+  "icon": "assets/logo/logo.png",
+  "galleryBanner": {
+    "color": "#333333",
+    "theme": "dark"
+  },
+  "keywords": [
+    "quarto",
+    "markdown",
+    "pandoc",
+    "extension",
+    "lua",
+    "latex",
+    "reveal.js",
+    "html",
+    "typst"
+  ],
+  "categories": [
+    "Programming Languages",
+    "Data Science",
+    "Machine Learning",
+    "Notebooks"
+  ],
+  "pricing": "Free",
+  "homepage": "https://m.canouil.dev/quarto-wizard/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mcanouil/quarto-wizard"
+  },
+  "bugs": {
+    "url": "https://github.com/mcanouil/quarto-wizard/issues"
+  },
+  "sponsor": {
+    "url": "https://github.com/sponsors/mcanouil"
+  },
+  "engines": {
+    "vscode": "^1.109.0"
+  },
+  "activationEvents": [
+    "onLanguage:quarto",
+    "onLanguage:yaml",
+    "workspaceContains:**/*.{qmd,rmd}",
+    "workspaceContains:**/_quarto.{yml,yaml}",
+    "workspaceContains:**/_brand.{yml,yaml}",
+    "workspaceContains:**/_extension.{yml,yaml}",
+    "workspaceContains:**/_schema.{yml,yaml,json}",
+    "workspaceContains:**/_extensions/**/_snippets.json",
+    "onWebviewPanel:quartoWizard.typstPreview",
+    "onUri"
+  ],
+  "main": "./dist/extension",
+  "scripts": {
+    "build:schema": "npx tsc -p packages/schema && node packages/schema/scripts/copy-schemas.mjs",
+    "build:snippets": "npx tsc -p packages/snippets",
+    "build:core": "npx tsc -p packages/core",
+    "build:cli": "npm run build:core && npx webpack -c packages/cli/webpack.config.mjs --mode production",
+    "vscode:prepublish": "npm run build:schema && npm run build:snippets && npm run build:core && npx webpack --mode production && npm run check:bundle",
+    "webpack": "npm run build:schema && npm run build:snippets && npm run build:core && npx webpack --mode development --stats-error-details",
+    "watch": "npm run build:schema && npm run build:snippets && npm run build:core && npx webpack --watch --mode development --stats-error-details",
+    "test-compile": "npm run build:schema && npm run build:snippets && npm run build:core && npx tsc -p ./",
+    "pretest": "npm run test-compile && npm run lint",
+    "test": "vscode-test",
+    "test:watch": "npm run test-compile && vscode-test",
+    "test:manual": "node ./out/test/runTest.js",
+    "test:screenshots": "node --test scripts/screenshots/tests/",
+    "check:bundle": "node scripts/check-bundle.mjs",
+    "lint": "eslint --fix --cache --format unix \"src/**/*.{ts,tsx}\"",
+    "lint:check": "eslint --cache --format unix \"src/**/*.{ts,tsx}\"",
+    "format": "prettier --write \"src/**/*.{ts,tsx}\" \"packages/*/src/**/*.ts\" \"packages/*/tests/**/*.ts\"",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx}\" \"packages/*/src/**/*.ts\" \"packages/*/tests/**/*.ts\"",
+    "sync-metadata": "node scripts/sync-package-metadata.mjs",
+    "docs:api": "node scripts/process-api-docs.mjs && npm run docs:format",
+    "docs:build": "npm run docs:api && cd docs && quarto render",
+    "docs:preview": "npm run docs:api && cd docs && quarto preview",
+    "docs:clean": "rm -rf docs/api docs/_site",
+    "docs:format": "prettier --write \"docs/**/*.{qmd,yml}\"",
+    "docs:screenshots": "npm run webpack && node scripts/screenshots/capture.mjs",
+    "update:deps": "npx npm-check-updates -u --reject @types/vscode,typescript,mocha --workspaces --root && npm install",
+    "prepare": "husky"
+  },
+  "lint-staged": {
+    "{src/**/*.{ts,tsx},packages/*/src/**/*.ts,packages/*/tests/**/*.ts}": "prettier --write"
+  },
+  "overrides": {
+    "@azure/msal-node": "^7.1.2",
+    "diff": "^8.0.3",
+    "serialize-javascript": "^7.0.7",
+    "glob": "^15.0.0",
+    "minimatch": "^11.0.10"
+  },
+  "dependencies": {
+    "@quarto-wizard/core": "*",
+    "@quarto-wizard/schema": "*",
+    "@quarto-wizard/snippets": "*",
+    "js-yaml": "^5.5.0",
+    "minimatch": "^11.0.10",
+    "semver": "^7.8.6"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^26.6.11",
+    "@types/semver": "^7.8.0",
+    "@types/vscode": "1.109.0",
+    "@vscode/test-cli": "^0.0.15",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^4.1.1",
+    "eslint": "^10.16.0",
+    "eslint-formatter-unix": "^9.0.1",
+    "eslint-plugin-tsdoc": "^0.5.4",
+    "glob": "^15.0.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.3",
+    "lru-cache": "^11.5.4",
+    "mocha": "^11.7.6",
+    "playwright-core": "^1.65.2",
+    "prettier": "^3.10.2",
+    "ts-loader": "^9.6.2",
+    "typedoc": "^0.28.20",
+    "typedoc-plugin-markdown": "^4.14.1",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "webpack": "^5.113.0",
+    "webpack-cli": "^7.3.1"
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "The Typst preview is off in an untrusted workspace, because it runs the Typst compiler over the content of the workspace. The registry address and the two install confirmation settings are read from your own settings rather than from the workspace. Every other feature works.",
+      "restrictedConfigurations": [
+        "quartoWizard.registry.url",
+        "quartoWizard.ask.trustAuthors",
+        "quartoWizard.ask.confirmInstall"
+      ]
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "quartoWizard.installExtension",
+        "title": "Install Extensions",
+        "shortTitle": "Install",
+        "icon": "$(add)",
+        "category": "Quarto Wizard",
+        "description": "Opens the extension browser to browse and install Quarto extensions from the registry."
+      },
+      {
+        "command": "quartoWizard.useTemplate",
+        "title": "Use Template",
+        "shortTitle": "Quarto Use Template",
+        "icon": "$(new-file)",
+        "category": "Quarto Wizard",
+        "description": "Opens the template browser to select and install Quarto templates."
+      },
+      {
+        "command": "quartoWizard.useBrand",
+        "title": "Use Brand",
+        "shortTitle": "Use Brand",
+        "icon": "$(symbol-color)",
+        "category": "Quarto Wizard",
+        "description": "Download and apply a Quarto brand to your project."
+      },
+      {
+        "command": "quartoWizard.showOutput",
+        "title": "Show Quarto Wizard Log Output",
+        "shortTitle": "Show Log",
+        "icon": "$(output)",
+        "category": "Quarto Wizard",
+        "description": "Displays the extension's output log for debugging and troubleshooting."
+      },
+      {
+        "command": "quartoWizard.clearRecent",
+        "title": "Clear Recently Installed Extensions",
+        "shortTitle": "Clear Recent",
+        "icon": "$(clear-all)",
+        "category": "Quarto Wizard",
+        "description": "Clears the list of recently installed extensions and templates."
+      },
+      {
+        "command": "quartoWizard.clearCache",
+        "title": "Clear Extension Cache",
+        "shortTitle": "Clear Cache",
+        "icon": "$(trash)",
+        "category": "Quarto Wizard",
+        "description": "Clears the cached registry data to force a fresh download."
+      },
+      {
+        "command": "quartoWizard.newQuartoReprex",
+        "title": "Quarto Reproducible Document",
+        "icon": "$(new-file)",
+        "category": "Quarto Wizard",
+        "description": "Creates a new reproducible example document for R, Python, or Julia."
+      },
+      {
+        "command": "quartoWizard.getExtensionsDetails",
+        "title": "Get Extensions Details",
+        "category": "Quarto Wizard",
+        "description": "Retrieves detailed information about extensions in the current workspace."
+      },
+      {
+        "command": "quartoWizard.extensionsInstalled.refresh",
+        "title": "Refresh Installed Extensions",
+        "shortTitle": "Refresh",
+        "icon": "$(refresh)",
+        "category": "Quarto Wizard",
+        "description": "Reload the list of installed extensions in the Explorer View."
+      },
+      {
+        "command": "quartoWizard.extensionsInstalled.openSource",
+        "title": "Open Extension Source",
+        "shortTitle": "Open Source",
+        "icon": "$(link-external)",
+        "category": "Quarto Wizard",
+        "description": "Open the extension's source (GitHub, URL, registry, or local folder)."
+      },
+      {
+        "command": "quartoWizard.extensionsInstalled.reinstall",
+        "title": "Reinstall Extension",
+        "shortTitle": "Reinstall",
+        "icon": "$(sync)",
+        "category": "Quarto Wizard",
+        "description": "Reinstall the extension from its original source."
+      },
+      {
+        "command": "quartoWizard.extensionsInstalled.changeUpdateSource",
+        "title": "Change Update Source",
+        "shortTitle": "Change Update Source",
+        "icon": "$(git-branch)",
+        "category": "Quarto Wizard",
+        "description": "Switch the extension between following the latest tag and following the default branch."
+      },
+      {
+        "command": "quartoWizard.extensionsInstalled.update",
+        "title": "Update Extension",
+        "shortTitle": "Update",
+        "icon": "$(cloud-download)",
+        "category": "Quarto Wizard",
+        "description": "Update a specific extension to its latest version."
+      },
+      {
+        "command": "quartoWizard.extensionsInstalled.remove",
+        "title": "Remove Extension",
+        "shortTitle": "Remove",
+        "icon": "$(remove)",
+        "category": "Quarto Wizard",
+        "description": "Remove a specific extension from the workspace."
+      },
+      {
+        "command": "quartoWizard.extensionsInstalled.revealInExplorer",
+        "title": "Reveal in Explorer View",
+        "shortTitle": "Reveal in Explorer",
+        "icon": "$(folder-opened)",
+        "category": "Quarto Wizard",
+        "description": "Open the extension's folder in the file explorer."
+      },
+      {
+        "command": "quartoWizard.extensionsInstalled.updateAll",
+        "title": "Update All Extensions",
+        "shortTitle": "Update All",
+        "icon": "$(cloud-download)",
+        "category": "Quarto Wizard",
+        "description": "Update all outdated extensions in the workspace."
+      },
+      {
+        "command": "quartoWizard.extensionsInstalled.removeMultiple",
+        "title": "Remove Multiple Extensions",
+        "shortTitle": "Remove Multiple",
+        "icon": "$(trash)",
+        "category": "Quarto Wizard",
+        "description": "Select and remove multiple extensions at once."
+      },
+      {
+        "command": "quartoWizard.extensionsInstalled.hideProject",
+        "title": "Hide Project",
+        "shortTitle": "Hide",
+        "icon": "$(eye-closed)",
+        "category": "Quarto Wizard",
+        "description": "Hide the project from the Extensions Installed view."
+      },
+      {
+        "command": "quartoWizard.detectedProjects.select",
+        "title": "Select Projects to Show",
+        "shortTitle": "Select Projects",
+        "icon": "$(eye)",
+        "category": "Quarto Wizard",
+        "description": "Choose which detected projects the Extensions Installed view shows."
+      },
+      {
+        "command": "quartoWizard.detectedProjects.saveToSettings",
+        "title": "Save to Workspace Settings",
+        "shortTitle": "Save",
+        "icon": "$(save)",
+        "category": "Quarto Wizard",
+        "description": "Save the current project visibility to the workspace settings."
+      },
+      {
+        "command": "quartoWizard.extensionsInstalled.insertSnippet",
+        "title": "Insert Snippet",
+        "shortTitle": "Insert",
+        "icon": "$(insert)",
+        "category": "Quarto Wizard",
+        "description": "Insert the selected snippet at the cursor position in the active editor."
+      },
+      {
+        "command": "quartoWizard.setGitHubToken",
+        "title": "Set GitHub Token (Manual)",
+        "shortTitle": "Set Token",
+        "icon": "$(key)",
+        "category": "Quarto Wizard",
+        "description": "Manually set a GitHub personal access token for authentication."
+      },
+      {
+        "command": "quartoWizard.signInWithGitHubSession",
+        "title": "Sign In with GitHub Session",
+        "shortTitle": "Sign In",
+        "icon": "$(sign-in)",
+        "category": "Quarto Wizard",
+        "description": "Authorise Quarto Wizard to use your VSCode GitHub session for private repositories."
+      },
+      {
+        "command": "quartoWizard.clearGitHubAuth",
+        "title": "Clear GitHub Authentication",
+        "shortTitle": "Clear Auth",
+        "icon": "$(key)",
+        "category": "Quarto Wizard",
+        "description": "Remove the manually set GitHub token and revoke Quarto Wizard's use of the VSCode GitHub session."
+      },
+      {
+        "command": "quartoWizard.installExtensionFromRegistry",
+        "title": "Install Extension from Registry",
+        "shortTitle": "From Registry",
+        "icon": "$(cloud-download)",
+        "category": "Quarto Wizard",
+        "description": "Install an extension by entering its registry identifier."
+      },
+      {
+        "command": "quartoWizard.installExtensionFromURL",
+        "title": "Install Extension from URL",
+        "shortTitle": "From URL",
+        "icon": "$(link)",
+        "category": "Quarto Wizard",
+        "description": "Install an extension from a direct URL to a .zip or .tar.gz archive."
+      },
+      {
+        "command": "quartoWizard.installExtensionFromGitHub",
+        "title": "Install Extension from GitHub",
+        "shortTitle": "From GitHub",
+        "icon": "$(github)",
+        "category": "Quarto Wizard",
+        "description": "Install an extension from a GitHub repository (owner/repo or owner/repo@version)."
+      },
+      {
+        "command": "quartoWizard.installExtensionFromLocal",
+        "title": "Install Extension from Local",
+        "shortTitle": "From Local",
+        "icon": "$(folder)",
+        "category": "Quarto Wizard",
+        "description": "Install extension(s) from a local directory or archive file."
+      },
+      {
+        "command": "quartoWizard.previewTypstBlock",
+        "title": "Preview Typst Block",
+        "shortTitle": "Preview Typst",
+        "icon": "$(preview)",
+        "category": "Quarto Wizard",
+        "description": "Compile the Typst block under the cursor and show it in a panel."
+      },
+      {
+        "command": "quartoWizard.refreshTypstPreview",
+        "title": "Refresh Typst Preview",
+        "shortTitle": "Refresh Typst",
+        "icon": "$(refresh)",
+        "category": "Quarto Wizard",
+        "description": "Compile the Typst preview again, ignoring the image it holds, the metadata files it read and the brand mode you selected."
+      },
+      {
+        "command": "quartoWizard.toggleTypstBrandMode",
+        "title": "Switch Typst Preview Brand Mode",
+        "shortTitle": "Switch Brand Mode",
+        "icon": "$(color-mode)",
+        "category": "Quarto Wizard",
+        "description": "Show the other side of the brand in the Typst preview of a {typst} cell."
+      },
+      {
+        "command": "quartoWizard.copyTypstPreviewSource",
+        "title": "Copy Typst Preview Source",
+        "shortTitle": "Copy Typst Source",
+        "icon": "$(clippy)",
+        "category": "Quarto Wizard",
+        "description": "Copy the exact source the Typst preview compiled to the clipboard."
+      }
+    ],
+    "submenus": [
+      {
+        "id": "quartoWizard.menu",
+        "label": "Quarto Wizard"
+      }
+    ],
+    "menus": {
+      "file/newFile": [
+        {
+          "command": "quartoWizard.newQuartoReprex",
+          "group": "Quarto"
+        },
+        {
+          "command": "quartoWizard.useTemplate",
+          "group": "Quarto"
+        }
+      ],
+      "explorer/context": [
+        {
+          "submenu": "quartoWizard.menu",
+          "group": "2_execution"
+        },
+        {
+          "command": "quartoWizard.installExtensionFromLocal",
+          "when": "explorerResourceIsFolder || resourceExtname == .zip || resourceExtname == .gz || resourceExtname == .tgz",
+          "group": "2_execution"
+        }
+      ],
+      "editor/context": [
+        {
+          "submenu": "quartoWizard.menu",
+          "group": "quartoWizard"
+        }
+      ],
+      "quartoWizard.menu": [
+        {
+          "command": "quartoWizard.installExtension",
+          "group": "quartoWizard@1"
+        },
+        {
+          "command": "quartoWizard.useTemplate",
+          "group": "quartoWizard@2"
+        },
+        {
+          "command": "quartoWizard.newQuartoReprex",
+          "group": "quartoWizard@3"
+        },
+        {
+          "command": "quartoWizard.showOutput",
+          "group": "quartoWizard@4"
+        },
+        {
+          "command": "quartoWizard.clearRecent",
+          "group": "quartoWizard@5"
+        },
+        {
+          "command": "quartoWizard.clearCache",
+          "group": "quartoWizard@6"
+        },
+        {
+          "command": "quartoWizard.previewTypstBlock",
+          "when": "editorLangId == quarto",
+          "group": "quartoWizard@7"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "quartoWizard.detectedProjects.select",
+          "when": "view == quartoWizard.detectedProjects",
+          "group": "navigation"
+        },
+        {
+          "command": "quartoWizard.detectedProjects.saveToSettings",
+          "when": "view == quartoWizard.detectedProjects",
+          "group": "1_save"
+        },
+        {
+          "command": "quartoWizard.installExtension",
+          "when": "view == quartoWizard.extensionsInstalled",
+          "group": "navigation@1"
+        },
+        {
+          "command": "quartoWizard.useTemplate",
+          "when": "view == quartoWizard.extensionsInstalled",
+          "group": "navigation@2"
+        },
+        {
+          "command": "quartoWizard.extensionsInstalled.updateAll",
+          "when": "view == quartoWizard.extensionsInstalled",
+          "group": "navigation@3"
+        },
+        {
+          "command": "quartoWizard.extensionsInstalled.refresh",
+          "when": "view == quartoWizard.extensionsInstalled",
+          "group": "navigation@4"
+        },
+        {
+          "command": "quartoWizard.signInWithGitHubSession",
+          "when": "view == quartoWizard.extensionsInstalled && quartoWizard.extensionsInstalled.updateCheck == registry",
+          "group": "navigation@5"
+        },
+        {
+          "command": "quartoWizard.showOutput",
+          "when": "view == quartoWizard.extensionsInstalled && quartoWizard.extensionsInstalled.updateCheck =~ /^(failed|registrySignedIn)$/",
+          "group": "navigation@5"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "quartoWizard.installExtension",
+          "when": "view == quartoWizard.extensionsInstalled && viewItem =~ /^quartoExtensionWorkspaceFolder(:[^:]+)*:install(:|$)/",
+          "group": "inline@1"
+        },
+        {
+          "command": "quartoWizard.useTemplate",
+          "when": "view == quartoWizard.extensionsInstalled && viewItem =~ /^quartoExtensionWorkspaceFolder(:[^:]+)*:template(:|$)/",
+          "group": "inline@2"
+        },
+        {
+          "command": "quartoWizard.extensionsInstalled.removeMultiple",
+          "when": "view == quartoWizard.extensionsInstalled && viewItem =~ /^quartoExtensionWorkspaceFolder(:[^:]+)*:removeMultiple(:|$)/",
+          "group": "inline@3"
+        },
+        {
+          "command": "quartoWizard.extensionsInstalled.hideProject",
+          "when": "view == quartoWizard.extensionsInstalled && viewItem =~ /^quartoExtensionWorkspaceFolder(:[^:]+)*:hide(:|$)/",
+          "group": "inline@4"
+        },
+        {
+          "command": "quartoWizard.extensionsInstalled.hideProject",
+          "when": "view == quartoWizard.extensionsInstalled && viewItem =~ /^quartoExtensionWorkspaceFolder(:[^:]+)*:hide(:|$)/",
+          "group": "navigation@5"
+        },
+        {
+          "command": "quartoWizard.extensionsInstalled.update",
+          "when": "view == quartoWizard.extensionsInstalled && viewItem =~ /^quartoExtensionItem(:[^:]+)*:update(:|$)/",
+          "group": "inline@3"
+        },
+        {
+          "command": "quartoWizard.extensionsInstalled.reinstall",
+          "when": "view == quartoWizard.extensionsInstalled && viewItem =~ /^quartoExtensionItem(:[^:]+)*:reinstall(:|$)/ && !(viewItem =~ /^quartoExtensionItem(:[^:]+)*:update(:|$)/)",
+          "group": "inline@3"
+        },
+        {
+          "command": "quartoWizard.extensionsInstalled.remove",
+          "when": "view == quartoWizard.extensionsInstalled && viewItem =~ /^quartoExtensionItem(:[^:]+)*:remove(:|$)/",
+          "group": "inline@4"
+        },
+        {
+          "command": "quartoWizard.extensionsInstalled.openSource",
+          "when": "view == quartoWizard.extensionsInstalled && viewItem =~ /^quartoExtensionItem(:[^:]+)*:openSource(:|$)/",
+          "group": "inline@5"
+        },
+        {
+          "command": "quartoWizard.extensionsInstalled.update",
+          "when": "view == quartoWizard.extensionsInstalled && viewItem =~ /^quartoExtensionItem(:[^:]+)*:update(:|$)/",
+          "group": "navigation@1"
+        },
+        {
+          "command": "quartoWizard.extensionsInstalled.reinstall",
+          "when": "view == quartoWizard.extensionsInstalled && viewItem =~ /^quartoExtensionItem(:[^:]+)*:reinstall(:|$)/",
+          "group": "navigation@1"
+        },
+        {
+          "command": "quartoWizard.extensionsInstalled.changeUpdateSource",
+          "when": "view == quartoWizard.extensionsInstalled && viewItem =~ /^quartoExtensionItem(:[^:]+)*:changeSource(:|$)/",
+          "group": "navigation@2"
+        },
+        {
+          "command": "quartoWizard.extensionsInstalled.remove",
+          "when": "view == quartoWizard.extensionsInstalled && viewItem =~ /^quartoExtensionItem(:[^:]+)*:remove(:|$)/",
+          "group": "navigation@3"
+        },
+        {
+          "command": "quartoWizard.extensionsInstalled.openSource",
+          "when": "view == quartoWizard.extensionsInstalled && viewItem =~ /^quartoExtensionItem(:[^:]+)*:openSource(:|$)/",
+          "group": "navigation@4"
+        },
+        {
+          "command": "quartoWizard.extensionsInstalled.revealInExplorer",
+          "when": "view == quartoWizard.extensionsInstalled && viewItem =~ /^quartoExtensionItem(:[^:]+)*:reveal(:|$)/",
+          "group": "navigation@5"
+        },
+        {
+          "command": "quartoWizard.extensionsInstalled.insertSnippet",
+          "when": "view == quartoWizard.extensionsInstalled && viewItem == quartoSnippetItem",
+          "group": "inline@1"
+        },
+        {
+          "command": "quartoWizard.extensionsInstalled.insertSnippet",
+          "when": "view == quartoWizard.extensionsInstalled && viewItem == quartoSnippetItem",
+          "group": "navigation@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "quartoWizard.previewTypstBlock",
+          "when": "editorLangId == quarto"
+        },
+        {
+          "command": "quartoWizard.extensionsInstalled.openSource",
+          "when": "false"
+        },
+        {
+          "command": "quartoWizard.extensionsInstalled.reinstall",
+          "when": "false"
+        },
+        {
+          "command": "quartoWizard.extensionsInstalled.changeUpdateSource",
+          "when": "false"
+        },
+        {
+          "command": "quartoWizard.extensionsInstalled.update",
+          "when": "false"
+        },
+        {
+          "command": "quartoWizard.extensionsInstalled.remove",
+          "when": "false"
+        },
+        {
+          "command": "quartoWizard.extensionsInstalled.refresh",
+          "when": "false"
+        },
+        {
+          "command": "quartoWizard.getExtensionsDetails",
+          "when": "false"
+        },
+        {
+          "command": "quartoWizard.extensionsInstalled.revealInExplorer",
+          "when": "false"
+        },
+        {
+          "command": "quartoWizard.extensionsInstalled.insertSnippet",
+          "when": "false"
+        },
+        {
+          "command": "quartoWizard.extensionsInstalled.hideProject",
+          "when": "false"
+        }
+      ]
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "quarto-wizard-explorer",
+          "title": "Quarto Wizard",
+          "icon": "assets/logo/logo.svg",
+          "contextualTitle": "Quarto Wizard",
+          "when": "workspaceFolderCount >= 1"
+        }
+      ]
+    },
+    "walkthroughs": [
+      {
+        "id": "quartoWizard.gettingStarted",
+        "title": "Getting Started with Quarto Wizard",
+        "description": "Learn how to manage Quarto extensions and templates",
+        "steps": [
+          {
+            "id": "welcome",
+            "title": "Welcome to Quarto Wizard",
+            "description": "Browse, install and manage Quarto extensions, templates and brands without leaving your editor.",
+            "media": {
+              "markdown": "assets/walkthroughs/welcome.md"
+            }
+          },
+          {
+            "id": "signIn",
+            "title": "Sign In to GitHub",
+            "description": "Check GitHub for new extension tags and reach private repositories.\n[Open Documentation](https://m.canouil.dev/quarto-wizard/getting-started/installation.html#optional-github-authentication)",
+            "media": {
+              "markdown": "assets/walkthroughs/sign-in.md"
+            },
+            "completionEvents": [
+              "onCommand:quartoWizard.signInWithGitHubSession"
+            ]
+          },
+          {
+            "id": "installExtension",
+            "title": "Install Extensions",
+            "description": "Install extensions from the registry, GitHub, a URL or a local path.\n[Open Documentation](https://m.canouil.dev/quarto-wizard/getting-started/installing-extensions.html)",
+            "media": {
+              "markdown": "assets/walkthroughs/install-extension.md"
+            },
+            "completionEvents": [
+              "onCommand:quartoWizard.installExtension"
+            ]
+          },
+          {
+            "id": "exploreView",
+            "title": "Manage Installed Extensions",
+            "description": "View, update and remove extensions from the Explorer View.\n[Open Documentation](https://m.canouil.dev/quarto-wizard/getting-started/explorer-view.html)",
+            "media": {
+              "markdown": "assets/walkthroughs/explorer-view.md"
+            },
+            "completionEvents": [
+              "onView:quartoWizard.extensionsInstalled"
+            ]
+          },
+          {
+            "id": "writeWithExtensions",
+            "title": "Write with Extensions",
+            "description": "Insert extension snippets and preview Typst blocks.\n[Open Documentation](https://m.canouil.dev/quarto-wizard/getting-started/typst-preview.html)",
+            "media": {
+              "markdown": "assets/walkthroughs/write-with-extensions.md"
+            },
+            "completionEvents": [
+              "onCommand:quartoWizard.extensionsInstalled.insertSnippet"
+            ]
+          },
+          {
+            "id": "useTemplate",
+            "title": "Use Templates",
+            "description": "Start a document from a template.\n[Open Documentation](https://m.canouil.dev/quarto-wizard/getting-started/using-templates.html)",
+            "media": {
+              "markdown": "assets/walkthroughs/use-template.md"
+            },
+            "completionEvents": [
+              "onCommand:quartoWizard.useTemplate"
+            ]
+          },
+          {
+            "id": "useBrand",
+            "title": "Use a Brand",
+            "description": "Download a brand into your project.\n[Open Documentation](https://m.canouil.dev/quarto-wizard/getting-started/installing-extensions.html#using-brands)",
+            "media": {
+              "markdown": "assets/walkthroughs/use-brand.md"
+            },
+            "completionEvents": [
+              "onCommand:quartoWizard.useBrand"
+            ]
+          },
+          {
+            "id": "createReprex",
+            "title": "Create Reproducible Documents",
+            "description": "Generate a reproducible example for R, Python or Julia.\n[Open Documentation](https://m.canouil.dev/quarto-wizard/getting-started/reproducible-docs.html)",
+            "media": {
+              "markdown": "assets/walkthroughs/reprex.md"
+            },
+            "completionEvents": [
+              "onCommand:quartoWizard.newQuartoReprex"
+            ]
+          },
+          {
+            "id": "browseDirectory",
+            "title": "Browse Extensions Directory",
+            "description": "Explore the full catalogue with filtering and search.\n[Open Extensions Directory](https://m.canouil.dev/quarto-extensions/)",
+            "media": {
+              "markdown": "assets/walkthroughs/browse-directory.md"
+            },
+            "completionEvents": [
+              "onLink:https://m.canouil.dev/quarto-extensions/*"
+            ]
+          }
+        ]
+      }
+    ],
+    "viewsWelcome": [
+      {
+        "view": "quartoWizard.extensionsInstalled",
+        "contents": "No Quarto extensions installed.\n[Install Extensions](command:quartoWizard.installExtension)\n[Use Template](command:quartoWizard.useTemplate)\n[Use Brand](command:quartoWizard.useBrand)\n[Browse Extensions Directory](https://m.canouil.dev/quarto-extensions/)\n\nLearn more: [Documentation](https://m.canouil.dev/quarto-wizard/) | [Credits](https://m.canouil.dev/quarto-wizard/credits.html)"
+      }
+    ],
+    "views": {
+      "quarto-wizard-explorer": [
+        {
+          "id": "quartoWizard.detectedProjects",
+          "type": "tree",
+          "name": "Detected Projects",
+          "icon": "assets/logo/logo.svg",
+          "contextualTitle": "Quarto Wizard Detected Projects",
+          "visibility": "collapsed",
+          "when": "workspaceFolderCount >= 1"
+        },
+        {
+          "id": "quartoWizard.extensionsInstalled",
+          "type": "tree",
+          "name": "Extensions Installed",
+          "icon": "assets/logo/logo.svg",
+          "contextualTitle": "Quarto Wizard Extensions Installed",
+          "visibility": "visible",
+          "when": "workspaceFolderCount >= 1"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Quarto Wizard",
+      "properties": {
+        "quartoWizard.ask.trustAuthors": {
+          "order": 1,
+          "scope": "resource",
+          "type": "string",
+          "enum": [
+            "never",
+            "ask"
+          ],
+          "enumDescriptions": [
+            "Always trust authors without prompting",
+            "Ask for confirmation each time"
+          ],
+          "default": "ask",
+          "markdownDescription": "Ask for confirmation before trusting an extension author. `ask` to ask for confirmation, `never` to always confirm and never ask again.",
+          "title": "Trust Authors",
+          "description": "Prompt before trusting authors."
+        },
+        "quartoWizard.ask.confirmInstall": {
+          "order": 2,
+          "scope": "resource",
+          "type": "string",
+          "enum": [
+            "never",
+            "ask"
+          ],
+          "enumDescriptions": [
+            "Install without prompting",
+            "Ask for confirmation each time"
+          ],
+          "default": "ask",
+          "markdownDescription": "Ask for confirmation before installing an extension. `ask` to ask for confirmation, `never` to always confirm and never ask again.",
+          "title": "Confirm Installation",
+          "description": "Prompt before installing."
+        },
+        "quartoWizard.install.updateSource": {
+          "order": 3,
+          "scope": "resource",
+          "type": "string",
+          "enum": [
+            "latestTag",
+            "defaultBranch"
+          ],
+          "enumDescriptions": [
+            "Follow the latest version tag of the repository",
+            "Follow the head of the default branch"
+          ],
+          "default": "latestTag",
+          "markdownDescription": "What updates of a new GitHub install follow. `latestTag` installs the latest version tag and updates when a newer tag appears. `defaultBranch` installs the head of the default branch and updates when the branch moves. Use Change Update Source on an installed extension to switch it later.",
+          "title": "Update Source",
+          "description": "What updates of a new install follow."
+        },
+        "quartoWizard.cache.ttlMinutes": {
+          "order": 10,
+          "scope": "resource",
+          "type": "number",
+          "minimum": 1,
+          "maximum": 1440,
+          "default": 30,
+          "markdownDescription": "Cache duration for extension registry data in minutes. Lower values fetch fresher data but increase network requests. Default is 30 minutes.",
+          "title": "Cache Duration",
+          "description": "Cache duration in minutes."
+        },
+        "quartoWizard.registry.url": {
+          "order": 11,
+          "scope": "resource",
+          "type": "string",
+          "format": "uri",
+          "default": "https://m.canouil.dev/quarto-extensions/extensions.json",
+          "markdownDescription": "URL to the Quarto extensions registry JSON file. Change this to use a custom registry. See [`RawRegistryEntry`](https://m.canouil.dev/quarto-wizard/api/core/types.html#rawregistryentry) in the API reference for the expected JSON schema.",
+          "title": "Registry URL",
+          "description": "Custom registry URL."
+        },
+        "quartoWizard.projectVisibility": {
+          "order": 13,
+          "scope": "resource",
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "default": {},
+          "markdownDescription": "Which detected Quarto projects the extension shows. Each key is a folder path relative to the workspace folder, with `.` for the folder itself. A value of `false` hides that project and `true` shows it. Projects that are not listed use their default: hidden when `.quartoignore` excludes them or when they come from an installed extension with a source.",
+          "title": "Project Visibility",
+          "description": "Show or hide detected Quarto projects."
+        },
+        "quartoWizard.lint.unknownAttributes": {
+          "order": 12,
+          "scope": "resource",
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Report inline attributes not declared by any installed extension schema as `Unknown attribute`. Disabled by default: Quarto Wizard has no built-in schema for Quarto/Pandoc/revealjs internals (for example `width` on `.column`), so this would flag many valid attributes. Enable only when authoring against extensions whose `_schema.yml` declares a complete attribute set.",
+          "title": "Report Unknown Attributes",
+          "description": "Flag inline attributes absent from extension schemas."
+        },
+        "quartoWizard.typstPreview.foreground": {
+          "order": 20,
+          "scope": "resource",
+          "type": "string",
+          "default": "auto",
+          "markdownDescription": "Text colour for the Typst block preview. `auto` derives a colour from the active colour theme kind, because the editor does not expose the colour values themselves. `none` injects nothing, so Typst uses its own default of black. Any other value is a Typst colour expression used as it is, for example `luma(80%)` or `rgb(\"#ff9800\")`. The colour is injected above the block, so a `#set text(fill: ...)` inside the block wins. Applies to a plain `typst` block and to a `{=typst}` raw block only, because a `{typst}` cell carries its own colour options.",
+          "title": "Preview Text Colour",
+          "description": "Text colour injected above a previewed block."
+        },
+        "quartoWizard.typstPreview.background": {
+          "order": 21,
+          "scope": "resource",
+          "type": "string",
+          "default": "auto",
+          "markdownDescription": "Page colour for the Typst block preview. `auto` leaves the page transparent, so the editor or panel background shows through and follows a theme change with no recompile. `none` injects nothing, so Typst uses its own default of white. Any other value is a Typst colour expression used as it is, for example `rgb(\"#1e1e1e\")`. Applies to a plain `typst` block and to a `{=typst}` raw block only.",
+          "title": "Preview Page Colour",
+          "description": "Page colour injected above a previewed block."
+        },
+        "quartoWizard.typstPreview.timeoutMs": {
+          "order": 22,
+          "scope": "resource",
+          "type": "number",
+          "minimum": 1000,
+          "maximum": 300000,
+          "default": 20000,
+          "markdownDescription": "How long one Typst compile may run, in milliseconds. The default of 20000 covers a first-use package download, which is by far the slowest compile a preview makes. Raise it on a slow connection, and lower it to fail faster when no package is ever downloaded.",
+          "title": "Preview Timeout",
+          "description": "Time limit for one preview compile."
+        },
+        "quartoWizard.typstPreview.debounceMs": {
+          "order": 23,
+          "scope": "resource",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 5000,
+          "default": 300,
+          "markdownDescription": "How long the Typst block preview waits after an edit before it compiles again, in milliseconds. Raise it when a block is slow to compile and the preview gets in the way of typing. `0` compiles on every keystroke. Moving the cursor to another block is not an edit and always updates after 250 milliseconds, and saving the document compiles at once.",
+          "title": "Preview Debounce Delay",
+          "description": "Delay between an edit and the next preview compile."
+        },
+        "quartoWizard.typstPreview.maxHeight": {
+          "order": 24,
+          "scope": "resource",
+          "type": "number",
+          "minimum": 20,
+          "maximum": 4000,
+          "default": 200,
+          "markdownDescription": "The greatest height of the image a hover shows, in the points Typst writes into the image. A taller image is scaled down proportionally, and a shorter one is shown at its own size. The `panel` surface scrolls instead, so it is never clamped.",
+          "title": "Preview Maximum Height",
+          "description": "Greatest image height for a hover."
+        },
+        "quartoWizard.typstPreview.surface": {
+          "order": 25,
+          "scope": "resource",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "panel",
+              "hover"
+            ],
+            "enumDescriptions": [
+              "Show the image in a panel beside the editor, which follows the cursor while it is open.",
+              "Show the image when the pointer rests on a block."
+            ]
+          },
+          "default": [
+            "panel"
+          ],
+          "markdownDescription": "Where the Typst block preview is shown. Name both surfaces to have both. An empty list turns the whole feature off. All three block kinds compile to an image, so every kind works on every surface. The **Quarto Wizard: Preview Typst Block** command opens the panel whatever the list holds, unless it is empty. There is no surface that draws the image inside the document, because the editor does not let an extension change the height of a line.",
+          "title": "Preview Surface",
+          "description": "Where a previewed block is shown."
+        },
+        "quartoWizard.typstPreview.codeLens": {
+          "order": 26,
+          "scope": "resource",
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Show a code lens above every Typst block, offering to preview it. Turn it off to keep the editor clear: a document of many examples carries one lens per block. The lens is never shown when `#quartoWizard.typstPreview.surface#` is empty.",
+          "title": "Preview Code Lens",
+          "description": "Offer a preview above every Typst block."
+        }
+      }
+    }
+  }
 }
