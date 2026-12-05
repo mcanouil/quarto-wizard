@@ -130,19 +130,18 @@ function readUserConfig(file: string, warnings: string[]): Record<string, unknow
 
 /**
  * Loads the nearest `.quarto-wizard.yml`.
- *
- * @throws CliError when the file cannot be read or is not valid.
+ * A file that cannot be read or is not valid gives one warning that names the file, and the default policy.
  */
 export function loadProject(startDir: string): ProjectConfig {
 	try {
 		return loadProjectConfig(startDir);
 	} catch (error) {
-		throw new CliError(
-			(error as Error).message,
-			ExitCode.Error,
-			"Fix the .quarto-wizard.yml file, or remove it.",
-			"PROJECT_CONFIG_INVALID",
-		);
+		return {
+			path: null,
+			update: { ...DEFAULT_UPDATE_POLICY, include: [], exclude: [] },
+			directories: [],
+			warnings: [`${(error as Error).message} The default update policy applies.`],
+		};
 	}
 }
 
@@ -156,7 +155,7 @@ function userValue(raw: Record<string, unknown>, section: string, key: string): 
  * The order is flag, environment variable, project file (update policy only), user file, default.
  * The registry URL, the cache TTL and the confirmation setting never come from the project file.
  *
- * @throws CliError when the user file, the trusted authors file or the project file cannot be read or is not valid YAML.
+ * @throws CliError when the user file or the trusted authors file cannot be read or is not valid YAML.
  */
 export function resolveSettings(io: CliIO, startDir: string, flags: UpdateFlags = {}): Settings {
 	const warnings: string[] = [];

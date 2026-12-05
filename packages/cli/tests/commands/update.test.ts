@@ -495,12 +495,15 @@ describe("update: policy", () => {
 		expect(manifestVersion(b, "acme/one")).toBe("1.1.0");
 	});
 
-	it("an invalid .quarto-wizard.yml is an error before any check", async () => {
+	it("an invalid .quarto-wizard.yml gives one warning and the default policy", async () => {
 		writeExtension(project, "acme/one", "1.0.0", "acme/quarto-one@v1.0.0");
 		fs.writeFileSync(path.join(project, ".quarto-wizard.yml"), "update: [unclosed\n");
 		const check = fakeCheck({});
-		expect(await run(["update"], pipe().io, command({ checkForUpdates: check }))).toBe(ExitCode.Error);
-		expect(check).not.toHaveBeenCalled();
+		const fake = pipe();
+		expect(await run(["update"], fake.io, command({ checkForUpdates: check }))).toBe(0);
+		expect(check).toHaveBeenCalled();
+		expect(fake.stderr().split("update: [unclosed").length - 1).toBeLessThanOrEqual(1);
+		expect(fake.stderr()).toContain(".quarto-wizard.yml");
 	});
 });
 

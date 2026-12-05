@@ -81,14 +81,11 @@ describe("resolveSettings", () => {
 		expect(warnings.some((warning) => warning.includes("trust"))).toBe(true);
 	});
 
-	it("invalid YAML in the project file is a CliError with its own code", () => {
+	it("invalid YAML in the project file gives a warning and the default policy", () => {
 		projectFile("update: [\n");
-		expect(() => settingsWith()).toThrow(
-			expect.objectContaining({
-				code: "PROJECT_CONFIG_INVALID",
-				message: expect.stringContaining(".quarto-wizard.yml"),
-			}),
-		);
+		const settings = settingsWith();
+		expect(settings.update.value.strategy).toBe("all");
+		expect(settings.warnings.some((warning) => warning.includes(".quarto-wizard.yml"))).toBe(true);
 	});
 
 	it("trust.authors of config.yml is part of trustedAuthors", () => {
