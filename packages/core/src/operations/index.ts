@@ -25,6 +25,7 @@ export {
 	type UpdateCheckSource,
 	type UpdateInfo,
 	type RepositoryFailure,
+	type ExtensionFailure,
 	type UpdateCheckFailure,
 	type UpdateCheckResult,
 	type UpdateCheckOptions,
