@@ -236,7 +236,16 @@ export function discoverInstalledExtensionsSync(
 			const topPath = path.join(extensionsDir, topEntry.name);
 
 			// Check if this is an extension without owner (has manifest directly)
-			const directManifest = readManifest(topPath);
+			let directManifest: ReturnType<typeof readManifest>;
+			try {
+				directManifest = readManifest(topPath);
+			} catch {
+				// An unparseable manifest hides this folder only, and never the other extensions.
+				if (options.includeInvalid) {
+					results.push(toInvalidExtension({ owner: null, name: topEntry.name }, topPath));
+				}
+				continue;
+			}
 			if (directManifest) {
 				results.push(
 					toInstalledExtension(

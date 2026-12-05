@@ -132,6 +132,20 @@ describe("discovery.ts", () => {
 			expect(extensions[0].id.name).toBe("broken");
 		});
 
+		it("keeps the other extensions when an ownerless manifest cannot be parsed", async () => {
+			createExtension("quarto-ext", "lightbox", "title: Lightbox\nversion: 1.0.0\n");
+			createExtension(null, "broken", "title: [\n");
+
+			const byDefault = await discoverInstalledExtensions(tempDir);
+			expect(byDefault.map((e) => e.id.name)).toEqual(["lightbox"]);
+
+			const all = await discoverInstalledExtensions(tempDir, { includeInvalid: true });
+			expect(all.map((e) => [e.id.owner, e.id.name, e.invalid ?? false])).toEqual([
+				[null, "broken", true],
+				["quarto-ext", "lightbox", false],
+			]);
+		});
+
 		it("excludes invalid extensions by default", async () => {
 			const extensionsDir = path.join(tempDir, "_extensions", "owner", "broken");
 			fs.mkdirSync(extensionsDir, { recursive: true });

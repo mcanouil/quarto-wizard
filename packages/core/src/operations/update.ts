@@ -376,11 +376,11 @@ async function collectCandidates(
 						return true;
 					}
 					// Without a readable manifest there is no source to check, and no update can be offered.
-					const repository = formatExtensionId(ext.id);
-					const key = repository.toLowerCase();
-					if (!failures.has(key)) {
-						failures.set(key, { repository, message: `The manifest of ${repository} cannot be read.` });
-					}
+					// Each folder is reported once, so two projects with the same id give two entries.
+					failures.set(`invalid:${ext.directory}`, {
+						repository: formatExtensionId(ext.id),
+						message: `The manifest in ${ext.directory} cannot be read.`,
+					});
 					return false;
 				})
 				.map((ext) => toCandidate(ext, projectDir))
