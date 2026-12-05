@@ -762,9 +762,10 @@ jobs:
   # release immutable, so it sits after the steps that are hard to take
   # back. Nothing before this point reserves the version number.
   #
-  # The store jobs read the vsix and the CLI tarball from the `release-bundle`
-  # artifact and not from the GitHub release, so their dependency on `release-github` orders
-  # them and carries no data. A draft does not hold any of them up.
+  # The store jobs read the vsix and the CLI tarball from the
+  # `release-bundle` artifact and not from the GitHub release, so their
+  # dependency on `release-github` orders them and carries no data. A draft
+  # does not hold any of them up.
   publish-release:
     runs-on: ubuntu-latest
     timeout-minutes: 5
