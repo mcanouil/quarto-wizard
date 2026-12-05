@@ -297,10 +297,9 @@ jobs:
           npm pack
           mv quarto-wizard-snippets-*.tgz "${GITHUB_WORKSPACE}/"
 
-      # The bump writes the version into every manifest of `packages/`, and
-      # `land` commits the CLI manifest with the others. A tarball named after
-      # another version means that chain broke, and npm can never take back a
-      # version it has published.
+      # The bundle reads its version from `packages/cli/package.json`, so a
+      # bump that missed the CLI manifest fails here, before npm, which can
+      # never take back a version it has published.
       - name: Package command-line tool
         shell: bash
         run: |
@@ -310,11 +309,6 @@ jobs:
           SHOWN=${SHOWN%%$'\n'*}
           if [[ "${SHOWN}" != "quarto-wizard ${VERSION} "* ]]; then
             echo "::error::The built CLI reports \"${SHOWN}\", and the release is ${VERSION}."
-            exit 1
-          fi
-          CLI_VERSION=$(jq -r .version packages/cli/package.json)
-          if [ "${CLI_VERSION}" != "${VERSION}" ]; then
-            echo "::error::packages/cli/package.json has version ${CLI_VERSION}, and the release is ${VERSION}."
             exit 1
           fi
           npm pack -w packages/cli
@@ -371,7 +365,7 @@ jobs:
         with:
           name: release-bundle
 
-      # Drafted here, and published only once all three stores have taken the
+      # Drafted here, and published only once every store has taken the
       # version. This repository publishes immutable releases: a published one
       # cannot take an asset, lose one, or give its tag back, and the tag name
       # stays reserved even after the release and the tag are deleted, so a
@@ -764,10 +758,10 @@ jobs:
             --access public \
             --tag "${DIST_TAG}"
 
-  # The release flips from draft to published here, after all three stores
-  # have taken the version. Publication is what creates the tag and what makes the
-  # release immutable, so it sits after the three steps that are hard to
-  # take back. Nothing before this point reserves the version number.
+  # The release flips from draft to published here, after every store has
+  # taken the version. Publication is what creates the tag and what makes the
+  # release immutable, so it sits after the steps that are hard to take
+  # back. Nothing before this point reserves the version number.
   #
   # The store jobs read the vsix and the CLI tarball from the `release-bundle`
   # artifact and not from the GitHub release, so their dependency on `release-github` orders
@@ -813,7 +807,7 @@ jobs:
           # unreadable release for a published one and skip the publish with a
           # notice, leaving the draft behind and the release never made.
           if ! IS_DRAFT=$(gh release view "${VERSION}" --json isDraft --jq '.isDraft'); then
-            echo "::error::Could not read release ${VERSION}, so the draft was not flipped. All three stores already carry this version. Read the state of the release before dispatching again."
+            echo "::error::Could not read release ${VERSION}, so the draft was not flipped. Every store already carries this version. Read the state of the release before dispatching again."
             exit 1
           fi
           if [ "${IS_DRAFT}" != true ]; then
@@ -829,7 +823,7 @@ jobs:
           # another run of this workflow and not a tag pushed by hand.
           TAG_ERROR=$(mktemp)
           if gh api "repos/${GH_REPO}/git/ref/tags/${VERSION}" >/dev/null 2>"${TAG_ERROR}"; then
-            echo "::error::Tag ${VERSION} appeared while this run was working, so the draft was not published. All three stores already carry this version, and the GitHub release is the only part outstanding. Work out where the tag came from before you touch the draft. A run dispatched again is refused while the tag is there."
+            echo "::error::Tag ${VERSION} appeared while this run was working, so the draft was not published. Every store already carries this version, and the GitHub release is the only part outstanding. Work out where the tag came from before you touch the draft. A run dispatched again is refused while the tag is there."
             exit 1
           elif ! grep -qiF 'Not Found' "${TAG_ERROR}"; then
             echo "::error::Could not read tag ${VERSION}: $(tr '\n' ' ' < "${TAG_ERROR}")"
