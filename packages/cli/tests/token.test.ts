@@ -55,8 +55,9 @@ describe("findExecutable", () => {
 	it("finds gh in an absolute PATH entry", () => {
 		const bin = path.join(dir, "bin");
 		fs.mkdirSync(bin);
-		fs.writeFileSync(path.join(bin, "gh"), "");
-		expect(findExecutable("gh", { PATH: bin }, "linux")).toBe(path.join(bin, "gh"));
+		const file = process.platform === "win32" ? "gh.exe" : "gh";
+		fs.writeFileSync(path.join(bin, file), "");
+		expect(findExecutable("gh", { PATH: bin }, process.platform)).toBe(path.join(bin, file));
 	});
 
 	it("looks for gh.exe on win32", () => {
