@@ -65,6 +65,19 @@ Search for "Quarto Wizard" in the VS Code/Positron Extensions view and click **I
 
 For other installation methods, see the [Installation Guide](https://m.canouil.dev/quarto-wizard/getting-started/installation.html).
 
+## Command-Line Tool
+
+[![npm version](https://img.shields.io/npm/v/quarto-wizard?logo=npm&label=npm)](https://www.npmjs.com/package/quarto-wizard)
+
+The same features are available in a terminal and in continuous integration, through the `quarto-wizard` package on npm.
+It needs Node 24 or newer.
+
+```bash
+npx quarto-wizard --help
+```
+
+See the [command-line tool documentation](https://m.canouil.dev/quarto-wizard/cli/).
+
 ## Documentation
 
 Full documentation is available at **[m.canouil.dev/quarto-wizard](https://m.canouil.dev/quarto-wizard/)**.

@@ -6,6 +6,8 @@ The `quarto-wizard` command installs, updates and removes Quarto extensions from
 It is the command-line companion of the Quarto Wizard extension, and both share the same core library.
 Use it in a script, in a continuous integration job, or in any editor.
 
+[![npm version](https://img.shields.io/npm/v/quarto-wizard?logo=npm&label=npm)](https://www.npmjs.com/package/quarto-wizard)
+
 ## Requirements
 
 The tool needs Node.js 24 or newer.
