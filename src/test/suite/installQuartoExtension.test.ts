@@ -480,6 +480,35 @@ suite("Registry template loop", () => {
 		assert.deepStrictEqual(errors, []);
 	});
 
+	test("copies without an install record are reported in one note", async () => {
+		const infos: string[] = [];
+		stubs.replace(extensionsQuickPick, "showTypeFilterQuickPick", async () => ({ type: "filter", value: null }));
+		stubs.replace(vscode.window, "showInformationMessage", async (message: string) => {
+			infos.push(message);
+			return undefined;
+		});
+		stubs.replace(quarto, "installQuartoExtension", async (extension: string): Promise<InstallStatus> => {
+			const [owner, name] = extension.split("/");
+			return {
+				status: "installed",
+				id: { owner, name },
+				version: "1.0.0",
+				replacedUntracked: true,
+				additionalInstalled: [],
+				additionalFailed: [],
+			};
+		});
+
+		await installQuartoExtensionFolderCommand(context, "/workspace", false);
+
+		assert.deepStrictEqual(
+			infos.filter((message) => message.includes("no install record")),
+			[
+				"2 extensions had no install record, so Quarto Wizard could not check them for local changes: acme/one, acme/two.",
+			],
+		);
+	});
+
 	test("a failed template use is listed and the loop goes on", async () => {
 		const used: string[] = [];
 		stubs.replace(quarto, "useQuartoExtension", async (extension: string): Promise<UseStatus> => {
