@@ -7,7 +7,7 @@
  *
  * @module proxy
  *
- * @envvar HTTP_PROXY - Proxy URL for HTTP requests.
+ * @envvar HTTP_PROXY - Proxy URL for HTTP requests, and for HTTPS requests when no HTTPS proxy is set.
  * @envvar http_proxy - Proxy URL for HTTP requests (lowercase variant).
  * @envvar HTTPS_PROXY - Proxy URL for HTTPS requests.
  * @envvar https_proxy - Proxy URL for HTTPS requests (lowercase variant).
@@ -47,6 +47,18 @@ function maskCredentials(value: string): string {
 }
 
 /**
+ * Gives HTTPS requests the HTTP proxy when no HTTPS proxy is set, as Quarto Wizard 3 did.
+ * Node.js reads `HTTPS_PROXY` for HTTPS requests only, and every request of the tool is HTTPS.
+ */
+function withHttpsFallback(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+	if (env.https_proxy || env.HTTPS_PROXY) {
+		return env;
+	}
+	const httpProxy = env.http_proxy || env.HTTP_PROXY;
+	return httpProxy ? { ...env, HTTPS_PROXY: httpProxy, https_proxy: httpProxy } : env;
+}
+
+/**
  * Sends every later `fetch` through the proxy that the environment names, with the built-in proxy support of Node.
  *
  * @param env - Environment to read `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` and their lowercase forms from.
@@ -63,7 +75,7 @@ export function enableEnvProxy(
 		return undefined;
 	}
 	try {
-		return setGlobal(env);
+		return setGlobal(withHttpsFallback(env));
 	} catch (error) {
 		const values = set.map((name) => `${name}=${maskCredentials(env[name] ?? "")}`).join(", ");
 		let reason = error instanceof Error ? ` ${error.message}` : "";

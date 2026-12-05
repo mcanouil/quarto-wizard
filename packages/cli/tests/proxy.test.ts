@@ -53,6 +53,23 @@ describe("enableEnvProxy", () => {
 		expect(setGlobal).not.toHaveBeenCalled();
 	});
 
+	it("uses HTTP_PROXY for HTTPS requests when no HTTPS proxy is set", () => {
+		const setGlobal = vi.fn((_env: NodeJS.ProcessEnv) => () => undefined);
+		enableEnvProxy({ HTTP_PROXY: "http://proxy.corp:8080", NO_PROXY: "localhost" }, setGlobal);
+		const env = setGlobal.mock.calls[0][0];
+		expect(env.HTTPS_PROXY).toBe("http://proxy.corp:8080");
+		expect(env.https_proxy).toBe("http://proxy.corp:8080");
+		expect(env.NO_PROXY).toBe("localhost");
+	});
+
+	it("keeps an HTTPS proxy that is set over HTTP_PROXY", () => {
+		const setGlobal = vi.fn((_env: NodeJS.ProcessEnv) => () => undefined);
+		enableEnvProxy({ HTTP_PROXY: "http://plain:8080", https_proxy: "http://secure:8443" }, setGlobal);
+		const env = setGlobal.mock.calls[0][0];
+		expect(env.https_proxy).toBe("http://secure:8443");
+		expect(env.HTTPS_PROXY).toBeUndefined();
+	});
+
 	it("sends fetch through HTTP_PROXY", async () => {
 		restore = enableEnvProxy({ HTTP_PROXY: proxy.url });
 		const response = await fetch("http://example.invalid/");

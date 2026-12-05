@@ -39,11 +39,11 @@ The command-line tool sends its requests through the proxy that these variables 
 
 ### Variables
 
-| Variable                       | Description                                                              |
-| ------------------------------ | ------------------------------------------------------------------------ |
-| `HTTP_PROXY` or `http_proxy`   | Proxy URL for HTTP requests.                                             |
-| `HTTPS_PROXY` or `https_proxy` | Proxy URL for HTTPS requests.                                            |
-| `NO_PROXY` or `no_proxy`       | Comma-separated list of hosts that the requests reach without the proxy. |
+| Variable                       | Description                                                                     |
+| ------------------------------ | ------------------------------------------------------------------------------- |
+| `HTTP_PROXY` or `http_proxy`   | Proxy URL for HTTP requests, and for HTTPS requests when no HTTPS proxy is set. |
+| `HTTPS_PROXY` or `https_proxy` | Proxy URL for HTTPS requests.                                                   |
+| `NO_PROXY` or `no_proxy`       | Comma-separated list of hosts that the requests reach without the proxy.        |
 
 The lowercase variants take precedence over the uppercase ones if both are set.
 
