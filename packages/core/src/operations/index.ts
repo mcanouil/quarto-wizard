@@ -9,6 +9,7 @@ export {
 	type ExtensionSelectionCallback,
 	type ConfirmOverwriteCallback,
 	type ConfirmLocalEditsCallback,
+	type EditedExtension,
 	type ValidateQuartoVersionCallback,
 	type InstallOptions,
 	type InstallResult,

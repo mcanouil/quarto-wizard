@@ -17,6 +17,7 @@ import {
 	type InstallSource,
 } from "../../src/operations/install.js";
 import { CancellationError, ExtensionError, LocalEditsError } from "../../src/errors.js";
+import type { DiscoveredExtension } from "../../src/archive/extract.js";
 import {
 	getInstalledState,
 	hashExtensionFiles,
@@ -1009,8 +1010,8 @@ describe("install record", () => {
 
 			expect(result.unchanged).toBeUndefined();
 			expect(confirmLocalEdits).toHaveBeenCalledTimes(1);
-			expect(confirmLocalEdits).toHaveBeenCalledWith({ owner: "owner", name: "demo" }, [
-				{ path: "demo.lua", change: "modified" },
+			expect(confirmLocalEdits).toHaveBeenCalledWith([
+				{ id: { owner: "owner", name: "demo" }, edits: [{ path: "demo.lua", change: "modified" }] },
 			]);
 			expect(downloadGitHubArchive).toHaveBeenCalledTimes(1);
 			expect(fs.readFileSync(path.join(installedDir(), "demo.lua"), "utf-8")).not.toBe("-- edited\n");
@@ -1625,6 +1626,88 @@ describe("install over an installed copy", () => {
 		fs.writeFileSync(path.join(installedDir(), "_extension.yml"), `title: Demo\nversion: ${version}\n`);
 		fs.writeFileSync(path.join(installedDir(), "demo.lua"), lua);
 	}
+
+	describe("confirmLocalEdits over several extensions", () => {
+		const NAMES = ["clean", "demo", "other"];
+		const selectAll = async (extensions: DiscoveredExtension[]) => extensions;
+
+		function multiSource(version: string): string {
+			const root = fs.mkdtempSync(path.join(tempDir, "multi-"));
+			for (const name of NAMES) {
+				const dir = path.join(root, "_extensions", "acme", name);
+				fs.mkdirSync(dir, { recursive: true });
+				fs.writeFileSync(path.join(dir, "_extension.yml"), `title: ${name}\nversion: ${version}\n`);
+				fs.writeFileSync(path.join(dir, `${name}.lua`), `-- ${version}\n`);
+			}
+			return root;
+		}
+
+		function luaOf(name: string): string {
+			return fs.readFileSync(path.join(projectDir, "_extensions", "acme", name, `${name}.lua`), "utf-8");
+		}
+
+		async function installThenEditTwo(): Promise<void> {
+			await install(parseInstallSource(multiSource("1.0.0")), { projectDir, selectExtension: selectAll });
+			for (const name of ["demo", "other"]) {
+				fs.writeFileSync(path.join(projectDir, "_extensions", "acme", name, `${name}.lua`), "-- edited\n");
+			}
+		}
+
+		it("asks once for every edited extension of the selection, and writes all of them on accept", async () => {
+			await installThenEditTwo();
+			const confirmLocalEdits = vi.fn(async () => true);
+
+			await install(parseInstallSource(multiSource("2.0.0")), {
+				projectDir,
+				selectExtension: selectAll,
+				confirmLocalEdits,
+			});
+
+			expect(confirmLocalEdits).toHaveBeenCalledTimes(1);
+			expect(confirmLocalEdits).toHaveBeenCalledWith([
+				{ id: { owner: "acme", name: "demo" }, edits: [{ path: "demo.lua", change: "modified" }] },
+				{ id: { owner: "acme", name: "other" }, edits: [{ path: "other.lua", change: "modified" }] },
+			]);
+			expect(NAMES.map(luaOf)).toEqual(["-- 2.0.0\n", "-- 2.0.0\n", "-- 2.0.0\n"]);
+		});
+
+		it("lets an error thrown by the callback through, and writes nothing", async () => {
+			await installThenEditTwo();
+
+			await expect(
+				install(parseInstallSource(multiSource("2.0.0")), {
+					projectDir,
+					selectExtension: selectAll,
+					confirmLocalEdits: async () => {
+						throw new Error("stop");
+					},
+				}),
+			).rejects.toThrow("stop");
+			expect(NAMES.map(luaOf)).toEqual(["-- 1.0.0\n", "-- edited\n", "-- edited\n"]);
+		});
+
+		it("throws the LocalEditsError of the first edited extension without a callback", async () => {
+			await installThenEditTwo();
+
+			const attempt = install(parseInstallSource(multiSource("2.0.0")), { projectDir, selectExtension: selectAll });
+
+			await expect(attempt).rejects.toBeInstanceOf(LocalEditsError);
+			await expect(attempt).rejects.toMatchObject({ extensionId: { owner: "acme", name: "demo" } });
+			expect(NAMES.map(luaOf)).toEqual(["-- 1.0.0\n", "-- edited\n", "-- edited\n"]);
+		});
+	});
+
+	it("asks when replaceSameVersion meets an edited copy at the same version", async () => {
+		const source = sourceAt("1.0.0", "-- one\n");
+		await install(parseInstallSource(source), { projectDir });
+		fs.writeFileSync(path.join(installedDir(), "demo.lua"), "-- edited\n");
+		const confirmLocalEdits = vi.fn(async () => true);
+
+		await install(parseInstallSource(source), { projectDir, replaceSameVersion: true, confirmLocalEdits });
+
+		expect(confirmLocalEdits).toHaveBeenCalledTimes(1);
+		expect(installedLua()).toBe("-- one\n");
+	});
 
 	it("refuses to replace an extension with its own folder, even with force", async () => {
 		await installTracked("1.0.0", "-- one\n");
