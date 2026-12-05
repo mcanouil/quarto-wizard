@@ -2,6 +2,7 @@
 
 import path from "node:path";
 import webpack from "webpack";
+import LicenseWebpackPlugin from "webpack-license-plugin";
 
 /** @type {import("webpack").Configuration} */
 const config = {
@@ -37,6 +38,11 @@ const config = {
 		],
 	},
 	plugins: [
+		// The bundle holds the code of its dependencies, so the package ships their licence texts.
+		new LicenseWebpackPlugin({
+			outputFilename: "THIRD-PARTY-LICENSES.json",
+			unacceptableLicenseTest: (licenseIdentifier) => licenseIdentifier === "UNLICENSED",
+		}),
 		// unzipper, which core uses, has an optional require of the AWS SDK.
 		new webpack.IgnorePlugin({
 			resourceRegExp: /^@aws-sdk\/client-s3$/,

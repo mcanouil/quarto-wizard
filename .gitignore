@@ -26,3 +26,4 @@ node_modules
 
 # Subagent-driven development scratch
 .superpowers/
+packages/cli/LICENSE

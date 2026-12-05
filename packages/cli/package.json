@@ -13,6 +13,7 @@
 	],
 	"scripts": {
 		"build": "webpack -c webpack.config.mjs --mode production",
+		"prepack": "node -e \"require('node:fs').copyFileSync('../../LICENSE', 'LICENSE')\"",
 		"test": "vitest run",
 		"test:watch": "vitest",
 		"lint": "eslint --fix --cache \"src/**/*.ts\"",
