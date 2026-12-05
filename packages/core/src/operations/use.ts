@@ -26,6 +26,7 @@ import {
 	type InstallResult,
 	type ExtensionInstallPlan,
 	type ExtensionSelectionCallback,
+	type ConfirmLocalEditsCallback,
 } from "./install.js";
 import { cleanupExtraction, readArchiveExtensions, type DiscoveredExtension } from "../archive/extract.js";
 import { getExtensionInstallPath } from "../filesystem/discovery.js";
@@ -240,6 +241,12 @@ export interface UseOptions {
 	 * Cannot be combined with `dryRun`.
 	 */
 	force?: boolean;
+	/**
+	 * Ask before an installed extension with local changes is replaced, instead of refusing it.
+	 * Without it, `use` throws `LocalEditsError`. `force` skips the question.
+	 * A refusal throws `CancellationError`, and nothing is written.
+	 */
+	confirmLocalEdits?: ConfirmLocalEditsCallback;
 	/**
 	 * Callback for selecting extensions when source contains multiple.
 	 * If not provided and source contains multiple extensions, the first one is installed.
@@ -523,7 +530,16 @@ async function twoPhaseUse(source: InstallSource, options: UseOptions): Promise<
 			// Every extension is checked before the first is written, so a refusal writes nothing.
 			const plans: ExtensionInstallPlan[] = [];
 			for (const ext of extensionsToInstall) {
-				plans.push(await planExtensionInstall(ext, projectDir, recordData, options.force ?? false));
+				plans.push(
+					await planExtensionInstall(
+						ext,
+						projectDir,
+						recordData,
+						options.force ?? false,
+						false,
+						options.confirmLocalEdits,
+					),
+				);
 			}
 
 			for (const plan of plans) {
@@ -619,6 +635,7 @@ export async function use(source: string | InstallSource, options: UseOptions): 
 		projectDir,
 		auth,
 		force: options.force,
+		confirmLocalEdits: options.confirmLocalEdits,
 		keepSourceDir: !noTemplate || dryRun,
 		dryRun,
 		signal,

@@ -16,7 +16,7 @@ import {
 	formatInstallSource,
 	type InstallSource,
 } from "../../src/operations/install.js";
-import { ExtensionError, LocalEditsError } from "../../src/errors.js";
+import { CancellationError, ExtensionError, LocalEditsError } from "../../src/errors.js";
 import {
 	getInstalledState,
 	hashExtensionFiles,
@@ -990,6 +990,51 @@ describe("install record", () => {
 
 		expect(result.unchanged).toBeUndefined();
 		expect(recordOf(installedDir()).source).toBe("owner/repo@abc1234");
+	});
+
+	describe("confirmLocalEdits", () => {
+		async function editedCopyWithNewCommit(): Promise<void> {
+			mockGitHubDownload({ tagName: "fed9876", commitSha: FED_SHA });
+			await install(parseInstallSource("owner/repo"), { projectDir });
+			fs.writeFileSync(path.join(installedDir(), "demo.lua"), "-- edited\n");
+			mockGitHubDownload({ tagName: "abc1234", commitSha: ABC_SHA });
+			vi.mocked(downloadGitHubArchive).mockClear();
+		}
+
+		it("replaces the edited copy when the callback accepts, and downloads once", async () => {
+			await editedCopyWithNewCommit();
+			const confirmLocalEdits = vi.fn(async () => true);
+
+			const result = await install(parseInstallSource("owner/repo"), { projectDir, confirmLocalEdits });
+
+			expect(result.unchanged).toBeUndefined();
+			expect(confirmLocalEdits).toHaveBeenCalledTimes(1);
+			expect(confirmLocalEdits).toHaveBeenCalledWith({ owner: "owner", name: "demo" }, [
+				{ path: "demo.lua", change: "modified" },
+			]);
+			expect(downloadGitHubArchive).toHaveBeenCalledTimes(1);
+			expect(fs.readFileSync(path.join(installedDir(), "demo.lua"), "utf-8")).not.toBe("-- edited\n");
+			expect(trackAndCommit(recordOf(installedDir()))).toEqual({ track: "branch", commit: ABC_SHA });
+		});
+
+		it("cancels and keeps the edited copy when the callback refuses", async () => {
+			await editedCopyWithNewCommit();
+
+			await expect(
+				install(parseInstallSource("owner/repo"), { projectDir, confirmLocalEdits: async () => false }),
+			).rejects.toBeInstanceOf(CancellationError);
+			expect(fs.readFileSync(path.join(installedDir(), "demo.lua"), "utf-8")).toBe("-- edited\n");
+			expect(trackAndCommit(recordOf(installedDir()))).toEqual({ track: "branch", commit: FED_SHA });
+		});
+
+		it("is not asked when force is set, or when the copy has no edits", async () => {
+			await editedCopyWithNewCommit();
+			const confirmLocalEdits = vi.fn(async () => true);
+
+			await install(parseInstallSource("owner/repo"), { projectDir, force: true, confirmLocalEdits });
+
+			expect(confirmLocalEdits).not.toHaveBeenCalled();
+		});
 	});
 
 	it("an install pinned to a commit replaces an unpinned copy at another commit", async () => {
