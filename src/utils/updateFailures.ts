@@ -1,4 +1,4 @@
-import { pluralise, type UpdateCheckResult } from "@quarto-wizard/core";
+import { pluralise, type ExtensionFailure, type UpdateCheckResult } from "@quarto-wizard/core";
 import { logMessage } from "./log";
 
 type CheckFailures = Pick<UpdateCheckResult, "repositoryFailures" | "extensionFailures">;
@@ -19,6 +19,15 @@ export function uncheckedText(check: CheckFailures): string {
 }
 
 /**
+ * Writes the warning for an extension that an update check could not reach.
+ * The project is named only when the message does not already name the folder.
+ */
+export function extensionFailureLine(failure: ExtensionFailure): string {
+	const where = failure.directory ? "" : ` in ${failure.projectDir}`;
+	return `Failed to check updates for ${failure.extension}${where}: ${failure.message.replace(/\.$/, "")}.`;
+}
+
+/**
  * Logs one warning for each repository and each extension that an update check could not reach.
  */
 export function logUncheckedFailures(check: CheckFailures): void {
@@ -26,9 +35,6 @@ export function logUncheckedFailures(check: CheckFailures): void {
 		logMessage(`Failed to check updates for ${failure.repository}: ${failure.message}.`, "warn");
 	}
 	for (const failure of check.extensionFailures) {
-		logMessage(
-			`Failed to check updates for ${failure.extension} in ${failure.projectDir}: ${failure.message}.`,
-			"warn",
-		);
+		logMessage(extensionFailureLine(failure), "warn");
 	}
 }

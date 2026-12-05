@@ -1,5 +1,5 @@
 import * as assert from "assert";
-import { uncheckedText } from "../../utils/updateFailures";
+import { extensionFailureLine, uncheckedText } from "../../utils/updateFailures";
 
 suite("Update Failures Test Suite", () => {
 	test("names nothing when the check reached everything", () => {
@@ -15,5 +15,23 @@ suite("Update Failures Test Suite", () => {
 			],
 		});
 		assert.strictEqual(text, "1 repository and 2 extensions");
+	});
+
+	test("names the project of an ambiguous target", () => {
+		assert.strictEqual(
+			extensionFailureLine({ extension: "demo", projectDir: "/p", message: "ambiguous" }),
+			"Failed to check updates for demo in /p: ambiguous.",
+		);
+	});
+
+	test("names the folder of an unreadable manifest once", () => {
+		const directory = "/p/_extensions/acme/broken";
+		const line = extensionFailureLine({
+			extension: "acme/broken",
+			projectDir: "/p",
+			directory,
+			message: `The manifest in ${directory} cannot be read.`,
+		});
+		assert.strictEqual(line, `Failed to check updates for acme/broken: The manifest in ${directory} cannot be read.`);
 	});
 });
