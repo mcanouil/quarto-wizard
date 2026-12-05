@@ -152,6 +152,25 @@ describe("use template", () => {
 		expect(fake.mock.calls[1][1].force).toBe(true);
 	});
 
+	it("asks which files to copy once when the local edits retry runs again", async () => {
+		vi.mocked(checkbox).mockClear();
+		vi.mocked(checkbox).mockResolvedValue(["notes.txt"] as never);
+		const edits = [{ path: "demo.lua", change: "modified" as const }];
+		const result = { install: {} as never, templateFiles: [], skippedFiles: [] };
+		const fake = vi.fn(async (_source: unknown, options: UseOptions): Promise<unknown> => {
+			await options.selectFiles?.(["notes.txt", "template.qmd"], []);
+			if (!options.force) {
+				throw new LocalEditsError({ owner: "acme", name: "demo" }, edits);
+			}
+			return result;
+		});
+		const args = ["use", "template", "../sources/template"];
+		expect(await run(args, terminal().io, handlers({ use: fake as never }))).toBe(0);
+		expect(fake).toHaveBeenCalledTimes(2);
+		expect(fake.mock.calls[1][1].force).toBe(true);
+		expect(checkbox).toHaveBeenCalledTimes(1);
+	});
+
 	it("exits 2 when --into leaves the project, and installs nothing", async () => {
 		const fake = pipe();
 		const args = ["use", "template", "../sources/template", "--all-files", "--into", "../elsewhere"];
