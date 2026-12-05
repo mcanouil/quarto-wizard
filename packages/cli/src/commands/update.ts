@@ -318,7 +318,8 @@ export function createUpdateCommand(overrides: Partial<UpdateDeps> = {}): Comman
 
 		const runs: ProjectRun[] = [];
 		for (const [index, dir] of projectDirs.entries()) {
-			const label = path.relative(cwd, dir) || ".";
+			const relative = path.relative(cwd, dir);
+			const label = relative === "" || relative.startsWith("..") ? "." : relative;
 			const installed = await discoverInstalledExtensions(dir);
 			const matched = matchesSource === null ? installed : installed.filter(matchesSource);
 			if (matchesSource !== null && matched.length === 0) {
@@ -445,7 +446,8 @@ export function createUpdateCommand(overrides: Partial<UpdateDeps> = {}): Comman
 				tokenSource: token.source,
 			},
 			() => {
-				const summary = [pluralise(runs.length, "project"), `${pluralise(pending, "update")} available`];
+				const available = reports.reduce((sum, report) => sum + report.updates.length, 0);
+				const summary = [pluralise(runs.length, "project"), `${pluralise(available, "update")} available`];
 				if (!flags.dryRun) {
 					summary.push(`${totals.updated} updated`, `${totals.failed} failed`);
 				}

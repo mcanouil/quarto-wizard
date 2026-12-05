@@ -363,6 +363,27 @@ describe("update: exit codes", () => {
 		});
 	});
 
+	it("run from a subfolder, the lines are labelled with the project, not ..", async () => {
+		writeExtension(project, "acme/one", "1.0.0", "acme/quarto-one@v1.0.0");
+		const posts = path.join(project, "posts");
+		fs.mkdirSync(posts);
+		const fake = pipe(posts);
+		const deps = { checkForUpdates: fakeCheck({ "acme/one": "1.1.0" }), applyUpdates: fakeApply() };
+		expect(await run(["update"], fake.io, command(deps))).toBe(0);
+		expect(fake.stdout()).toContain(".: acme/one 1.0.0 -> 1.1.0 (updated)");
+		expect(fake.stdout()).not.toContain("..:");
+	});
+
+	it("the summary counts the updates of a project whose check failed part way", async () => {
+		writeExtension(project, "acme/one", "1.0.0", "acme/quarto-one@v1.0.0");
+		const check = fakeCheck({ "acme/one": "1.1.0" }, { checkFailure: { kind: "rate-limited", message: "limit" } });
+		const fake = pipe();
+		expect(await run(["update"], fake.io, command({ checkForUpdates: check, applyUpdates: fakeApply() }))).toBe(
+			ExitCode.Error,
+		);
+		expect(fake.stdout()).toContain("1 project, 1 update available, 0 updated, 0 failed.");
+	});
+
 	it("every project failing exits 1", async () => {
 		writeExtension(path.join(root, "a"), "acme/one", "1.0.0", "acme/quarto-one@v1.0.0");
 		writeExtension(path.join(root, "b"), "acme/two", "1.0.0", "acme/quarto-two@v1.0.0");
