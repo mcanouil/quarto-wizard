@@ -260,6 +260,7 @@ jobs:
           CHANGELOG: ${{ env.CHANGELOG }}
           REPO: ${{ github.repository }}
           DOCS_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+          TYPE: ${{ github.event.inputs.type }}
         shell: bash
         run: |
           # The single quotes are the point. `envsubst` reads the list of
@@ -268,6 +269,13 @@ jobs:
           envsubst '${WIZARD_VERSION} ${REPO} ${DOCS_URL}' \
             < .github/workflows/assets/install-instructions.md \
             >> "${CHANGELOG}"
+          # Only a stable release is on npm, so a pre-release has no npm install.
+          if [ "${TYPE}" != "pre-release" ]; then
+            # shellcheck disable=SC2016
+            envsubst '${WIZARD_VERSION}' \
+              < .github/workflows/assets/install-instructions-cli.md \
+              >> "${CHANGELOG}"
+          fi
 
       - name: Package extension
         env:
