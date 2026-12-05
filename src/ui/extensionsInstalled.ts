@@ -21,7 +21,7 @@ import {
 	PROJECT_CONFIG_FILENAME,
 } from "@quarto-wizard/core";
 import { REGISTRY_FETCH_TIMEOUT_MS } from "../constants";
-import { logUncheckedFailures, uncheckedCount, uncheckedText } from "../utils/updateFailures";
+import { logUncheckedFailures, uncheckedText } from "../utils/updateFailures";
 import { logMessage, showMessageWithLogs } from "../utils/log";
 import {
 	removeQuartoExtension,
@@ -457,7 +457,7 @@ export class ExtensionsInstalled {
 					if (!check || token.isCancellationRequested) {
 						return {};
 					}
-					if (check.checkFailure || uncheckedCount(check) > 0) {
+					if (check.checkFailure || uncheckedText(check) !== "") {
 						return { check };
 					}
 					const update = applyProjectPolicies(check.updates)[0];
@@ -471,7 +471,7 @@ export class ExtensionsInstalled {
 					if (await reportCheckFailures(outcome.check, failureMessage, auth)) {
 						return;
 					}
-					if (uncheckedCount(outcome.check) > 0) {
+					if (uncheckedText(outcome.check) !== "") {
 						showMessageWithLogs(failureMessage, "error");
 						return;
 					}
