@@ -1,11 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { proxyFetch } from "../src/proxy/index.js";
 import { resolveLatestTag } from "../src/github/latest.js";
 import { resolveVersion } from "../src/github/resolve.js";
 
-vi.mock("../src/proxy/index.js", () => ({
-	proxyFetch: vi.fn(),
-}));
+const fetchMock = vi.fn<typeof fetch>();
+vi.stubGlobal("fetch", fetchMock);
 
 const API = "https://api.github.com/repos/owner/repo";
 
@@ -23,7 +21,7 @@ function tag(name: string) {
  * but the last, and an empty releases endpoint.
  */
 function serveTagPages(pages: string[][]): void {
-	vi.mocked(proxyFetch).mockImplementation(async (input) => {
+	fetchMock.mockImplementation(async (input) => {
 		const url = new URL(String(input));
 		if (url.pathname.endsWith("/releases")) {
 			return Response.json([]);
@@ -38,7 +36,7 @@ function serveTagPages(pages: string[][]): void {
 }
 
 function requestedUrls(): string[] {
-	return vi.mocked(proxyFetch).mock.calls.map((call) => String(call[0]));
+	return fetchMock.mock.calls.map((call) => String(call[0]));
 }
 
 describe("GitHub pagination", () => {

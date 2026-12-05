@@ -1,20 +1,35 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CancellationError, NetworkError, RateLimitError, SamlSsoError } from "../src/errors.js";
 import { fetchJson, fetchJsonPages, fetchRedirectLocation } from "../src/registry/http.js";
-import { proxyFetch } from "../src/proxy/index.js";
 
-vi.mock("../src/proxy/index.js", () => ({
-	proxyFetch: vi.fn(),
-}));
+const fetchMock = vi.fn<typeof fetch>();
+vi.stubGlobal("fetch", fetchMock);
 
 describe("registry http retry behavior", () => {
 	beforeEach(() => {
 		vi.resetAllMocks();
 	});
 
+	it("sends requests through the global fetch even when HTTPS_PROXY is set", async () => {
+		vi.stubEnv("HTTPS_PROXY", "http://127.0.0.1:9");
+		try {
+			fetchMock.mockResolvedValueOnce(
+				new Response(JSON.stringify({ ok: true }), {
+					status: 200,
+					headers: { "content-type": "application/json" },
+				}),
+			);
+
+			await expect(fetchJson("https://example.com/registry.json", { retries: 0 })).resolves.toEqual({ ok: true });
+			expect(fetchMock).toHaveBeenCalledTimes(1);
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+
 	it("retries a transient network error and succeeds", async () => {
-		const mockedProxyFetch = vi.mocked(proxyFetch);
-		mockedProxyFetch.mockRejectedValueOnce(new NetworkError("temporary failure")).mockResolvedValueOnce(
+		const mockedFetch = fetchMock;
+		mockedFetch.mockRejectedValueOnce(new NetworkError("temporary failure")).mockResolvedValueOnce(
 			new Response(JSON.stringify({ ok: true }), {
 				status: 200,
 				headers: { "content-type": "application/json" },
@@ -27,12 +42,12 @@ describe("registry http retry behavior", () => {
 		});
 
 		expect(result).toEqual({ ok: true });
-		expect(mockedProxyFetch).toHaveBeenCalledTimes(2);
+		expect(mockedFetch).toHaveBeenCalledTimes(2);
 	});
 
 	it("throws SamlSsoError when response has X-GitHub-SSO header with url", async () => {
 		const samlUrl = "https://github.com/orgs/myorg/sso?authorization_request=abc";
-		vi.mocked(proxyFetch).mockResolvedValueOnce(
+		fetchMock.mockResolvedValueOnce(
 			new Response("Forbidden", {
 				status: 403,
 				headers: { "x-github-sso": `required; url=${samlUrl}` },
@@ -44,7 +59,7 @@ describe("registry http retry behavior", () => {
 
 	it("includes the correct authorizationUrl from the X-GitHub-SSO header", async () => {
 		const samlUrl = "https://github.com/orgs/myorg/sso?authorization_request=abc";
-		vi.mocked(proxyFetch).mockResolvedValueOnce(
+		fetchMock.mockResolvedValueOnce(
 			new Response("Forbidden", {
 				status: 403,
 				headers: { "x-github-sso": `required; url=${samlUrl}` },
@@ -57,7 +72,7 @@ describe("registry http retry behavior", () => {
 	});
 
 	it("throws plain NetworkError for 403 without X-GitHub-SSO header", async () => {
-		vi.mocked(proxyFetch).mockResolvedValueOnce(new Response("Forbidden", { status: 403 }));
+		fetchMock.mockResolvedValueOnce(new Response("Forbidden", { status: 403 }));
 
 		const error = await fetchJson("https://example.com/api", { retries: 0 }).catch((e: unknown) => e);
 		expect(error).toBeInstanceOf(NetworkError);
@@ -66,7 +81,7 @@ describe("registry http retry behavior", () => {
 	});
 
 	it("throws plain NetworkError for 403 with X-GitHub-SSO header missing url", async () => {
-		vi.mocked(proxyFetch).mockResolvedValueOnce(
+		fetchMock.mockResolvedValueOnce(
 			new Response("Forbidden", {
 				status: 403,
 				headers: { "x-github-sso": "required" },
@@ -84,7 +99,7 @@ describe("registry http retry behavior", () => {
 	// into a permanent failure.
 	it("does not treat 500 with X-GitHub-SSO header as SAML", async () => {
 		const samlUrl = "https://github.com/orgs/myorg/sso?authorization_request=abc";
-		vi.mocked(proxyFetch).mockResolvedValueOnce(
+		fetchMock.mockResolvedValueOnce(
 			new Response("Server Error", {
 				status: 500,
 				headers: { "x-github-sso": `required; url=${samlUrl}` },
@@ -100,7 +115,7 @@ describe("registry http retry behavior", () => {
 	// Defence-in-depth: an attacker-controlled response must not be able to
 	// point the extension at javascript:, file:, or non-github.com URLs.
 	it("throws plain NetworkError when SAML header url= is a javascript: URL", async () => {
-		vi.mocked(proxyFetch).mockResolvedValueOnce(
+		fetchMock.mockResolvedValueOnce(
 			new Response("Forbidden", {
 				status: 403,
 				headers: { "x-github-sso": "required; url=javascript:alert(1)" },
@@ -113,7 +128,7 @@ describe("registry http retry behavior", () => {
 	});
 
 	it("throws plain NetworkError when SAML header url= points at a non-github.com host", async () => {
-		vi.mocked(proxyFetch).mockResolvedValueOnce(
+		fetchMock.mockResolvedValueOnce(
 			new Response("Forbidden", {
 				status: 403,
 				headers: { "x-github-sso": "required; url=https://evil.example/sso" },
@@ -130,8 +145,8 @@ describe("registry http retry behavior", () => {
 	// change to isRetryableError cannot silently start amplifying SAML 403s.
 	it("does not retry SamlSsoError responses", async () => {
 		const samlUrl = "https://github.com/orgs/myorg/sso?authorization_request=abc";
-		const mockedProxyFetch = vi.mocked(proxyFetch);
-		mockedProxyFetch.mockResolvedValue(
+		const mockedFetch = fetchMock;
+		mockedFetch.mockResolvedValue(
 			new Response("Forbidden", {
 				status: 403,
 				headers: { "x-github-sso": `required; url=${samlUrl}` },
@@ -141,11 +156,11 @@ describe("registry http retry behavior", () => {
 		await expect(fetchJson("https://example.com/api", { retries: 3, retryDelay: 1 })).rejects.toBeInstanceOf(
 			SamlSsoError,
 		);
-		expect(mockedProxyFetch).toHaveBeenCalledTimes(1);
+		expect(mockedFetch).toHaveBeenCalledTimes(1);
 	});
 
 	it("throws RateLimitError for a 403 with no requests left", async () => {
-		vi.mocked(proxyFetch).mockResolvedValueOnce(
+		fetchMock.mockResolvedValueOnce(
 			new Response("Forbidden", { status: 403, headers: { "x-ratelimit-remaining": "0" } }),
 		);
 
@@ -155,7 +170,7 @@ describe("registry http retry behavior", () => {
 	});
 
 	it("throws RateLimitError for a 403 that asks to retry later", async () => {
-		vi.mocked(proxyFetch).mockResolvedValueOnce(
+		fetchMock.mockResolvedValueOnce(
 			new Response("Forbidden", { status: 403, headers: { "retry-after": "60", "x-ratelimit-remaining": "42" } }),
 		);
 
@@ -164,7 +179,7 @@ describe("registry http retry behavior", () => {
 	});
 
 	it("throws RateLimitError for a 403 whose message names a secondary rate limit", async () => {
-		vi.mocked(proxyFetch).mockResolvedValueOnce(
+		fetchMock.mockResolvedValueOnce(
 			new Response(JSON.stringify({ message: "You have exceeded a secondary rate limit." }), {
 				status: 403,
 				headers: { "x-ratelimit-remaining": "4999" },
@@ -176,7 +191,7 @@ describe("registry http retry behavior", () => {
 	});
 
 	it("throws RateLimitError for every 429", async () => {
-		vi.mocked(proxyFetch).mockResolvedValueOnce(new Response("Too Many Requests", { status: 429 }));
+		fetchMock.mockResolvedValueOnce(new Response("Too Many Requests", { status: 429 }));
 
 		const error = await fetchJson("https://example.com/api", { retries: 0 }).catch((e: unknown) => e);
 		expect(error).toBeInstanceOf(RateLimitError);
@@ -184,7 +199,7 @@ describe("registry http retry behavior", () => {
 	});
 
 	it("reads resetAt from x-ratelimit-reset", async () => {
-		vi.mocked(proxyFetch).mockResolvedValueOnce(
+		fetchMock.mockResolvedValueOnce(
 			new Response("Forbidden", {
 				status: 403,
 				headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1893456000" },
@@ -199,7 +214,7 @@ describe("registry http retry behavior", () => {
 		vi.useFakeTimers({ toFake: ["Date"] });
 		try {
 			vi.setSystemTime(new Date("2030-01-01T00:00:00Z"));
-			vi.mocked(proxyFetch).mockResolvedValueOnce(
+			fetchMock.mockResolvedValueOnce(
 				new Response("Too Many Requests", { status: 429, headers: { "retry-after": "60" } }),
 			);
 
@@ -211,7 +226,7 @@ describe("registry http retry behavior", () => {
 	});
 
 	it("leaves resetAt undefined without either header", async () => {
-		vi.mocked(proxyFetch).mockResolvedValueOnce(new Response("Too Many Requests", { status: 429 }));
+		fetchMock.mockResolvedValueOnce(new Response("Too Many Requests", { status: 429 }));
 
 		const error = await fetchJson("https://example.com/api", { retries: 0 }).catch((e: unknown) => e);
 		expect(error).toBeInstanceOf(RateLimitError);
@@ -219,48 +234,48 @@ describe("registry http retry behavior", () => {
 	});
 
 	it("does not retry a 429 with no requests left", async () => {
-		vi.mocked(proxyFetch).mockImplementation(
+		fetchMock.mockImplementation(
 			async () => new Response("Too Many Requests", { status: 429, headers: { "x-ratelimit-remaining": "0" } }),
 		);
 
 		await expect(fetchJson("https://example.com/api", { retries: 3, retryDelay: 1 })).rejects.toBeInstanceOf(
 			RateLimitError,
 		);
-		expect(proxyFetch).toHaveBeenCalledTimes(1);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 
 	it("does not retry a 429 that asks to retry later", async () => {
-		vi.mocked(proxyFetch).mockImplementation(
+		fetchMock.mockImplementation(
 			async () => new Response("Too Many Requests", { status: 429, headers: { "retry-after": "60" } }),
 		);
 
 		await expect(fetchJson("https://example.com/api", { retries: 3, retryDelay: 1 })).rejects.toBeInstanceOf(
 			RateLimitError,
 		);
-		expect(proxyFetch).toHaveBeenCalledTimes(1);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 
 	it("does not retry a bare 429", async () => {
-		vi.mocked(proxyFetch).mockImplementation(async () => new Response("Too Many Requests", { status: 429 }));
+		fetchMock.mockImplementation(async () => new Response("Too Many Requests", { status: 429 }));
 
 		await expect(fetchJson("https://example.com/api", { retries: 3, retryDelay: 1 })).rejects.toBeInstanceOf(
 			RateLimitError,
 		);
-		expect(proxyFetch).toHaveBeenCalledTimes(1);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 
 	it("still retries a 503", async () => {
-		vi.mocked(proxyFetch)
+		fetchMock
 			.mockResolvedValueOnce(new Response("Unavailable", { status: 503 }))
 			.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
 
 		const result = await fetchJson("https://example.com/api", { retries: 3, retryDelay: 1 });
 		expect(result).toEqual({ ok: true });
-		expect(proxyFetch).toHaveBeenCalledTimes(2);
+		expect(fetchMock).toHaveBeenCalledTimes(2);
 	});
 
 	it("keeps a denied 403 apart from a rate limit", async () => {
-		vi.mocked(proxyFetch).mockResolvedValueOnce(
+		fetchMock.mockResolvedValueOnce(
 			new Response(JSON.stringify({ message: "Resource not accessible by personal access token" }), {
 				status: 403,
 				headers: { "x-ratelimit-remaining": "4999" },
@@ -274,7 +289,7 @@ describe("registry http retry behavior", () => {
 	});
 
 	it("does not treat a 500 with rate limit headers as a rate limit", async () => {
-		vi.mocked(proxyFetch).mockResolvedValueOnce(
+		fetchMock.mockResolvedValueOnce(
 			new Response("Server Error", { status: 500, headers: { "x-ratelimit-remaining": "0" } }),
 		);
 
@@ -283,8 +298,8 @@ describe("registry http retry behavior", () => {
 	});
 
 	it("cancels while waiting for retry backoff", async () => {
-		const mockedProxyFetch = vi.mocked(proxyFetch);
-		mockedProxyFetch.mockRejectedValue(new NetworkError("transient error"));
+		const mockedFetch = fetchMock;
+		mockedFetch.mockRejectedValue(new NetworkError("transient error"));
 
 		const controller = new AbortController();
 		const request = fetchJson("https://example.com/registry.json", {
@@ -297,7 +312,7 @@ describe("registry http retry behavior", () => {
 		controller.abort();
 
 		await expect(request).rejects.toBeInstanceOf(CancellationError);
-		expect(mockedProxyFetch).toHaveBeenCalledTimes(1);
+		expect(mockedFetch).toHaveBeenCalledTimes(1);
 	});
 });
 
@@ -317,7 +332,7 @@ describe("fetchJsonPages", () => {
 	});
 
 	it("follows the next link and joins every page", async () => {
-		vi.mocked(proxyFetch)
+		fetchMock
 			.mockResolvedValueOnce(page([1, 2], `${base}?page=2`))
 			.mockResolvedValueOnce(page([3, 4], `${base}?page=3`))
 			.mockResolvedValueOnce(page([5]));
@@ -325,11 +340,11 @@ describe("fetchJsonPages", () => {
 		const items = await fetchJsonPages<number>(base, {}, 5);
 
 		expect(items).toEqual([1, 2, 3, 4, 5]);
-		expect(vi.mocked(proxyFetch).mock.calls.map((call) => call[0])).toEqual([base, `${base}?page=2`, `${base}?page=3`]);
+		expect(fetchMock.mock.calls.map((call) => call[0])).toEqual([base, `${base}?page=2`, `${base}?page=3`]);
 	});
 
 	it("stops at the page cap and keeps the pages it read", async () => {
-		vi.mocked(proxyFetch)
+		fetchMock
 			.mockResolvedValueOnce(page([1], `${base}?page=2`))
 			.mockResolvedValueOnce(page([2], `${base}?page=3`))
 			.mockResolvedValueOnce(page([3], `${base}?page=4`));
@@ -337,32 +352,30 @@ describe("fetchJsonPages", () => {
 		const items = await fetchJsonPages<number>(base, {}, 2);
 
 		expect(items).toEqual([1, 2]);
-		expect(proxyFetch).toHaveBeenCalledTimes(2);
+		expect(fetchMock).toHaveBeenCalledTimes(2);
 	});
 
 	it("resolves a relative next link against the page it came from", async () => {
-		vi.mocked(proxyFetch)
-			.mockResolvedValueOnce(page([1], "?page=2"))
-			.mockResolvedValueOnce(page([2]));
+		fetchMock.mockResolvedValueOnce(page([1], "?page=2")).mockResolvedValueOnce(page([2]));
 
 		const items = await fetchJsonPages<number>(base, {}, 5);
 
 		expect(items).toEqual([1, 2]);
-		expect(vi.mocked(proxyFetch).mock.calls[1]?.[0]).toBe(`${base}?page=2`);
+		expect(fetchMock.mock.calls[1]?.[0]).toBe(`${base}?page=2`);
 	});
 
 	it("does not follow a next link to another origin", async () => {
-		vi.mocked(proxyFetch).mockResolvedValueOnce(page([1], "https://elsewhere.example.org/items?page=2"));
+		fetchMock.mockResolvedValueOnce(page([1], "https://elsewhere.example.org/items?page=2"));
 
 		const items = await fetchJsonPages<number>(base, {}, 5);
 
 		expect(items).toEqual([1]);
-		expect(proxyFetch).toHaveBeenCalledTimes(1);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 
 	it("stops when the user cancels between pages", async () => {
 		const controller = new AbortController();
-		vi.mocked(proxyFetch).mockImplementationOnce(async () => {
+		fetchMock.mockImplementationOnce(async () => {
 			controller.abort();
 			return page([1], `${base}?page=2`);
 		});
@@ -370,7 +383,7 @@ describe("fetchJsonPages", () => {
 		await expect(fetchJsonPages<number>(base, { signal: controller.signal }, 5)).rejects.toBeInstanceOf(
 			CancellationError,
 		);
-		expect(proxyFetch).toHaveBeenCalledTimes(1);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 });
 
@@ -383,7 +396,7 @@ describe("fetchRedirectLocation", () => {
 	});
 
 	async function statusOf(response: Response): Promise<number | undefined> {
-		vi.mocked(proxyFetch).mockResolvedValueOnce(response);
+		fetchMock.mockResolvedValueOnce(response);
 		const error = await fetchRedirectLocation(ARCHIVE_URL, { retries: 0 }).catch((e: unknown) => e);
 		expect(error).toBeInstanceOf(NetworkError);
 		return (error as NetworkError).statusCode;
@@ -391,16 +404,16 @@ describe("fetchRedirectLocation", () => {
 
 	it("returns the Location of a 302", async () => {
 		const location = `https://codeload.github.com/o/r/tar.gz/${SHA}`;
-		vi.mocked(proxyFetch).mockResolvedValueOnce(new Response(null, { status: 302, headers: { location } }));
+		fetchMock.mockResolvedValueOnce(new Response(null, { status: 302, headers: { location } }));
 
 		await expect(fetchRedirectLocation(ARCHIVE_URL, { retries: 0 })).resolves.toBe(location);
-		expect(vi.mocked(proxyFetch).mock.calls[0]?.[1]).toMatchObject({ redirect: "manual" });
+		expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ redirect: "manual" });
 	});
 
 	it("releases the body of the redirect", async () => {
 		const cancel = vi.fn();
 		const body = new ReadableStream({ cancel });
-		vi.mocked(proxyFetch).mockResolvedValueOnce(
+		fetchMock.mockResolvedValueOnce(
 			new Response(body, { status: 302, headers: { location: `https://codeload.github.com/o/r/tar.gz/${SHA}` } }),
 		);
 
@@ -410,9 +423,7 @@ describe("fetchRedirectLocation", () => {
 	});
 
 	it("resolves a relative Location", async () => {
-		vi.mocked(proxyFetch).mockResolvedValueOnce(
-			new Response(null, { status: 302, headers: { location: `/o/r/tar.gz/${SHA}` } }),
-		);
+		fetchMock.mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: `/o/r/tar.gz/${SHA}` } }));
 
 		await expect(fetchRedirectLocation(ARCHIVE_URL, { retries: 0 })).resolves.toBe(
 			`https://github.com/o/r/tar.gz/${SHA}`,
@@ -432,7 +443,7 @@ describe("fetchRedirectLocation", () => {
 	});
 
 	it("maps a 429 to RateLimitError", async () => {
-		vi.mocked(proxyFetch).mockResolvedValueOnce(new Response("Too Many Requests", { status: 429 }));
+		fetchMock.mockResolvedValueOnce(new Response("Too Many Requests", { status: 429 }));
 
 		await expect(fetchRedirectLocation(ARCHIVE_URL, { retries: 0 })).rejects.toBeInstanceOf(RateLimitError);
 	});
@@ -444,6 +455,6 @@ describe("fetchRedirectLocation", () => {
 		await expect(fetchRedirectLocation(ARCHIVE_URL, { signal: controller.signal })).rejects.toBeInstanceOf(
 			CancellationError,
 		);
-		expect(vi.mocked(proxyFetch).mock.calls.length).toBeLessThanOrEqual(1);
+		expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(1);
 	});
 });

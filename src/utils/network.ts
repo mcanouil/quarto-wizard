@@ -18,10 +18,6 @@ export async function checkInternetConnection(
 	}, timeoutMs);
 
 	try {
-		// Uses raw fetch rather than proxyFetch because proxyFetch lives in
-		// @quarto-wizard/core and is not exported for extension-layer use.
-		// In corporate proxy environments this check may report "no internet"
-		// even when actual extension operations (which use proxyFetch) succeed.
 		const response: Response = await fetch(url, {
 			signal: controller.signal,
 		});

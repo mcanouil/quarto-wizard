@@ -8,7 +8,6 @@
  */
 
 import { CancellationError, NetworkError, RateLimitError } from "../errors.js";
-import { proxyFetch } from "../proxy/index.js";
 import { USER_AGENT } from "../constants.js";
 import { detectSamlSsoError } from "../samlSso.js";
 
@@ -58,7 +57,7 @@ async function fetchWithTimeout(
 	externalSignal?.addEventListener("abort", onExternalAbort, { once: true });
 
 	try {
-		const response = await proxyFetch(url, {
+		const response = await fetch(url, {
 			...options,
 			signal: controller.signal,
 		});
