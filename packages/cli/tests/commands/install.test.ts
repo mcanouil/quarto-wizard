@@ -254,6 +254,12 @@ describe("trust", () => {
 
 		await ensureTrusted({ type: "url", url: "https://example.com/files/x.zip" }, { ...ctx, trusted: ["Example.COM"] });
 		expect(trust).toHaveBeenCalledTimes(4);
+
+		await ensureTrusted(
+			{ type: "url", url: "https://example.com/files/x.zip" },
+			{ ...ctx, trusted: ["host:Example.COM"] },
+		);
+		expect(trust).toHaveBeenCalledTimes(4);
 	});
 
 	it("a trusted GitHub owner does not trust a host of the same name, and a host is asked once per run", async () => {

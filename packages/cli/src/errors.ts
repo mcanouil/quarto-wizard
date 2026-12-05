@@ -35,7 +35,8 @@ export class InputNeededError extends CliError {
 }
 
 /**
- * Turns an error raised by core into a `CliError` with exit code 1, and leaves any other error as it is.
+ * Turns an error raised by core into a `CliError` with exit code 1, or 2 for a bad target folder, and leaves any other
+ * error as it is.
  * A rate limit error also names the time when the limit resets, if GitHub gave it.
  */
 export function toCliError(error: unknown): unknown {
@@ -46,7 +47,8 @@ export function toCliError(error: unknown): unknown {
 	if (error instanceof RateLimitError && error.resetAt) {
 		message = `${message} The limit resets at ${error.resetAt.toISOString()}.`;
 	}
-	return new CliError(message, ExitCode.Error, error.suggestion, error.code);
+	const exitCode = error.code === "INVALID_TARGET_FOLDER" ? ExitCode.Usage : ExitCode.Error;
+	return new CliError(message, exitCode, error.suggestion, error.code);
 }
 
 /** The message of an error, after `toCliError`. */

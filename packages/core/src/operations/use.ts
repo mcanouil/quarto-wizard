@@ -307,6 +307,7 @@ function resolveTargetDir(projectDir: string, targetSubdir: string | undefined):
 	const resolved = path.resolve(projectDir, targetSubdir);
 	if (path.isAbsolute(targetSubdir) || path.win32.isAbsolute(targetSubdir) || !isInside(projectDir, resolved)) {
 		throw new ExtensionError(`The target folder ${targetSubdir} is not inside the project.`, {
+			code: "INVALID_TARGET_FOLDER",
 			suggestion: "Give a folder below the project folder, for example drafts or docs/templates",
 		});
 	}

@@ -106,7 +106,12 @@ export function createUseTemplateCommand(overrides: Partial<UseDeps> = {}): Comm
 			return (await decider.confirm(`Overwrite ${files.join(", ")}?`, "--yes")) ? "all" : "none";
 		};
 
+		// A retry after the local edits question calls this again, and the user answers only once.
+		let selection: Awaited<ReturnType<FileSelectionCallback>> | undefined;
 		const selectFiles: FileSelectionCallback = async (available, existing) => {
+			if (selection !== undefined) {
+				return selection;
+			}
 			const picked = await decider.select(
 				"Which template files do you want to copy?",
 				available.map((file) => ({ name: file, value: file })),
@@ -119,7 +124,8 @@ export function createUseTemplateCommand(overrides: Partial<UseDeps> = {}): Comm
 			conflicts.push(...clashes);
 			const overwriteExisting =
 				clashes.length === 0 || yes || (await decider.confirm(`Overwrite ${clashes.join(", ")}?`, "--yes"));
-			return { selectedFiles: picked, overwriteExisting };
+			selection = { selectedFiles: picked, overwriteExisting };
+			return selection;
 		};
 
 		const options: UseOptions = {

@@ -152,6 +152,14 @@ describe("use template", () => {
 		expect(fake.mock.calls[1][1].force).toBe(true);
 	});
 
+	it("exits 2 when --into leaves the project, and installs nothing", async () => {
+		const fake = pipe();
+		const args = ["use", "template", "../sources/template", "--all-files", "--into", "../elsewhere"];
+		expect(await run(args, fake.io, handlers())).toBe(ExitCode.Usage);
+		expect(fake.stderr()).toContain("not inside the project");
+		expect(exists("_extensions")).toBe(false);
+	});
+
 	it("exits 1 when the file picker selects nothing", async () => {
 		const fake = terminal();
 		const code = await run(["use", "template", "../sources/template"], fake.io, handlers());
