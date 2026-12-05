@@ -22,11 +22,17 @@ afterEach(() => {
 
 describe("createQuartoDetector", () => {
 	it("skips a relative PATH entry", async () => {
-		const relative = path.relative(process.cwd(), bin);
-		const run = vi.fn(async () => "1.8.25\n");
-		const detect = createQuartoDetector(fakeIO({ env: { PATH: relative } }).io, { platform: process.platform, run });
-		expect(await detect()).toBeNull();
-		expect(run).not.toHaveBeenCalled();
+		const local = fs.mkdtempSync(path.join(process.cwd(), "qw-relative-"));
+		try {
+			fs.writeFileSync(path.join(local, quartoFile), "");
+			const run = vi.fn(async () => "1.8.25\n");
+			const env = { PATH: path.basename(local) };
+			const detect = createQuartoDetector(fakeIO({ env }).io, { platform: process.platform, run });
+			expect(await detect()).toBeNull();
+			expect(run).not.toHaveBeenCalled();
+		} finally {
+			fs.rmSync(local, { recursive: true, force: true });
+		}
 	});
 
 	it("returns the trimmed version", async () => {
