@@ -44,7 +44,7 @@
 			"id": "auth"
 		},
 		{
-			"path": "packages/core/src/proxy/config.ts",
+			"path": "packages/cli/src/proxy.ts",
 			"section": "Proxy",
 			"id": "proxy"
 		},

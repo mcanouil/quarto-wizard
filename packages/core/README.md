@@ -433,8 +433,9 @@ const extensions = await discoverInstalledExtensions("./large-project");
 
 ### Proxy Configuration
 
-The library automatically uses system proxy settings (`HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` environment variables).
-Proxy connections are pooled for efficiency.
+The library sends its requests with the global `fetch` and has no proxy configuration of its own.
+In Visual Studio Code, the editor applies its proxy configuration to `fetch`.
+In Node.js 24.14 or later, call `http.setGlobalProxyFromEnv()` from `node:http` before the first request to use `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`.
 
 ## Requirements
 

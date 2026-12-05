@@ -45,7 +45,7 @@ const config = {
 	paths: Object.fromEntries(Object.entries(rawConfig.paths).map(([key, value]) => [key, resolve(rootDir, value)])),
 };
 
-const typedocBlockTags = [...OptionDefaults.blockTags, "@title", "@description", "@envvar", "@pattern", "@note"];
+const typedocBlockTags = [...OptionDefaults.blockTags, "@title", "@description", "@envvar", "@note"];
 config.paths.rootDir = rootDir;
 
 const { packages, languageFilenames, envVarSources, commandGroups, configGroups, paths } = config;
@@ -938,7 +938,7 @@ function generateReferenceSidebar() {
 
 /**
  * Parse environment variable documentation from a TypeScript source file.
- * Extracts @envvar, @example, @pattern, and @note tags from JSDoc.
+ * Extracts @envvar, @example, and @note tags from JSDoc.
  * @param {string} filePath - Path to the TypeScript file.
  * @returns {object|null} Parsed documentation or null if not found.
  */
@@ -982,13 +982,6 @@ function parseEnvVarDocumentation(filePath) {
 		});
 	}
 
-	// Extract @pattern tags
-	const patterns = [];
-	const patternRegex = /@pattern\s+(\S+)\s+-\s+(.+)/g;
-	while ((match = patternRegex.exec(jsdoc)) !== null) {
-		patterns.push({ pattern: match[1], description: match[2].trim() });
-	}
-
 	// Extract @note tags
 	const notes = [];
 	const noteRegex = /@note\s+(.+)/g;
@@ -998,7 +991,7 @@ function parseEnvVarDocumentation(filePath) {
 
 	// Extract precedence note
 	let precedenceNote = "";
-	for (const pattern of [/\b\w+\s+takes precedence[^@]*/, /The uppercase variants[^@]*/]) {
+	for (const pattern of [/\b\w+\s+takes precedence[^@]*/, /The (?:upper|lower)case variants[^@]*/]) {
 		const precedenceMatch = jsdoc.match(pattern);
 		if (precedenceMatch) {
 			precedenceNote = precedenceMatch[0].replace(/\s*\*\s*/g, " ").trim();
@@ -1006,7 +999,7 @@ function parseEnvVarDocumentation(filePath) {
 		}
 	}
 
-	return { description, envvars, examples, patterns, notes, precedenceNote };
+	return { description, envvars, examples, notes, precedenceNote };
 }
 
 /**
@@ -1061,16 +1054,6 @@ function generateEnvVarSection(source) {
 		}
 		if (lines[lines.length - 1] === "") lines.pop();
 		lines.push("```", "");
-	}
-
-	// Patterns table
-	if (doc.patterns.length > 0) {
-		lines.push("### NO_PROXY Patterns", "", "The `NO_PROXY` variable supports several pattern formats.", "");
-		lines.push("| Pattern | Matches |", "|---------|---------|");
-		for (const p of doc.patterns) {
-			lines.push(`| \`${p.pattern}\` | ${p.description} |`);
-		}
-		lines.push("");
 	}
 
 	// Notes as callouts

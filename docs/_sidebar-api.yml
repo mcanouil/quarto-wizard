@@ -12,13 +12,13 @@ website:
               contents:
                 - api/core/archive.qmd
                 - api/core/auth.qmd
+                - api/core/config.qmd
                 - api/core/constants.qmd
                 - api/core/errors.qmd
                 - api/core/filesystem.qmd
                 - api/core/github.qmd
                 - api/core/operations.qmd
                 - api/core/pluralise.qmd
-                - api/core/proxy.qmd
                 - api/core/registry.qmd
                 - api/core/samlSso.qmd
                 - api/core/types.qmd
