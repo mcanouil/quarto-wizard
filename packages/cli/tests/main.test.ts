@@ -77,6 +77,39 @@ describe("run", () => {
 		expect(configFake.stdout()).toContain("list");
 	});
 
+	it("--help and --version work with a malformed proxy variable", async () => {
+		const env = { HTTPS_PROXY: "proxy.corp:8080" };
+		const helpFake = fakeIO({ env });
+		expect(await run(["--help"], helpFake.io)).toBe(ExitCode.Success);
+		expect(helpFake.stdout()).toContain("install");
+		const versionFake = fakeIO({ env });
+		expect(await run(["--version"], versionFake.io)).toBe(ExitCode.Success);
+		expect(versionFake.stdout()).toContain("quarto-wizard");
+	});
+
+	it("returns 2 and runs no command when a proxy variable is malformed", async () => {
+		const fake = fakeIO({ env: { HTTPS_PROXY: "proxy.corp:8080" } });
+		let ran = false;
+		const code = await run(["search", "foo"], fake.io, {
+			search: async () => {
+				ran = true;
+				return ExitCode.Success;
+			},
+		});
+		expect(code).toBe(ExitCode.Usage);
+		expect(ran).toBe(false);
+		expect(fake.stderr()).toContain("HTTPS_PROXY");
+	});
+
+	it("reports a malformed proxy variable as a USAGE error under --json", async () => {
+		const fake = fakeIO({ env: { HTTPS_PROXY: "proxy.corp:8080" } });
+		const code = await run(["--json", "search", "foo"], fake.io, { search: async () => ExitCode.Success });
+		expect(code).toBe(ExitCode.Usage);
+		const parsed = JSON.parse(fake.stderr().trim().split("\n")[0]);
+		expect(parsed.error.code).toBe("USAGE");
+		expect(parsed.error.message).toContain("HTTPS_PROXY");
+	});
+
 	it("writes a usage error as JSON on stderr under --json", async () => {
 		const fake = fakeIO();
 		const code = await run(["--json", "instal"], fake.io);

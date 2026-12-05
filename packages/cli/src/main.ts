@@ -16,6 +16,7 @@ import { CliError, errorMessage, toCliError } from "./errors";
 import { ExitCode } from "./exitCodes";
 import { isInteractive, type CliIO } from "./io";
 import { Output, resolveColour } from "./output";
+import { enableEnvProxy } from "./proxy";
 
 export interface GlobalOptions {
 	directory?: string;
@@ -147,6 +148,7 @@ export async function run(argv: string[], io: CliIO, handlers: Partial<CommandHa
 			if (options.directory && !isDirectory(cwd)) {
 				throw new CliError(`Not a folder: ${cwd}.`, ExitCode.Usage, "Check the folder that -C names.", "USAGE");
 			}
+			enableEnvProxy(io.env);
 			const ctx: CommandContext = {
 				io,
 				cwd,

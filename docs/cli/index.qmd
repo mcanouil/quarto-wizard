@@ -10,7 +10,7 @@ Use it in a script, in a continuous integration job, or in any editor.
 
 ## Requirements
 
-The tool needs Node.js 24 or newer.
+The tool needs Node.js 24.14 or newer.
 It does not need Quarto, except for one optional check.
 If an extension declares `quarto-required`, the tool runs `quarto --version` to compare the versions.
 If Quarto is not installed, the tool warns once and goes on.

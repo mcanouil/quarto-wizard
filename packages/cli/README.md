@@ -5,7 +5,7 @@
 Install, update and remove Quarto extensions from the command line.
 It is the command-line companion of the [Quarto Wizard](https://m.canouil.dev/quarto-wizard/) extension for Visual Studio Code and Positron, and it shares the same core.
 
-It needs Node 24 or newer.
+It needs Node 24.14 or newer.
 
 ## Usage
 
