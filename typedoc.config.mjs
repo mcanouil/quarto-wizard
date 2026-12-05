@@ -31,7 +31,6 @@ const sharedOptions = {
 		"@title",
 		"@description",
 		"@envvar",
-		"@pattern",
 		"@note",
 	],
 };

@@ -81,6 +81,17 @@ describe("enableEnvProxy", () => {
 		expect((error as CliError).suggestion).toContain("http://proxy.example.com:8080");
 	});
 
+	it("masks credentials that the error of Node repeats", () => {
+		const value = "http://user:secret@proxy.corp:bad";
+		const setGlobal = () => {
+			throw new Error(`Invalid URL: ${value}`);
+		};
+		const error = thrown(() => enableEnvProxy({ HTTPS_PROXY: value }, setGlobal));
+		expect(error).toBeInstanceOf(CliError);
+		expect((error as CliError).message).toContain("Invalid URL");
+		expect((error as CliError).message).not.toContain("secret");
+	});
+
 	it("masks the credentials of a proxy value in the error", () => {
 		const error = thrown(() => enableEnvProxy({ HTTPS_PROXY: "user:secret@proxy.corp:8080" }));
 		expect(error).toBeInstanceOf(CliError);

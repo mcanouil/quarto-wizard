@@ -66,7 +66,11 @@ export function enableEnvProxy(
 		return setGlobal(env);
 	} catch (error) {
 		const values = set.map((name) => `${name}=${maskCredentials(env[name] ?? "")}`).join(", ");
-		const reason = error instanceof Error ? ` ${error.message}` : "";
+		let reason = error instanceof Error ? ` ${error.message}` : "";
+		for (const name of set) {
+			const value = env[name] ?? "";
+			reason = reason.split(value).join(maskCredentials(value));
+		}
 		throw new CliError(
 			`Cannot use the proxy that the environment names (${values}).${reason}`,
 			ExitCode.Usage,
