@@ -1,3 +1,6 @@
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
 import { RateLimitError } from "@quarto-wizard/core";
 import { describe, expect, it } from "vitest";
 import { run } from "../src/main";
@@ -27,6 +30,20 @@ describe("run", () => {
 		const body = JSON.parse(fake.stderr());
 		expect(body.error.code).not.toBe("UNEXPECTED");
 		expect(body.error.message).toContain("2030-01-02T03:04:05.000Z");
+	});
+
+	it("returns 2 when -C names a folder that does not exist, and runs no command", async () => {
+		const fake = fakeIO();
+		let called = false;
+		const handlers = {
+			list: async () => {
+				called = true;
+				return 0;
+			},
+		};
+		expect(await run(["-C", "/nonexistent-qw-folder", "list"], fake.io, handlers)).toBe(ExitCode.Usage);
+		expect(fake.stderr()).toContain("/nonexistent-qw-folder");
+		expect(called).toBe(false);
 	});
 
 	it("returns 2 on an unknown flag", async () => {
@@ -102,15 +119,21 @@ describe("run", () => {
 	});
 
 	it("resolves -C against the working directory", async () => {
-		const fake = fakeIO({ cwd: "/work" });
-		let seen = "";
-		await run(["-C", "sub", "list"], fake.io, {
-			list: async (ctx) => {
-				seen = ctx.cwd;
-				return ExitCode.Success;
-			},
-		});
-		expect(seen).toMatch(/[\\/]work[\\/]sub$/);
+		const work = fs.mkdtempSync(path.join(os.tmpdir(), "qw-main-"));
+		fs.mkdirSync(path.join(work, "sub"));
+		try {
+			const fake = fakeIO({ cwd: work });
+			let seen = "";
+			await run(["-C", "sub", "list"], fake.io, {
+				list: async (ctx) => {
+					seen = ctx.cwd;
+					return ExitCode.Success;
+				},
+			});
+			expect(seen).toBe(path.join(work, "sub"));
+		} finally {
+			fs.rmSync(work, { recursive: true, force: true });
+		}
 	});
 
 	it("returns the interrupt code when a signal arrived during the command", async () => {
