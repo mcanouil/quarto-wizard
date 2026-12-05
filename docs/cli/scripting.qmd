@@ -98,7 +98,7 @@ Each decision has exactly one flag:
 | Which template files to copy                        | `--file <glob>`, or `--all-files` | Exit `3`.                               |
 | Which subdirectory receives a template              | `--into <dir>`                    | Exit `3`.                               |
 | Delete brand files that the source no longer has    | `--prune`                         | Keep the files.                         |
-| Confirm `install`, `use template` or `use brand`    | `--yes`                           | Go ahead.                               |
+| Confirm `install`                                   | `--yes`                           | Go ahead.                               |
 | Confirm `update --recursive`                        | `--yes`                           | Exit `3`.                               |
 | Confirm `remove`                                    | `--yes`                           | Exit `3`.                               |
 
