@@ -23,7 +23,7 @@ import * as semver from "semver";
 import { userConfigDir } from "../config/paths";
 import { loadSettings } from "../config/settings";
 import { resolveToken } from "../config/token";
-import { CliError, errorMessage, InputNeededError, toCliError } from "../errors";
+import { cancelled, CliError, errorMessage, InputNeededError, toCliError } from "../errors";
 import { ExitCode } from "../exitCodes";
 import type { CliIO } from "../io";
 import type { CommandContext, CommandHandler } from "../main";
@@ -214,7 +214,7 @@ export function createInstallCommand(overrides: Partial<InstallDeps> = {}): Comm
 			settings.confirmInstall.value === "ask" &&
 			!(await decider.confirm(`Install ${trustedSources.map((item) => item.input).join(", ")}?`, "--yes"))
 		) {
-			throw new CliError("Installation cancelled.", ExitCode.Error, undefined, "CANCELLED");
+			throw cancelled("Installation cancelled.");
 		}
 
 		let auth: AuthConfig | undefined;
@@ -318,7 +318,7 @@ export function createInstallCommand(overrides: Partial<InstallDeps> = {}): Comm
 				}
 				output.warn(`${id} has local changes: ${files}.`);
 				if (!(await decider.confirm("Replace the edited copy?", "--force"))) {
-					throw new CliError("Installation cancelled.", ExitCode.Error, undefined, "CANCELLED");
+					throw cancelled("Installation cancelled.");
 				}
 				return deps.install(item.source, { ...options, force: true });
 			}
@@ -329,7 +329,7 @@ export function createInstallCommand(overrides: Partial<InstallDeps> = {}): Comm
 			try {
 				const result = await installOne(item);
 				if (result.cancelled) {
-					throw new CliError("Installation cancelled.", ExitCode.Error, undefined, "CANCELLED");
+					throw cancelled("Installation cancelled.");
 				}
 				const extensions = toItems(result, projectDir);
 				installed.push({ source: item.input, extensions });

@@ -24,7 +24,7 @@ import {
 } from "@quarto-wizard/core";
 import { loadProject, loadSettings } from "../config/settings";
 import { resolveToken } from "../config/token";
-import { CliError, errorMessage, InputNeededError } from "../errors";
+import { cancelled, CliError, errorMessage, InputNeededError } from "../errors";
 import { ExitCode } from "../exitCodes";
 import type { CommandContext, CommandHandler } from "../main";
 import { findProjects } from "../projects";
@@ -393,7 +393,7 @@ export function createUpdateCommand(overrides: Partial<UpdateDeps> = {}): Comman
 				"--yes",
 			);
 			if (!confirmed) {
-				throw new CliError("Update cancelled.", ExitCode.Error, undefined, "CANCELLED");
+				throw cancelled("Update cancelled.");
 			}
 		}
 

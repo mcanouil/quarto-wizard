@@ -54,3 +54,8 @@ export function errorMessage(error: unknown): string {
 	const converted = toCliError(error);
 	return converted instanceof Error ? converted.message : String(converted);
 }
+
+/** The error for a command that the user stopped at a prompt. */
+export function cancelled(message: string): CliError {
+	return new CliError(message, ExitCode.Error, undefined, "CANCELLED");
+}

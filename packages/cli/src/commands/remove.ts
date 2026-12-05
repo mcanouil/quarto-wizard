@@ -1,6 +1,7 @@
 import * as path from "node:path";
 import {
 	discoverProjectDirs,
+	type DiscoveredProject,
 	findInstalledExtension,
 	findProjectRoot,
 	formatExtensionId,
@@ -10,7 +11,7 @@ import {
 	type ExtensionId,
 	type InstalledExtension,
 } from "@quarto-wizard/core";
-import { CliError, errorMessage, InputNeededError } from "../errors";
+import { cancelled, CliError, errorMessage, InputNeededError } from "../errors";
 import { ExitCode } from "../exitCodes";
 import type { CommandHandler } from "../main";
 
@@ -25,8 +26,7 @@ interface FailedItem {
 }
 
 /** The installed extension that embeds `id`, or null when no installed extension embeds it. */
-async function findEmbeddingParent(projectDir: string, id: ExtensionId): Promise<ExtensionId | null> {
-	const parents = discoverProjectDirs(projectDir, { maxDepth: 0 }).filter((project) => project.embeddedIn?.source);
+async function findEmbeddingParent(parents: DiscoveredProject[], id: ExtensionId): Promise<ExtensionId | null> {
 	for (const parent of parents) {
 		if (await findInstalledExtension(parent.directory, id)) {
 			return parent.embeddedIn!.id;
@@ -41,6 +41,7 @@ export const removeCommand: CommandHandler = async ({ io, cwd, args, options, ou
 	const projectDir = findProjectRoot(cwd);
 	io.interrupt.arm();
 
+	let embeddingProjects: DiscoveredProject[] | undefined;
 	const failed: FailedItem[] = [];
 	const targets: InstalledExtension[] = [];
 	for (const input of inputs) {
@@ -53,7 +54,10 @@ export const removeCommand: CommandHandler = async ({ io, cwd, args, options, ou
 				}
 				continue;
 			}
-			const parent = await findEmbeddingParent(projectDir, id);
+			embeddingProjects ??= discoverProjectDirs(projectDir, { maxDepth: 0 }).filter(
+				(project) => project.embeddedIn?.source,
+			);
+			const parent = await findEmbeddingParent(embeddingProjects, id);
 			failed.push({
 				id: input,
 				error: parent
@@ -76,7 +80,7 @@ export const removeCommand: CommandHandler = async ({ io, cwd, args, options, ou
 			"--yes",
 		);
 		if (!confirmed) {
-			throw new CliError("Removal cancelled.", ExitCode.Error, undefined, "CANCELLED");
+			throw cancelled("Removal cancelled.");
 		}
 	}
 

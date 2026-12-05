@@ -1,8 +1,7 @@
 import type { InstallSource } from "@quarto-wizard/core";
 import { addTrustedAuthor } from "./config/trust";
 import type { Decider } from "./decisions";
-import { CliError } from "./errors";
-import { ExitCode } from "./exitCodes";
+import { cancelled } from "./errors";
 
 export interface TrustContext {
 	decider: Decider;
@@ -53,7 +52,7 @@ export async function ensureTrusted(source: InstallSource, ctx: TrustContext): P
 	}
 	const answer = await ctx.decider.trust(author.name, { always: author.canRemember });
 	if (answer === "no") {
-		throw new CliError("Installation cancelled.", ExitCode.Error, undefined, "CANCELLED");
+		throw cancelled("Installation cancelled.");
 	}
 	if (answer === "always" && author.canRemember) {
 		addTrustedAuthor(ctx.configDir, author.name);

@@ -11,7 +11,7 @@ import { updateCommand } from "./commands/update";
 import { useBrandCommand, useTemplateCommand } from "./commands/use";
 import { userConfigFile } from "./config/paths";
 import { createDecider, type Decider } from "./decisions";
-import { CliError, toCliError } from "./errors";
+import { CliError, errorMessage, toCliError } from "./errors";
 import { ExitCode } from "./exitCodes";
 import { isInteractive, type CliIO } from "./io";
 import { Output, resolveColour } from "./output";
@@ -258,7 +258,7 @@ export async function run(argv: string[], io: CliIO, handlers: Partial<CommandHa
 			fallbackOutput().error(converted);
 			return converted.exitCode;
 		}
-		const message = converted instanceof Error ? converted.message : String(converted);
+		const message = errorMessage(converted);
 		fallbackOutput().error(new CliError(message, ExitCode.Error, undefined, "UNEXPECTED"));
 		return ExitCode.Error;
 	}

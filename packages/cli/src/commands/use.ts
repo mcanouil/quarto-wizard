@@ -15,7 +15,7 @@ import {
 import { userConfigDir } from "../config/paths";
 import { loadSettings } from "../config/settings";
 import { resolveToken } from "../config/token";
-import { CliError, InputNeededError, toCliError } from "../errors";
+import { cancelled, CliError, InputNeededError, toCliError } from "../errors";
 import { ExitCode } from "../exitCodes";
 import type { CommandContext, CommandHandler } from "../main";
 import { registryOptions } from "../registry";
@@ -146,7 +146,7 @@ export function createUseTemplateCommand(overrides: Partial<UseDeps> = {}): Comm
 		}
 
 		if (result.cancelled) {
-			throw new CliError("Template copy cancelled.", ExitCode.Error, undefined, "CANCELLED");
+			throw cancelled("Template copy cancelled.");
 		}
 
 		const overwritten = result.templateFiles.filter((file) => conflicts.includes(file));
