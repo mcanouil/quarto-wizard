@@ -3,6 +3,9 @@ import * as vscode from "vscode";
 import { confirmUriAction, handleUri } from "../../utils/handleUri";
 import * as quarto from "../../utils/coreOperations";
 import * as workspace from "../../utils/workspace";
+import type { InstallStatus, UseStatus } from "../../utils/coreOperations";
+import { FakeMemento } from "./projectFixtures";
+import { Stubs } from "./stubs";
 
 suite("Handle URI Test Suite", () => {
 	let originalShowWarningMessage: typeof vscode.window.showWarningMessage;
@@ -80,51 +83,39 @@ suite("Handle URI Test Suite", () => {
 	});
 
 	suite("handleUri", () => {
-		const quartoModule = quarto as {
-			installQuartoExtension: typeof quarto.installQuartoExtension;
-			useQuartoExtension: typeof quarto.useQuartoExtension;
-		};
-		const workspaceModule = workspace as { selectWorkspaceFolder: typeof workspace.selectWorkspaceFolder };
+		const stubs = new Stubs();
 		const context = {
 			secrets: { get: async () => undefined },
-			globalState: { get: () => undefined },
+			globalState: new FakeMemento(),
 		} as unknown as vscode.ExtensionContext;
-		let originalInstall: typeof quarto.installQuartoExtension;
-		let originalUse: typeof quarto.useQuartoExtension;
-		let originalSelectWorkspaceFolder: typeof workspace.selectWorkspaceFolder;
-		let originalShowErrorMessage: typeof vscode.window.showErrorMessage;
-		let originalShowInformationMessage: typeof vscode.window.showInformationMessage;
 		let toasts: string[];
 
+		function stubInstall(status: InstallStatus): void {
+			stubs.replace(quarto, "installQuartoExtension", async () => status);
+		}
+
+		function stubUse(status: UseStatus): void {
+			stubs.replace(quarto, "useQuartoExtension", async () => status);
+		}
+
 		setup(() => {
-			originalInstall = quarto.installQuartoExtension;
-			originalUse = quarto.useQuartoExtension;
-			originalSelectWorkspaceFolder = workspace.selectWorkspaceFolder;
-			originalShowErrorMessage = vscode.window.showErrorMessage;
-			originalShowInformationMessage = vscode.window.showInformationMessage;
 			toasts = [];
 			dialogResult = "Yes";
-			workspaceModule.selectWorkspaceFolder = async () => "/workspace";
-			vscode.window.showErrorMessage = (async (message: string) => {
+			const collect = async (message: string) => {
 				toasts.push(message);
 				return undefined;
-			}) as unknown as typeof vscode.window.showErrorMessage;
-			vscode.window.showInformationMessage = (async (message: string) => {
-				toasts.push(message);
-				return undefined;
-			}) as unknown as typeof vscode.window.showInformationMessage;
+			};
+			stubs.replace(workspace, "selectWorkspaceFolder", async () => "/workspace");
+			stubs.replace(vscode.window, "showErrorMessage", collect);
+			stubs.replace(vscode.window, "showInformationMessage", collect);
 		});
 
 		teardown(() => {
-			quartoModule.installQuartoExtension = originalInstall;
-			quartoModule.useQuartoExtension = originalUse;
-			workspaceModule.selectWorkspaceFolder = originalSelectWorkspaceFolder;
-			vscode.window.showErrorMessage = originalShowErrorMessage;
-			vscode.window.showInformationMessage = originalShowInformationMessage;
+			stubs.restore();
 		});
 
 		test("reports a failed template use", async () => {
-			quartoModule.useQuartoExtension = async () => ({ status: "failed" });
+			stubUse({ status: "failed" });
 
 			await handleUri(vscode.Uri.parse("vscode://mcanouil.quarto-wizard/use?repo=acme/demo"), context);
 
@@ -132,7 +123,7 @@ suite("Handle URI Test Suite", () => {
 		});
 
 		test("reports a failed install", async () => {
-			quartoModule.installQuartoExtension = async () => ({ status: "failed" });
+			stubInstall({ status: "failed" });
 
 			await handleUri(vscode.Uri.parse("vscode://mcanouil.quarto-wizard/install?repo=acme/demo"), context);
 
@@ -140,7 +131,7 @@ suite("Handle URI Test Suite", () => {
 		});
 
 		test("stays quiet when the install is cancelled", async () => {
-			quartoModule.installQuartoExtension = async () => ({ status: "cancelled" });
+			stubInstall({ status: "cancelled" });
 
 			await handleUri(vscode.Uri.parse("vscode://mcanouil.quarto-wizard/install?repo=acme/demo"), context);
 

@@ -532,12 +532,12 @@ export async function installQuartoExtension(
 	};
 
 	return withAbortSignal(cancellationToken, (signal) =>
-		runWithParsedSourceAndAuthRetry(
+		runWithParsedSourceAndAuthRetry<InstallStatus>(
 			resolvedSource,
 			auth,
 			prefix,
 			cancellationToken,
-			(source, authConfig): Promise<InstallStatus> => doInstall(source, signal, authConfig),
+			(source, authConfig) => doInstall(source, signal, authConfig),
 			{ status: "failed" },
 			{ status: "cancelled" },
 			{

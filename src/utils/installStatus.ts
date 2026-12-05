@@ -65,7 +65,9 @@ export function notifyInstallStatus(status: InstallStatus | UseStatus, messages:
  * @param status - What the install or the template use did.
  * @returns True for `installed`, `unchanged` and `used`.
  */
-export function succeeded(status: InstallStatus | UseStatus): boolean {
+export function succeeded(
+	status: InstallStatus | UseStatus,
+): status is Extract<InstallStatus | UseStatus, { status: "installed" | "unchanged" | "used" }> {
 	return status.status === "installed" || status.status === "unchanged" || status.status === "used";
 }
 

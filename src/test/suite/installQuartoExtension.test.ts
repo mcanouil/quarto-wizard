@@ -10,6 +10,9 @@ import {
 } from "../../commands/installQuartoExtension";
 import type { UseResult } from "@quarto-wizard/core";
 import * as quarto from "../../utils/coreOperations";
+import type { UseStatus } from "../../utils/coreOperations";
+import { FakeMemento } from "./projectFixtures";
+import { Stubs } from "./stubs";
 import * as extensionsQuickPick from "../../ui/extensionsQuickPick";
 import * as extensionDetails from "../../utils/extensionDetails";
 import * as ask from "../../utils/ask";
@@ -419,70 +422,43 @@ suite("Install Quarto Extension Test Suite", () => {
 });
 
 suite("Registry template loop", () => {
-	const quartoModule = quarto as { useQuartoExtension: typeof quarto.useQuartoExtension };
-	const pickModule = extensionsQuickPick as {
-		showSourcePicker: typeof extensionsQuickPick.showSourcePicker;
-		showExtensionQuickPick: typeof extensionsQuickPick.showExtensionQuickPick;
-	};
-	const detailsModule = extensionDetails as { getExtensionsDetails: typeof extensionDetails.getExtensionsDetails };
-	const askModule = ask as {
-		confirmTrustAuthors: typeof ask.confirmTrustAuthors;
-		confirmInstall: typeof ask.confirmInstall;
-	};
-	const networkModule = network as { checkInternetConnection: typeof network.checkInternetConnection };
-	const originals = {
-		use: quarto.useQuartoExtension,
-		showSourcePicker: extensionsQuickPick.showSourcePicker,
-		showExtensionQuickPick: extensionsQuickPick.showExtensionQuickPick,
-		getExtensionsDetails: extensionDetails.getExtensionsDetails,
-		confirmTrustAuthors: ask.confirmTrustAuthors,
-		confirmInstall: ask.confirmInstall,
-		checkInternetConnection: network.checkInternetConnection,
-		showErrorMessage: vscode.window.showErrorMessage,
-	};
+	const stubs = new Stubs();
 	const context = {
 		secrets: { get: async () => undefined },
-		globalState: { get: (_key: string, fallback: unknown) => fallback, update: async () => undefined },
+		globalState: new FakeMemento(),
 	} as unknown as vscode.ExtensionContext;
 	let errors: string[];
 
 	setup(() => {
 		errors = [];
-		pickModule.showSourcePicker = async () => ({ type: "registry" });
-		pickModule.showExtensionQuickPick = async () => ({
+		stubs.replace(extensionsQuickPick, "showSourcePicker", async () => ({ type: "registry" }));
+		stubs.replace(extensionsQuickPick, "showExtensionQuickPick", async () => ({
 			type: "registry",
 			items: [
 				{ label: "one", id: "acme/one" },
 				{ label: "two", id: "acme/two" },
 			],
-		});
-		detailsModule.getExtensionsDetails = async () => [];
-		askModule.confirmTrustAuthors = async () => true;
-		askModule.confirmInstall = async () => true;
-		networkModule.checkInternetConnection = async () => true;
-		vscode.window.showErrorMessage = (async (message: string) => {
+		}));
+		stubs.replace(extensionDetails, "getExtensionsDetails", async () => []);
+		stubs.replace(ask, "confirmTrustAuthors", async () => true);
+		stubs.replace(ask, "confirmInstall", async () => true);
+		stubs.replace(network, "checkInternetConnection", async () => true);
+		stubs.replace(vscode.window, "showErrorMessage", async (message: string) => {
 			errors.push(message);
 			return undefined;
-		}) as unknown as typeof vscode.window.showErrorMessage;
+		});
 	});
 
 	teardown(() => {
-		quartoModule.useQuartoExtension = originals.use;
-		pickModule.showSourcePicker = originals.showSourcePicker;
-		pickModule.showExtensionQuickPick = originals.showExtensionQuickPick;
-		detailsModule.getExtensionsDetails = originals.getExtensionsDetails;
-		askModule.confirmTrustAuthors = originals.confirmTrustAuthors;
-		askModule.confirmInstall = originals.confirmInstall;
-		networkModule.checkInternetConnection = originals.checkInternetConnection;
-		vscode.window.showErrorMessage = originals.showErrorMessage;
+		stubs.restore();
 	});
 
 	test("a failed template use is listed and the loop goes on", async () => {
 		const used: string[] = [];
-		quartoModule.useQuartoExtension = async (extension) => {
-			used.push(String(extension));
+		stubs.replace(quarto, "useQuartoExtension", async (extension: string): Promise<UseStatus> => {
+			used.push(extension);
 			return used.length === 1 ? { status: "failed" } : { status: "used", result: {} as UseResult };
-		};
+		});
 
 		await installQuartoExtensionFolderCommand(context, "/workspace", true);
 
