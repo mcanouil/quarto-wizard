@@ -197,7 +197,7 @@ export async function run(argv: string[], io: CliIO, handlers: Partial<CommandHa
 	program
 		.command("update")
 		.description("update the extensions of the project")
-		.argument("[dir]", "start in this directory instead of the current one")
+		.argument("[dir]", "act on this folder, or walk from it with -r")
 		.option("-r, --recursive", "update every project below the directory")
 		.option("--dry-run", "report the available updates and change nothing")
 		.option("--yes", "answer yes to the confirmation")
