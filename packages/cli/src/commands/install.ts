@@ -7,7 +7,6 @@ import {
 	install,
 	isBareName,
 	isSameExtensionId,
-	LocalEditsError,
 	parseExtensionId,
 	parseInstallSource,
 	resolveInstallSource,
@@ -29,6 +28,7 @@ import type { CliIO } from "../io";
 import type { CommandContext, CommandHandler } from "../main";
 import { createQuartoDetector } from "../quarto";
 import { registryOptions } from "../registry";
+import { withLocalEditsPrompt } from "../localEdits";
 import { ensureTrusted } from "../trustGate";
 
 export interface InstallDeps {
@@ -305,23 +305,12 @@ export function createInstallCommand(overrides: Partial<InstallDeps> = {}): Comm
 				confirmOverwrite,
 				validateQuartoVersion,
 			};
-			try {
-				return await deps.install(item.source, options);
-			} catch (error) {
-				if (!(error instanceof LocalEditsError) || flags.force) {
-					throw error;
-				}
-				const id = formatExtensionId(error.extensionId);
-				const files = error.edits.map((edit) => `${edit.path} (${edit.change})`).join(", ");
-				if (!interactive) {
-					throw new InputNeededError(`Replacing the locally edited ${id} (${files})`, "--force");
-				}
-				output.warn(`${id} has local changes: ${files}.`);
-				if (!(await decider.confirm("Replace the edited copy?", "--force"))) {
-					throw cancelled("Installation cancelled.");
-				}
-				return deps.install(item.source, { ...options, force: true });
-			}
+			return withLocalEditsPrompt(
+				(force) => deps.install(item.source, { ...options, force }),
+				flags.force,
+				{ decider, interactive, output },
+				"Installation cancelled.",
+			);
 		};
 
 		const installed: { source: string; extensions: InstalledItem[] }[] = [];

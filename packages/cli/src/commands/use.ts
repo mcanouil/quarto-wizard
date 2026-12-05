@@ -18,6 +18,7 @@ import { resolveToken } from "../config/token";
 import { cancelled, CliError, InputNeededError, toCliError } from "../errors";
 import { ExitCode } from "../exitCodes";
 import type { CommandContext, CommandHandler } from "../main";
+import { withLocalEditsPrompt } from "../localEdits";
 import { registryOptions } from "../registry";
 import { ensureTrusted } from "../trustGate";
 import { absoluteLocalSource } from "./install";
@@ -140,7 +141,12 @@ export function createUseTemplateCommand(overrides: Partial<UseDeps> = {}): Comm
 
 		let result;
 		try {
-			result = await deps.use(prepared.source, options);
+			result = await withLocalEditsPrompt(
+				(force) => deps.use(prepared.source, { ...options, force }),
+				options.force === true,
+				{ decider, interactive, output },
+				"Template copy cancelled.",
+			);
 		} catch (error) {
 			throw toCliError(error);
 		}
