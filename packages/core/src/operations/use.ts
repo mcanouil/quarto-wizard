@@ -402,7 +402,7 @@ async function twoPhaseUse(source: InstallSource, options: UseOptions): Promise<
 		}
 
 		// Compute effective target directory for existing file checks
-		const effectiveTargetDir = effectiveTargetSubdir ? path.join(projectDir, effectiveTargetSubdir) : projectDir;
+		const effectiveTargetDir = resolveTargetDir(projectDir, effectiveTargetSubdir);
 
 		// STEP 2: File selection
 		// Get all available files from extracted source

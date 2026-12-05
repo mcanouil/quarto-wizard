@@ -14,6 +14,8 @@ const GITHUB_HOSTS = new Set(["github.com", "raw.githubusercontent.com"]);
 
 interface Author {
 	name: string;
+	/** What the trusted list holds. A host has a `host:` prefix, so it never matches a GitHub owner of the same name. */
+	key: string;
 	/** False when the author is a host, because remembering it would trust every URL on that host. */
 	canRemember: boolean;
 }
@@ -23,15 +25,15 @@ function authorOf(source: InstallSource): Author | null {
 		return null;
 	}
 	if (source.type === "github") {
-		return { name: source.owner, canRemember: true };
+		return { name: source.owner, key: source.owner, canRemember: true };
 	}
 	const url = new URL(source.url);
 	const host = url.hostname.toLowerCase();
 	const owner = url.pathname.split("/").find((segment) => segment !== "");
 	if (GITHUB_HOSTS.has(host) && owner) {
-		return { name: owner, canRemember: true };
+		return { name: owner, key: owner, canRemember: true };
 	}
-	return { name: host, canRemember: false };
+	return { name: host, key: `host:${host}`, canRemember: false };
 }
 
 /**
@@ -46,9 +48,7 @@ export async function ensureTrusted(source: InstallSource, ctx: TrustContext): P
 	if (author === null || ctx.trustFlag) {
 		return;
 	}
-	// A host never matches a GitHub owner of the same name, such as `acme` and `https://acme/x.zip`.
-	const key = author.canRemember ? author.name : `host:${author.name}`;
-	const wanted = key.toLowerCase();
+	const wanted = author.key.toLowerCase();
 	if (ctx.trusted.some((trusted) => trusted.toLowerCase() === wanted)) {
 		return;
 	}
@@ -59,5 +59,5 @@ export async function ensureTrusted(source: InstallSource, ctx: TrustContext): P
 	if (answer === "always" && author.canRemember) {
 		addTrustedAuthor(ctx.configDir, author.name);
 	}
-	ctx.trusted.push(key);
+	ctx.trusted.push(author.key);
 }
