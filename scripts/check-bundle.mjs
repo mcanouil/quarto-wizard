@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Loads the production bundle and makes sure that it exports `activate`.
+ * Loads the production bundle and makes sure that it exports `activate`,
+ * and that the third-party licence texts were written next to it.
  *
  * The production bundle is the artefact that ships, and nothing else loads it.
  * `vscode-test` runs the TypeScript output in `out/`.
@@ -15,10 +16,11 @@
  */
 
 import Module, { createRequire } from "node:module";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const bundlePath = fileURLToPath(new URL("../dist/extension.js", import.meta.url));
+const licencesPath = fileURLToPath(new URL("../dist/THIRD-PARTY-LICENSES.json", import.meta.url));
 
 function fail(...lines) {
 	console.error(lines.join("\n"));
@@ -61,6 +63,24 @@ for (const name of ["activate", "deactivate"]) {
 }
 
 console.log("The production bundle loads and exports `activate` and `deactivate`.");
+
+if (!existsSync(licencesPath)) {
+	fail(
+		`No licence file exists at ${licencesPath}.`,
+		"The bundle holds third-party code, so the package must ship its licences. Do not publish it.",
+	);
+}
+let licences;
+try {
+	licences = JSON.parse(readFileSync(licencesPath, "utf8"));
+} catch (error) {
+	fail(`The licence file ${licencesPath} is not valid JSON: ${error.message}`, "Do not publish it.");
+}
+if (!Array.isArray(licences) || licences.length === 0 || !licences.some((entry) => entry.licenseText)) {
+	fail(`The licence file ${licencesPath} lists no licence text.`, "Do not publish it.");
+}
+
+console.log(`The licence file lists ${licences.length} packages.`);
 
 // The bundle can register a handle as it loads, and an open handle would hold the job open.
 process.exit(0);
