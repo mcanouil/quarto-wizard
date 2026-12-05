@@ -653,6 +653,24 @@ describe("checkForUpdates", () => {
 			}
 		});
 
+		it("does not report a folder that has no manifest", async () => {
+			fs.mkdirSync(path.join(tempDir, "_extensions", "shared", "lua"), { recursive: true });
+
+			const result = await checkForUpdates({ projectDirs: [tempDir] });
+
+			expect(result.repositoryFailures).toEqual([]);
+		});
+
+		it("gives the folder of an unreadable manifest apart from the repository", async () => {
+			const broken = path.join(tempDir, "_extensions", "acme", "demo");
+			fs.mkdirSync(broken, { recursive: true });
+			fs.writeFileSync(path.join(broken, "_extension.yml"), "title: [\n");
+
+			const result = await checkForUpdates({ projectDirs: [tempDir] });
+
+			expect(result.repositoryFailures[0].directory).toBe(broken);
+		});
+
 		it("never looks up a subdirectory or named-branch source in the registry", async () => {
 			setupExtension("quarto-ext", "fontawesome", "1.0.0", "quarto-ext/fontawesome@v1.0.0");
 			setupExtension("quarto-ext", "sub", "0.3.0", "quarto-ext/monorepo/sub@v1.0.0", "github");

@@ -140,9 +140,21 @@ describe("discovery.ts", () => {
 			expect(byDefault.map((e) => e.id.name)).toEqual(["lightbox"]);
 
 			const all = await discoverInstalledExtensions(tempDir, { includeInvalid: true });
-			expect(all.map((e) => [e.id.owner, e.id.name, e.invalid ?? false])).toEqual([
-				[null, "broken", true],
-				["quarto-ext", "lightbox", false],
+			expect(all.map((e) => [e.id.owner, e.id.name, e.invalid])).toEqual([
+				[null, "broken", "unparseable"],
+				["quarto-ext", "lightbox", undefined],
+			]);
+		});
+
+		it("marks a folder without a manifest as missing, apart from an unparseable one", async () => {
+			fs.mkdirSync(path.join(tempDir, "_extensions", "owner", "empty"), { recursive: true });
+			createExtension("owner", "broken", "title: [\n");
+
+			const all = await discoverInstalledExtensions(tempDir, { includeInvalid: true });
+
+			expect(all.map((e) => [e.id.name, e.invalid])).toEqual([
+				["broken", "unparseable"],
+				["empty", "missing"],
 			]);
 		});
 

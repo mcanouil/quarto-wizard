@@ -46,8 +46,11 @@ export interface InstalledExtension {
 	record: SourceRecord | null;
 	/** Whether the install record is absent, unreadable, or read. */
 	recordStatus: "absent" | "unreadable" | "ok";
-	/** True when the manifest is missing or cannot be parsed, so `manifest` holds placeholders. */
-	invalid?: boolean;
+	/**
+	 * Set when the manifest is missing or cannot be parsed, so `manifest` holds placeholders.
+	 * Only discovery with `includeInvalid` returns such an extension.
+	 */
+	invalid?: "missing" | "unparseable";
 }
 
 /**
@@ -123,7 +126,11 @@ export function toInstalledExtension(
 /**
  * Describe an extension folder whose manifest is missing or cannot be parsed.
  */
-function toInvalidExtension(id: ExtensionId, directory: string): InstalledExtension {
+function toInvalidExtension(
+	id: ExtensionId,
+	directory: string,
+	invalid: "missing" | "unparseable",
+): InstalledExtension {
 	return {
 		...toInstalledExtension(
 			id,
@@ -131,7 +138,7 @@ function toInvalidExtension(id: ExtensionId, directory: string): InstalledExtens
 			path.join(directory, "_extension.yml"),
 			directory,
 		),
-		invalid: true,
+		invalid,
 	};
 }
 
@@ -242,7 +249,7 @@ export function discoverInstalledExtensionsSync(
 			} catch {
 				// An unparseable manifest hides this folder only, and never the other extensions.
 				if (options.includeInvalid) {
-					results.push(toInvalidExtension({ owner: null, name: topEntry.name }, topPath));
+					results.push(toInvalidExtension({ owner: null, name: topEntry.name }, topPath, "unparseable"));
 				}
 				continue;
 			}
@@ -281,14 +288,14 @@ export function discoverInstalledExtensionsSync(
 							),
 						);
 					} else if (options.includeInvalid) {
-						results.push(toInvalidExtension({ owner: topEntry.name, name: extEntry.name }, extPath));
+						results.push(toInvalidExtension({ owner: topEntry.name, name: extEntry.name }, extPath, "missing"));
 					}
 				} catch {
 					// Manifest parsing failed (invalid YAML, missing required fields, etc.).
 					// If includeInvalid is set, we still want to show the extension exists
 					// so users can see and potentially fix or remove it.
 					if (options.includeInvalid) {
-						results.push(toInvalidExtension({ owner: topEntry.name, name: extEntry.name }, extPath));
+						results.push(toInvalidExtension({ owner: topEntry.name, name: extEntry.name }, extPath, "unparseable"));
 					}
 				}
 			}
