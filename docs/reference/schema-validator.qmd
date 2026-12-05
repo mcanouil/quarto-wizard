@@ -192,11 +192,11 @@ local definition = schema.load_schema(quarto.utils.resolve_path('_schema.yml'))
 local codefrag_values = schema.extract_meta_options(meta, 'codefrag', definition.optionsKey)
 ```
 
-| Parameter        | Type          | Meaning                                                      |
-| ---------------- | ------------- | ------------------------------------------------------------ |
-| `meta`           | table         | Document metadata.                                           |
-| `extension_name` | string        | The name of your extension.                                  |
-| `options_key`    | string or nil | The top-level metadata key that holds the options, or `nil`. |
+| Parameter        | Type          | Meaning                                                         |
+| ---------------- | ------------- | --------------------------------------------------------------- |
+| `meta`           | table         | Document metadata.                                              |
+| `extension_name` | string        | The name of your extension.                                     |
+| `options_key`    | string or nil | The top-level metadata key that holds the options, or `nil`.    |
 
 `extract_meta_options` returns a plain Lua table.
 If `options_key` is a string, it reads `meta[options_key]`, for example `revealjs-codefrag`.

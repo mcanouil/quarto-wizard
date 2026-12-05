@@ -18,7 +18,7 @@ function pluralise(
 ): string;
 ```
 
-Defined in: packages/core/src/pluralise.ts:9
+Defined in: [packages/core/src/pluralise.ts:9](https://github.com/mcanouil/quarto-wizard/blob/2b7aeb007c7b0fe072983205ddf5e1ebf8a97ac6/packages/core/src/pluralise.ts#L9)
 
 Writes a count with its noun, in the singular for one and in the plural otherwise.
 
