@@ -11,13 +11,17 @@ This is useful for accessing private repositories or increasing API rate limits.
 
 ### Envvar
 
-GITHUB_TOKEN - GitHub personal access token for API authentication.
+QUARTO_WIZARD_TOKEN - GitHub personal access token for Quarto Wizard (read first).
 
 ### Envvar
 
-QUARTO_WIZARD_TOKEN - Alternative token variable (fallback if GITHUB_TOKEN is not set).
+GH_TOKEN - GitHub personal access token used by the GitHub CLI (read second).
 
-GITHUB_TOKEN takes precedence over QUARTO_WIZARD_TOKEN if both are set.
+### Envvar
+
+GITHUB_TOKEN - GitHub personal access token for API authentication (read third).
+
+The first variable that is set to a non-empty value wins, in the order above.
 
 ### Examples
 
@@ -27,7 +31,7 @@ GITHUB_TOKEN takes precedence over QUARTO_WIZARD_TOKEN if both are set.
 export GITHUB_TOKEN=ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 ```
 
-**Using the alternative token variable**
+**Using a token that only Quarto Wizard reads**
 
 ```{.bash filename="Terminal"}
 export QUARTO_WIZARD_TOKEN=ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
@@ -43,10 +47,15 @@ Tokens can also be set via VS Code settings or the extension's authentication UI
 - [AuthConfigOptions](auth.qmd#symbol-interface-authconfigoptions)
 - [HttpHeader](auth.qmd#symbol-interface-httpheader)
 
+### Type Aliases
+
+- [TokenSource](auth.qmd#symbol-typealias-tokensource)
+
 ### Functions
 
 - [createAuthConfig](auth.qmd#symbol-function-createauthconfig)
 - [getAuthHeaders](auth.qmd#symbol-function-getauthheaders)
+- [resolveEnvToken](auth.qmd#symbol-function-resolveenvtoken)
 
 ## createAuthConfig {#symbol-function-createauthconfig}
 
@@ -54,7 +63,7 @@ Tokens can also be set via VS Code settings or the extension's authentication UI
 function createAuthConfig(options?): AuthConfig;
 ```
 
-Defined in: [packages/core/src/types/auth.ts:66](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/types/auth.ts#L66)
+Defined in: packages/core/src/types/auth.ts:67
 
 Create an AuthConfig from options.
 Automatically reads from environment variables if not provided.
@@ -81,7 +90,7 @@ Error if header format is invalid
 function getAuthHeaders(auth, isGitHub): Record<string, string>;
 ```
 
-Defined in: [packages/core/src/types/auth.ts:107](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/types/auth.ts#L107)
+Defined in: packages/core/src/types/auth.ts:133
 
 Get authorization headers for a request.
 
@@ -98,41 +107,84 @@ Get authorization headers for a request.
 
 Headers object for fetch
 
+## resolveEnvToken {#symbol-function-resolveenvtoken}
+
+```{.ts filename="TypeScript"}
+function resolveEnvToken(env?):
+  | {
+  source: TokenSource;
+  token: string;
+}
+  | null;
+```
+
+Defined in: packages/core/src/types/auth.ts:116
+
+Read a GitHub token from the environment.
+The order is `QUARTO_WIZARD_TOKEN`, `GH_TOKEN`, then `GITHUB_TOKEN`.
+An empty value counts as unset.
+
+### Parameters
+
+| Parameter | Type         | Default value | Description                                   |
+| --------- | ------------ | ------------- | --------------------------------------------- |
+| `env?`    | `ProcessEnv` | `process.env` | Environment to read, `process.env` by default |
+
+### Returns
+
+\| \{
+`source`: [`TokenSource`](auth.qmd#symbol-typealias-tokensource);
+`token`: `string`;
+\}
+\| `null`
+
+The token and the variable it came from, or null when none is set
+
 ## AuthConfig {#symbol-interface-authconfig}
 
-Defined in: [packages/core/src/types/auth.ts:41](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/types/auth.ts#L41)
+Defined in: packages/core/src/types/auth.ts:42
 
 Authentication configuration for API requests.
 
 ### Properties
 
-| Property                                         | Type                                                                                                                                                                                                                               | Description                                                    | Defined in                                                                                                                                                        |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-githubtoken"></a> `githubToken?` | `string`                                                                                                                                                                                                                           | GitHub personal access token for GitHub API and private repos. | [packages/core/src/types/auth.ts:43](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/types/auth.ts#L43) |
-| <a id="property-httpheaders"></a> `httpHeaders`  | `<code><a href="auth.qmd#symbol-interface-httpheader" style="text-decoration-line: underline; text-decoration-style: dashed; text-decoration-thickness: 1px; text-decoration-color: currentColor;">HttpHeader</a>[]</code>`{=html} | Custom HTTP headers for URL downloads.                         | [packages/core/src/types/auth.ts:45](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/types/auth.ts#L45) |
+| Property                                         | Type                                                                                                                                                                                                                               | Description                                                    | Defined in                         |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------- |
+| <a id="property-githubtoken"></a> `githubToken?` | `string`                                                                                                                                                                                                                           | GitHub personal access token for GitHub API and private repos. | packages/core/src/types/auth.ts:44 |
+| <a id="property-httpheaders"></a> `httpHeaders`  | `<code><a href="auth.qmd#symbol-interface-httpheader" style="text-decoration-line: underline; text-decoration-style: dashed; text-decoration-thickness: 1px; text-decoration-color: currentColor;">HttpHeader</a>[]</code>`{=html} | Custom HTTP headers for URL downloads.                         | packages/core/src/types/auth.ts:46 |
 
 ## AuthConfigOptions {#symbol-interface-authconfigoptions}
 
-Defined in: [packages/core/src/types/auth.ts:51](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/types/auth.ts#L51)
+Defined in: packages/core/src/types/auth.ts:52
 
 Options for creating an AuthConfig.
 
 ### Properties
 
-| Property                                         | Type       | Description                           | Defined in                                                                                                                                                        |
-| ------------------------------------------------ | ---------- | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-githubtoken"></a> `githubToken?` | `string`   | GitHub personal access token.         | [packages/core/src/types/auth.ts:53](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/types/auth.ts#L53) |
-| <a id="property-httpheaders"></a> `httpHeaders?` | `string[]` | HTTP headers in "Name: Value" format. | [packages/core/src/types/auth.ts:55](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/types/auth.ts#L55) |
+| Property                                         | Type       | Description                           | Defined in                         |
+| ------------------------------------------------ | ---------- | ------------------------------------- | ---------------------------------- |
+| <a id="property-githubtoken"></a> `githubToken?` | `string`   | GitHub personal access token.         | packages/core/src/types/auth.ts:54 |
+| <a id="property-httpheaders"></a> `httpHeaders?` | `string[]` | HTTP headers in "Name: Value" format. | packages/core/src/types/auth.ts:56 |
 
 ## HttpHeader {#symbol-interface-httpheader}
 
-Defined in: [packages/core/src/types/auth.ts:31](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/types/auth.ts#L31)
+Defined in: packages/core/src/types/auth.ts:32
 
 HTTP header for custom authentication.
 
 ### Properties
 
-| Property                            | Type     | Description                             | Defined in                                                                                                                                                        |
-| ----------------------------------- | -------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-name"></a> `name`   | `string` | Header name (e.g., "Authorization").    | [packages/core/src/types/auth.ts:33](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/types/auth.ts#L33) |
-| <a id="property-value"></a> `value` | `string` | Header value (e.g., "Bearer token123"). | [packages/core/src/types/auth.ts:35](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/types/auth.ts#L35) |
+| Property                            | Type     | Description                             | Defined in                         |
+| ----------------------------------- | -------- | --------------------------------------- | ---------------------------------- |
+| <a id="property-name"></a> `name`   | `string` | Header name (e.g., "Authorization").    | packages/core/src/types/auth.ts:34 |
+| <a id="property-value"></a> `value` | `string` | Header value (e.g., "Bearer token123"). | packages/core/src/types/auth.ts:36 |
+
+## TokenSource {#symbol-typealias-tokensource}
+
+```{.ts filename="TypeScript"}
+type TokenSource = "QUARTO_WIZARD_TOKEN" | "GH_TOKEN" | "GITHUB_TOKEN";
+```
+
+Defined in: packages/core/src/types/auth.ts:104
+
+Environment variable that supplied a token.

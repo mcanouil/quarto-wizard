@@ -52,6 +52,7 @@ Defines types for extension contributions and manifest structure.
 - [getEffectiveSourceType](types.qmd#symbol-function-geteffectivesourcetype)
 - [getExtensionTypes](types.qmd#symbol-function-getextensiontypes)
 - [inferSourceType](types.qmd#symbol-function-infersourcetype)
+- [isInstallTrack](types.qmd#symbol-function-isinstalltrack)
 - [normaliseCommit](types.qmd#symbol-function-normalisecommit)
 - [normaliseManifest](types.qmd#symbol-function-normalisemanifest)
 - [parseGitHubLocator](types.qmd#symbol-function-parsegithublocator)
@@ -87,7 +88,7 @@ Defines types for registry entries and the registry data structure.
 function extractCommitFromSource(source): string | null;
 ```
 
-Defined in: [packages/core/src/types/manifest.ts:173](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L173)
+Defined in: packages/core/src/types/manifest.ts:173
 
 Check if a source string represents a commit-based installation.
 
@@ -109,7 +110,7 @@ The seven-character commit in lower case, or null when the source is not pinned 
 function formatExtensionId(id): string;
 ```
 
-Defined in: [packages/core/src/types/extension.ts:93](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/extension.ts#L93)
+Defined in: packages/core/src/types/extension.ts:96
 
 Format an ExtensionId object as a string.
 
@@ -131,7 +132,7 @@ Formatted string (e.g., "quarto-ext/lightbox" or "lightbox")
 function formatExtensionRef(ref): string;
 ```
 
-Defined in: [packages/core/src/types/extension.ts:174](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/extension.ts#L174)
+Defined in: packages/core/src/types/extension.ts:177
 
 Format an ExtensionRef object as a string.
 
@@ -153,7 +154,7 @@ Formatted string (e.g., "quarto-ext/lightbox@v1.0.0")
 function formatGitHubLocator(locator): string;
 ```
 
-Defined in: [packages/core/src/types/manifest.ts:273](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L273)
+Defined in: packages/core/src/types/manifest.ts:289
 
 Format a GitHub locator as `owner/repo` or `owner/repo/<subdirectory>`.
 
@@ -175,7 +176,7 @@ Source base without a ref
 function getEffectiveSourceType(manifest): SourceType | undefined;
 ```
 
-Defined in: [packages/core/src/types/manifest.ts:323](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L323)
+Defined in: packages/core/src/types/manifest.ts:339
 
 Resolve the effective source type for a manifest, preferring the explicit
 `sourceType` field and falling back to inference from the source string.
@@ -198,7 +199,7 @@ The resolved source type, or undefined if it cannot be determined
 function getExtensionTypes(manifest): ExtensionType[];
 ```
 
-Defined in: [packages/core/src/types/manifest.ts:80](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L80)
+Defined in: packages/core/src/types/manifest.ts:80
 
 Get the extension types from a manifest based on its contributions.
 
@@ -220,7 +221,7 @@ Array of extension types
 function inferSourceType(source): SourceType | undefined;
 ```
 
-Defined in: [packages/core/src/types/manifest.ts:300](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L300)
+Defined in: packages/core/src/types/manifest.ts:316
 
 Infer the source type from a raw source string when no explicit `source-type`
 was recorded in the manifest (legacy installations).
@@ -237,13 +238,33 @@ was recorded in the manifest (legacy installations).
 
 Inferred source type, or undefined if the string is unrecognised
 
+## isInstallTrack {#symbol-function-isinstalltrack}
+
+```{.ts filename="TypeScript"}
+function isInstallTrack(value): value is "tag" | "branch" | "commit";
+```
+
+Defined in: packages/core/src/types/manifest.ts:208
+
+Whether a value is an `InstallTrack`.
+
+### Parameters
+
+| Parameter | Type      |
+| --------- | --------- |
+| `value`   | `unknown` |
+
+### Returns
+
+value is "tag" \| "branch" \| "commit"
+
 ## isSameExtensionId {#symbol-function-issameextensionid}
 
 ```{.ts filename="TypeScript"}
 function isSameExtensionId(discovered, expected): boolean;
 ```
 
-Defined in: [packages/core/src/types/extension.ts:106](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/extension.ts#L106)
+Defined in: packages/core/src/types/extension.ts:109
 
 Whether a discovered extension is the one an update expects, ignoring case.
 An extension installed without an owner matches on its name only, because a GitHub
@@ -268,7 +289,7 @@ True when both name the same extension
 function normaliseCommit(commit): string;
 ```
 
-Defined in: [packages/core/src/types/manifest.ts:187](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L187)
+Defined in: packages/core/src/types/manifest.ts:187
 
 Full commit in lower case, the form that an install record and a commit archive use.
 
@@ -288,7 +309,7 @@ Full commit in lower case, the form that an install record and a commit archive 
 function normaliseManifest(raw): ExtensionManifest;
 ```
 
-Defined in: [packages/core/src/types/manifest.ts:117](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L117)
+Defined in: packages/core/src/types/manifest.ts:117
 
 Convert a raw manifest from YAML to a normalised ExtensionManifest.
 
@@ -310,7 +331,7 @@ Normalised ExtensionManifest
 function parseExtensionId(input): ExtensionId;
 ```
 
-Defined in: [packages/core/src/types/extension.ts:50](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/extension.ts#L50)
+Defined in: packages/core/src/types/extension.ts:50
 
 Parse an extension ID string into an ExtensionId object.
 
@@ -332,7 +353,7 @@ Parsed ExtensionId object
 function parseExtensionRef(input): ExtensionRef;
 ```
 
-Defined in: [packages/core/src/types/extension.ts:148](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/extension.ts#L148)
+Defined in: packages/core/src/types/extension.ts:151
 
 Parse an extension reference string into an ExtensionRef object.
 
@@ -354,7 +375,7 @@ Parsed ExtensionRef object
 function parseGitHubLocator(base): GitHubLocator | null;
 ```
 
-Defined in: [packages/core/src/types/manifest.ts:241](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L241)
+Defined in: packages/core/src/types/manifest.ts:257
 
 Parse the base of a GitHub source, without its `@ref`, into its repository
 and subdirectory.
@@ -383,7 +404,7 @@ ExtensionError with code "INVALID_SUBDIRECTORY" when the subdirectory could leav
 function parseRegistry(raw): Registry;
 ```
 
-Defined in: [packages/core/src/types/registry.ts:150](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L150)
+Defined in: packages/core/src/types/registry.ts:150
 
 Parse a raw registry object into a normalised Registry.
 
@@ -405,7 +426,7 @@ Normalised Registry
 function parseRegistryEntry(key, raw): RegistryEntry;
 ```
 
-Defined in: [packages/core/src/types/registry.ts:120](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L120)
+Defined in: packages/core/src/types/registry.ts:120
 
 Parse a raw registry entry into a normalised RegistryEntry.
 
@@ -428,7 +449,7 @@ Normalised RegistryEntry
 function parseVersionSpec(input): VersionSpec;
 ```
 
-Defined in: [packages/core/src/types/extension.ts:121](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/extension.ts#L121)
+Defined in: packages/core/src/types/extension.ts:124
 
 Parse a version specification string.
 
@@ -452,20 +473,19 @@ Parsed VersionSpec
 function recordedCommit(data): string | null;
 ```
 
-Defined in: [packages/core/src/types/manifest.ts:216](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L216)
+Defined in: packages/core/src/types/manifest.ts:233
 
 Seven-character commit in lower case that an install record holds, or null.
 
-The commit is `quarto-wizard.commit` for an unpinned source, or the commit ref of a pinned one.
+The commit is the top-level `commit` of the record, else the commit ref of the source.
 
 ### Parameters
 
-| Parameter                   | Type                                                                   | Description                                        |
-| --------------------------- | ---------------------------------------------------------------------- | -------------------------------------------------- |
-| `data`                      | \{ `quartoWizard?`: \{ `commit?`: `string`; \}; `source`: `string`; \} | Source and Quarto Wizard data of an install record |
-| `data.quartoWizard?`        | \{ `commit?`: `string`; \}                                             | -                                                  |
-| `data.quartoWizard.commit?` | `string`                                                               | -                                                  |
-| `data.source`               | `string`                                                               | -                                                  |
+| Parameter      | Type                                           | Description                            |
+| -------------- | ---------------------------------------------- | -------------------------------------- |
+| `data`         | \{ `commit?`: `string`; `source`: `string`; \} | Source and commit of an install record |
+| `data.commit?` | `string`                                       | -                                      |
+| `data.source`  | `string`                                       | -                                      |
 
 ### Returns
 
@@ -476,26 +496,27 @@ The commit, or null when the record names none
 ## recordedTrack {#symbol-function-recordedtrack}
 
 ```{.ts filename="TypeScript"}
-function recordedTrack(record): InstallTrack;
+function recordedTrack(record): "tag" | "branch" | "commit";
 ```
 
-Defined in: [packages/core/src/types/manifest.ts:204](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L204)
+Defined in: packages/core/src/types/manifest.ts:221
 
 Update mode that an install record names.
 
-Only a GitHub record can say `branch`; a missing record, another kind, or a missing or unknown value is `tag`.
+Only a GitHub record can say `branch` or `commit`.
+A missing record, another kind, or a missing or unknown value is `tag`.
 
 ### Parameters
 
-| Parameter | Type                                                                                                                              | Description                                |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| `record`  | \| \{ `kind`: `string`; `quartoWizard?`: \{ `track?`: [`InstallTrack`](types.qmd#symbol-typealias-installtrack); \}; \} \| `null` | Install record, or null when there is none |
+| Parameter | Type                                                     | Description                                |
+| --------- | -------------------------------------------------------- | ------------------------------------------ |
+| `record`  | \| \{ `kind`: `string`; `track?`: `string`; \} \| `null` | Install record, or null when there is none |
 
 ### Returns
 
-[`InstallTrack`](types.qmd#symbol-typealias-installtrack)
+`"tag"` \| `"branch"` \| `"commit"`
 
-`branch` when the record says so, otherwise `tag`
+`branch` or `commit` when a GitHub record says so, otherwise `tag`
 
 ## shortCommit {#symbol-function-shortcommit}
 
@@ -503,7 +524,7 @@ Only a GitHub record can say `branch`; a missing record, another kind, or a miss
 function shortCommit(commit): string;
 ```
 
-Defined in: [packages/core/src/types/manifest.ts:187](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L187)
+Defined in: packages/core/src/types/manifest.ts:194
 
 First seven characters of a commit, in lower case.
 
@@ -523,7 +544,7 @@ First seven characters of a commit, in lower case.
 function splitSourceRef(source): object;
 ```
 
-Defined in: [packages/core/src/types/manifest.ts:160](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L160)
+Defined in: packages/core/src/types/manifest.ts:160
 
 Split a source string of the form `base@ref` into its base and its ref.
 
@@ -563,7 +584,7 @@ ref: string | undefined;
 function tryParseGitHubLocator(base): GitHubLocator | null;
 ```
 
-Defined in: [packages/core/src/types/manifest.ts:256](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L256)
+Defined in: packages/core/src/types/manifest.ts:272
 
 Parse the base of a GitHub source like `parseGitHubLocator`, without throwing.
 
@@ -581,109 +602,109 @@ The locator, or null when the source names no repository or a subdirectory that 
 
 ## Contributes {#symbol-interface-contributes}
 
-Defined in: [packages/core/src/types/manifest.ts:18](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L18)
+Defined in: packages/core/src/types/manifest.ts:18
 
 Contributions an extension can provide to Quarto.
 Uses singular forms normalised from YAML plural keys.
 
 ### Properties
 
-| Property                                               | Type                      | Description                                  | Defined in                                                                                                                                                                |
-| ------------------------------------------------------ | ------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-filter"></a> `filter?`                 | `string[]`                | Lua filters provided by the extension.       | [packages/core/src/types/manifest.ts:20](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L20) |
-| <a id="property-format"></a> `format?`                 | `Record<string, unknown>` | Custom formats provided by the extension.    | [packages/core/src/types/manifest.ts:24](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L24) |
-| <a id="property-metadata"></a> `metadata?`             | `unknown`                 | Metadata contributions.                      | [packages/core/src/types/manifest.ts:30](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L30) |
-| <a id="property-project"></a> `project?`               | `unknown`                 | Project type contributions.                  | [packages/core/src/types/manifest.ts:26](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L26) |
-| <a id="property-revealjsplugin"></a> `revealjsPlugin?` | `string[]`                | Reveal.js plugins provided by the extension. | [packages/core/src/types/manifest.ts:28](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L28) |
-| <a id="property-shortcode"></a> `shortcode?`           | `string[]`                | Shortcodes provided by the extension.        | [packages/core/src/types/manifest.ts:22](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L22) |
+| Property                                               | Type                      | Description                                  | Defined in                             |
+| ------------------------------------------------------ | ------------------------- | -------------------------------------------- | -------------------------------------- |
+| <a id="property-filter"></a> `filter?`                 | `string[]`                | Lua filters provided by the extension.       | packages/core/src/types/manifest.ts:20 |
+| <a id="property-format"></a> `format?`                 | `Record<string, unknown>` | Custom formats provided by the extension.    | packages/core/src/types/manifest.ts:24 |
+| <a id="property-metadata"></a> `metadata?`             | `unknown`                 | Metadata contributions.                      | packages/core/src/types/manifest.ts:30 |
+| <a id="property-project"></a> `project?`               | `unknown`                 | Project type contributions.                  | packages/core/src/types/manifest.ts:26 |
+| <a id="property-revealjsplugin"></a> `revealjsPlugin?` | `string[]`                | Reveal.js plugins provided by the extension. | packages/core/src/types/manifest.ts:28 |
+| <a id="property-shortcode"></a> `shortcode?`           | `string[]`                | Shortcodes provided by the extension.        | packages/core/src/types/manifest.ts:22 |
 
 ## ExtensionId {#symbol-interface-extensionid}
 
-Defined in: [packages/core/src/types/extension.ts:14](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/extension.ts#L14)
+Defined in: packages/core/src/types/extension.ts:14
 
 Unique identifier for a Quarto extension.
 Supports both "owner/name" and name-only patterns.
 
 ### Properties
 
-| Property                            | Type               | Description                                        | Defined in                                                                                                                                                                  |
-| ----------------------------------- | ------------------ | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-name"></a> `name`   | `string`           | The name of the extension.                         | [packages/core/src/types/extension.ts:18](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/extension.ts#L18) |
-| <a id="property-owner"></a> `owner` | `string` \| `null` | The owner (user or organisation) of the extension. | [packages/core/src/types/extension.ts:16](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/extension.ts#L16) |
+| Property                            | Type               | Description                                        | Defined in                              |
+| ----------------------------------- | ------------------ | -------------------------------------------------- | --------------------------------------- |
+| <a id="property-name"></a> `name`   | `string`           | The name of the extension.                         | packages/core/src/types/extension.ts:18 |
+| <a id="property-owner"></a> `owner` | `string` \| `null` | The owner (user or organisation) of the extension. | packages/core/src/types/extension.ts:16 |
 
 ## ExtensionManifest {#symbol-interface-extensionmanifest}
 
-Defined in: [packages/core/src/types/manifest.ts:36](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L36)
+Defined in: packages/core/src/types/manifest.ts:36
 
 Parsed extension manifest from _extension.yml.
 
 ### Properties
 
-| Property                                               | Type                                                    | Description                                             | Defined in                                                                                                                                                                |
-| ------------------------------------------------------ | ------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-author"></a> `author`                  | `string`                                                | Author of the extension.                                | [packages/core/src/types/manifest.ts:40](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L40) |
-| <a id="property-contributes"></a> `contributes`        | [`Contributes`](types.qmd#symbol-interface-contributes) | Contributions provided by the extension.                | [packages/core/src/types/manifest.ts:46](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L46) |
-| <a id="property-quartorequired"></a> `quartoRequired?` | `string`                                                | Minimum required Quarto version.                        | [packages/core/src/types/manifest.ts:44](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L44) |
-| <a id="property-source"></a> `source?`                 | `string`                                                | Source URL or reference (added during installation).    | [packages/core/src/types/manifest.ts:48](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L48) |
-| <a id="property-sourcetype"></a> `sourceType?`         | [`SourceType`](types.qmd#symbol-typealias-sourcetype)   | Source type indicating how the extension was installed. | [packages/core/src/types/manifest.ts:50](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L50) |
-| <a id="property-title"></a> `title`                    | `string`                                                | Display title of the extension.                         | [packages/core/src/types/manifest.ts:38](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L38) |
-| <a id="property-version"></a> `version`                | `string`                                                | Version string of the extension.                        | [packages/core/src/types/manifest.ts:42](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L42) |
+| Property                                               | Type                                                    | Description                                             | Defined in                             |
+| ------------------------------------------------------ | ------------------------------------------------------- | ------------------------------------------------------- | -------------------------------------- |
+| <a id="property-author"></a> `author`                  | `string`                                                | Author of the extension.                                | packages/core/src/types/manifest.ts:40 |
+| <a id="property-contributes"></a> `contributes`        | [`Contributes`](types.qmd#symbol-interface-contributes) | Contributions provided by the extension.                | packages/core/src/types/manifest.ts:46 |
+| <a id="property-quartorequired"></a> `quartoRequired?` | `string`                                                | Minimum required Quarto version.                        | packages/core/src/types/manifest.ts:44 |
+| <a id="property-source"></a> `source?`                 | `string`                                                | Source URL or reference (added during installation).    | packages/core/src/types/manifest.ts:48 |
+| <a id="property-sourcetype"></a> `sourceType?`         | [`SourceType`](types.qmd#symbol-typealias-sourcetype)   | Source type indicating how the extension was installed. | packages/core/src/types/manifest.ts:50 |
+| <a id="property-title"></a> `title`                    | `string`                                                | Display title of the extension.                         | packages/core/src/types/manifest.ts:38 |
+| <a id="property-version"></a> `version`                | `string`                                                | Version string of the extension.                        | packages/core/src/types/manifest.ts:42 |
 
 ## ExtensionRef {#symbol-interface-extensionref}
 
-Defined in: [packages/core/src/types/extension.ts:34](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/extension.ts#L34)
+Defined in: packages/core/src/types/extension.ts:34
 
 Reference to an extension with optional version specification.
 
 ### Properties
 
-| Property                                | Type                                                    | Defined in                                                                                                                                                                  |
-| --------------------------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-id"></a> `id`           | [`ExtensionId`](types.qmd#symbol-interface-extensionid) | [packages/core/src/types/extension.ts:35](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/extension.ts#L35) |
-| <a id="property-version"></a> `version` | [`VersionSpec`](types.qmd#symbol-typealias-versionspec) | [packages/core/src/types/extension.ts:36](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/extension.ts#L36) |
+| Property                                | Type                                                    | Defined in                              |
+| --------------------------------------- | ------------------------------------------------------- | --------------------------------------- |
+| <a id="property-id"></a> `id`           | [`ExtensionId`](types.qmd#symbol-interface-extensionid) | packages/core/src/types/extension.ts:35 |
+| <a id="property-version"></a> `version` | [`VersionSpec`](types.qmd#symbol-typealias-versionspec) | packages/core/src/types/extension.ts:36 |
 
 ## GitHubLocator {#symbol-interface-githublocator}
 
-Defined in: [packages/core/src/types/manifest.ts:224](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L224)
+Defined in: packages/core/src/types/manifest.ts:240
 
 Repository and optional subdirectory named by a GitHub source.
 
 ### Properties
 
-| Property                                           | Type     | Description                                                         | Defined in                                                                                                                                                                  |
-| -------------------------------------------------- | -------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-owner"></a> `owner`                | `string` | -                                                                   | [packages/core/src/types/manifest.ts:225](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L225) |
-| <a id="property-repo"></a> `repo`                  | `string` | -                                                                   | [packages/core/src/types/manifest.ts:226](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L226) |
-| <a id="property-subdirectory"></a> `subdirectory?` | `string` | Normalised repository subdirectory, absent for the repository root. | [packages/core/src/types/manifest.ts:228](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L228) |
+| Property                                           | Type     | Description                                                         | Defined in                              |
+| -------------------------------------------------- | -------- | ------------------------------------------------------------------- | --------------------------------------- |
+| <a id="property-owner"></a> `owner`                | `string` | -                                                                   | packages/core/src/types/manifest.ts:241 |
+| <a id="property-repo"></a> `repo`                  | `string` | -                                                                   | packages/core/src/types/manifest.ts:242 |
+| <a id="property-subdirectory"></a> `subdirectory?` | `string` | Normalised repository subdirectory, absent for the repository root. | packages/core/src/types/manifest.ts:244 |
 
 ## RawManifest {#symbol-interface-rawmanifest}
 
-Defined in: [packages/core/src/types/manifest.ts:57](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L57)
+Defined in: packages/core/src/types/manifest.ts:57
 
 Raw manifest data as parsed from YAML.
 This matches the structure of _extension.yml files.
 
 ### Properties
 
-| Property                                                 | Type                      | Defined in                                                                                                                                                                |
-| -------------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-author"></a> `author?`                   | `string`                  | [packages/core/src/types/manifest.ts:59](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L59) |
-| <a id="property-contributes"></a> `contributes?`         | `object`                  | [packages/core/src/types/manifest.ts:62](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L62) |
-| `contributes.filters?`                                   | `string[]`                | [packages/core/src/types/manifest.ts:63](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L63) |
-| `contributes.formats?`                                   | `Record<string, unknown>` | [packages/core/src/types/manifest.ts:65](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L65) |
-| `contributes.metadata?`                                  | `unknown`                 | [packages/core/src/types/manifest.ts:68](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L68) |
-| `contributes.project?`                                   | `unknown`                 | [packages/core/src/types/manifest.ts:66](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L66) |
-| `contributes.revealjs-plugins?`                          | `string[]`                | [packages/core/src/types/manifest.ts:67](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L67) |
-| `contributes.shortcodes?`                                | `string[]`                | [packages/core/src/types/manifest.ts:64](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L64) |
-| <a id="property-quarto-required"></a> `quarto-required?` | `string`                  | [packages/core/src/types/manifest.ts:61](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L61) |
-| <a id="property-source"></a> `source?`                   | `string`                  | [packages/core/src/types/manifest.ts:70](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L70) |
-| <a id="property-source-type"></a> `source-type?`         | `string`                  | [packages/core/src/types/manifest.ts:71](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L71) |
-| <a id="property-title"></a> `title?`                     | `string`                  | [packages/core/src/types/manifest.ts:58](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L58) |
-| <a id="property-version"></a> `version?`                 | `string` \| `number`      | [packages/core/src/types/manifest.ts:60](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L60) |
+| Property                                                 | Type                      | Defined in                             |
+| -------------------------------------------------------- | ------------------------- | -------------------------------------- |
+| <a id="property-author"></a> `author?`                   | `string`                  | packages/core/src/types/manifest.ts:59 |
+| <a id="property-contributes"></a> `contributes?`         | `object`                  | packages/core/src/types/manifest.ts:62 |
+| `contributes.filters?`                                   | `string[]`                | packages/core/src/types/manifest.ts:63 |
+| `contributes.formats?`                                   | `Record<string, unknown>` | packages/core/src/types/manifest.ts:65 |
+| `contributes.metadata?`                                  | `unknown`                 | packages/core/src/types/manifest.ts:68 |
+| `contributes.project?`                                   | `unknown`                 | packages/core/src/types/manifest.ts:66 |
+| `contributes.revealjs-plugins?`                          | `string[]`                | packages/core/src/types/manifest.ts:67 |
+| `contributes.shortcodes?`                                | `string[]`                | packages/core/src/types/manifest.ts:64 |
+| <a id="property-quarto-required"></a> `quarto-required?` | `string`                  | packages/core/src/types/manifest.ts:61 |
+| <a id="property-source"></a> `source?`                   | `string`                  | packages/core/src/types/manifest.ts:70 |
+| <a id="property-source-type"></a> `source-type?`         | `string`                  | packages/core/src/types/manifest.ts:71 |
+| <a id="property-title"></a> `title?`                     | `string`                  | packages/core/src/types/manifest.ts:58 |
+| <a id="property-version"></a> `version?`                 | `string` \| `number`      | packages/core/src/types/manifest.ts:60 |
 
 ## RawRegistryEntry {#symbol-interface-rawregistryentry}
 
-Defined in: [packages/core/src/types/registry.ts:82](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L82)
+Defined in: packages/core/src/types/registry.ts:82
 
 Raw registry entry as returned from the JSON API.
 
@@ -716,49 +737,49 @@ to `RawRegistryEntry` objects.
 
 ### Properties
 
-| Property                                                   | Type               | Description                                                                                                       | Defined in                                                                                                                                                                  |
-| ---------------------------------------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-contributes"></a> `contributes?`           | `string[]`         | What the extension contributes (e.g., "filter", "shortcode", "format", "project", "revealjs-plugin", "metadata"). | [packages/core/src/types/registry.ts:94](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L94)   |
-| <a id="property-defaultbranchref"></a> `defaultBranchRef?` | `string` \| `null` | Default branch name (e.g., "main", "master").                                                                     | [packages/core/src/types/registry.ts:108](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L108) |
-| <a id="property-description"></a> `description?`           | `string` \| `null` | Extension description.                                                                                            | [packages/core/src/types/registry.ts:90](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L90)   |
-| <a id="property-latestcommit"></a> `latestCommit?`         | `string` \| `null` | SHA of the latest commit on the default branch.                                                                   | [packages/core/src/types/registry.ts:110](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L110) |
-| <a id="property-latestrelease"></a> `latestRelease?`       | `string` \| `null` | Latest release tag (e.g., "v1.0.0").                                                                              | [packages/core/src/types/registry.ts:96](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L96)   |
-| <a id="property-latestreleaseurl"></a> `latestReleaseUrl?` | `string` \| `null` | URL to the latest release page on GitHub.                                                                         | [packages/core/src/types/registry.ts:98](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L98)   |
-| <a id="property-licenseinfo"></a> `licenseInfo?`           | `string` \| `null` | SPDX licence identifier (e.g., "MIT", "GPL-3.0").                                                                 | [packages/core/src/types/registry.ts:102](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L102) |
-| <a id="property-namewithowner"></a> `nameWithOwner`        | `string`           | Full repository name in "owner/repo" format. Required.                                                            | [packages/core/src/types/registry.ts:88](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L88)   |
-| <a id="property-owner"></a> `owner`                        | `string`           | Repository owner (GitHub username or organisation). Required.                                                     | [packages/core/src/types/registry.ts:84](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L84)   |
-| <a id="property-repositorytopics"></a> `repositoryTopics?` | `string[]`         | GitHub repository topics/tags for categorisation.                                                                 | [packages/core/src/types/registry.ts:92](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L92)   |
-| <a id="property-stargazercount"></a> `stargazerCount?`     | `number`           | GitHub star count.                                                                                                | [packages/core/src/types/registry.ts:100](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L100) |
-| <a id="property-template"></a> `template?`                 | `boolean`          | Whether this extension provides project templates.                                                                | [packages/core/src/types/registry.ts:106](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L106) |
-| <a id="property-title"></a> `title`                        | `string`           | Display name/title of the extension. Required.                                                                    | [packages/core/src/types/registry.ts:86](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L86)   |
-| <a id="property-url"></a> `url`                            | `string`           | GitHub repository URL. Required.                                                                                  | [packages/core/src/types/registry.ts:104](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L104) |
+| Property                                                   | Type               | Description                                                                                                       | Defined in                              |
+| ---------------------------------------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| <a id="property-contributes"></a> `contributes?`           | `string[]`         | What the extension contributes (e.g., "filter", "shortcode", "format", "project", "revealjs-plugin", "metadata"). | packages/core/src/types/registry.ts:94  |
+| <a id="property-defaultbranchref"></a> `defaultBranchRef?` | `string` \| `null` | Default branch name (e.g., "main", "master").                                                                     | packages/core/src/types/registry.ts:108 |
+| <a id="property-description"></a> `description?`           | `string` \| `null` | Extension description.                                                                                            | packages/core/src/types/registry.ts:90  |
+| <a id="property-latestcommit"></a> `latestCommit?`         | `string` \| `null` | SHA of the latest commit on the default branch.                                                                   | packages/core/src/types/registry.ts:110 |
+| <a id="property-latestrelease"></a> `latestRelease?`       | `string` \| `null` | Latest release tag (e.g., "v1.0.0").                                                                              | packages/core/src/types/registry.ts:96  |
+| <a id="property-latestreleaseurl"></a> `latestReleaseUrl?` | `string` \| `null` | URL to the latest release page on GitHub.                                                                         | packages/core/src/types/registry.ts:98  |
+| <a id="property-licenseinfo"></a> `licenseInfo?`           | `string` \| `null` | SPDX licence identifier (e.g., "MIT", "GPL-3.0").                                                                 | packages/core/src/types/registry.ts:102 |
+| <a id="property-namewithowner"></a> `nameWithOwner`        | `string`           | Full repository name in "owner/repo" format. Required.                                                            | packages/core/src/types/registry.ts:88  |
+| <a id="property-owner"></a> `owner`                        | `string`           | Repository owner (GitHub username or organisation). Required.                                                     | packages/core/src/types/registry.ts:84  |
+| <a id="property-repositorytopics"></a> `repositoryTopics?` | `string[]`         | GitHub repository topics/tags for categorisation.                                                                 | packages/core/src/types/registry.ts:92  |
+| <a id="property-stargazercount"></a> `stargazerCount?`     | `number`           | GitHub star count.                                                                                                | packages/core/src/types/registry.ts:100 |
+| <a id="property-template"></a> `template?`                 | `boolean`          | Whether this extension provides project templates.                                                                | packages/core/src/types/registry.ts:106 |
+| <a id="property-title"></a> `title`                        | `string`           | Display name/title of the extension. Required.                                                                    | packages/core/src/types/registry.ts:86  |
+| <a id="property-url"></a> `url`                            | `string`           | GitHub repository URL. Required.                                                                                  | packages/core/src/types/registry.ts:104 |
 
 ## RegistryEntry {#symbol-interface-registryentry}
 
-Defined in: [packages/core/src/types/registry.ts:13](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L13)
+Defined in: packages/core/src/types/registry.ts:13
 
 Entry for an extension in the registry.
 
 ### Properties
 
-| Property                                                  | Type               | Description                                                          | Defined in                                                                                                                                                                |
-| --------------------------------------------------------- | ------------------ | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-contributes"></a> `contributes`           | `string[]`         | What the extension contributes (e.g., filters, formats, shortcodes). | [packages/core/src/types/registry.ts:27](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L27) |
-| <a id="property-defaultbranchref"></a> `defaultBranchRef` | `string` \| `null` | Default branch name (e.g., "main", "master").                        | [packages/core/src/types/registry.ts:43](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L43) |
-| <a id="property-description"></a> `description`           | `string` \| `null` | Extension description.                                               | [packages/core/src/types/registry.ts:23](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L23) |
-| <a id="property-fullname"></a> `fullName`                 | `string`           | The full repository name (owner/repo format).                        | [packages/core/src/types/registry.ts:21](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L21) |
-| <a id="property-htmlurl"></a> `htmlUrl`                   | `string`           | GitHub repository URL.                                               | [packages/core/src/types/registry.ts:39](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L39) |
-| <a id="property-id"></a> `id`                             | `string`           | Unique key in the registry (usually owner/repo).                     | [packages/core/src/types/registry.ts:15](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L15) |
-| <a id="property-latestcommit"></a> `latestCommit`         | `string` \| `null` | SHA of the latest commit on the default branch.                      | [packages/core/src/types/registry.ts:45](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L45) |
-| <a id="property-latestreleaseurl"></a> `latestReleaseUrl` | `string` \| `null` | URL to the latest release page.                                      | [packages/core/src/types/registry.ts:33](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L33) |
-| <a id="property-latesttag"></a> `latestTag`               | `string` \| `null` | Latest release tag (with 'v' prefix if present).                     | [packages/core/src/types/registry.ts:31](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L31) |
-| <a id="property-latestversion"></a> `latestVersion`       | `string` \| `null` | Latest version (without 'v' prefix).                                 | [packages/core/src/types/registry.ts:29](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L29) |
-| <a id="property-licence"></a> `licence`                   | `string` \| `null` | Licence information.                                                 | [packages/core/src/types/registry.ts:37](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L37) |
-| <a id="property-name"></a> `name`                         | `string`           | The display name/title.                                              | [packages/core/src/types/registry.ts:19](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L19) |
-| <a id="property-owner"></a> `owner`                       | `string`           | The owner (user or organisation).                                    | [packages/core/src/types/registry.ts:17](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L17) |
-| <a id="property-stars"></a> `stars`                       | `number`           | GitHub star count.                                                   | [packages/core/src/types/registry.ts:35](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L35) |
-| <a id="property-template"></a> `template`                 | `boolean`          | Whether this extension provides templates.                           | [packages/core/src/types/registry.ts:41](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L41) |
-| <a id="property-topics"></a> `topics`                     | `string[]`         | Repository topics/tags.                                              | [packages/core/src/types/registry.ts:25](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L25) |
+| Property                                                  | Type               | Description                                                          | Defined in                             |
+| --------------------------------------------------------- | ------------------ | -------------------------------------------------------------------- | -------------------------------------- |
+| <a id="property-contributes"></a> `contributes`           | `string[]`         | What the extension contributes (e.g., filters, formats, shortcodes). | packages/core/src/types/registry.ts:27 |
+| <a id="property-defaultbranchref"></a> `defaultBranchRef` | `string` \| `null` | Default branch name (e.g., "main", "master").                        | packages/core/src/types/registry.ts:43 |
+| <a id="property-description"></a> `description`           | `string` \| `null` | Extension description.                                               | packages/core/src/types/registry.ts:23 |
+| <a id="property-fullname"></a> `fullName`                 | `string`           | The full repository name (owner/repo format).                        | packages/core/src/types/registry.ts:21 |
+| <a id="property-htmlurl"></a> `htmlUrl`                   | `string`           | GitHub repository URL.                                               | packages/core/src/types/registry.ts:39 |
+| <a id="property-id"></a> `id`                             | `string`           | Unique key in the registry (usually owner/repo).                     | packages/core/src/types/registry.ts:15 |
+| <a id="property-latestcommit"></a> `latestCommit`         | `string` \| `null` | SHA of the latest commit on the default branch.                      | packages/core/src/types/registry.ts:45 |
+| <a id="property-latestreleaseurl"></a> `latestReleaseUrl` | `string` \| `null` | URL to the latest release page.                                      | packages/core/src/types/registry.ts:33 |
+| <a id="property-latesttag"></a> `latestTag`               | `string` \| `null` | Latest release tag (with 'v' prefix if present).                     | packages/core/src/types/registry.ts:31 |
+| <a id="property-latestversion"></a> `latestVersion`       | `string` \| `null` | Latest version (without 'v' prefix).                                 | packages/core/src/types/registry.ts:29 |
+| <a id="property-licence"></a> `licence`                   | `string` \| `null` | Licence information.                                                 | packages/core/src/types/registry.ts:37 |
+| <a id="property-name"></a> `name`                         | `string`           | The display name/title.                                              | packages/core/src/types/registry.ts:19 |
+| <a id="property-owner"></a> `owner`                       | `string`           | The owner (user or organisation).                                    | packages/core/src/types/registry.ts:17 |
+| <a id="property-stars"></a> `stars`                       | `number`           | GitHub star count.                                                   | packages/core/src/types/registry.ts:35 |
+| <a id="property-template"></a> `template`                 | `boolean`          | Whether this extension provides templates.                           | packages/core/src/types/registry.ts:41 |
+| <a id="property-topics"></a> `topics`                     | `string[]`         | Repository topics/tags.                                              | packages/core/src/types/registry.ts:25 |
 
 ## Types
 
@@ -776,7 +797,7 @@ Entry for an extension in the registry.
 function formatLocalEdit(edit): string;
 ```
 
-Defined in: [packages/core/src/types/localEdit.ts:15](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/localEdit.ts#L15)
+Defined in: packages/core/src/types/localEdit.ts:15
 
 Format one local edit as `<path> (<change>)`.
 
@@ -794,16 +815,16 @@ For example "a.lua (modified)"
 
 ## Types
 
-Defined in: [packages/core/src/types/localEdit.ts:2](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/localEdit.ts#L2)
+Defined in: packages/core/src/types/localEdit.ts:2
 
 One difference between an installed extension and its install record.
 
 ### Properties
 
-| Property                              | Type                                                                      | Description                                           | Defined in                                                                                                                                                                |
-| ------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-change"></a> `change` | `"modified"` \| `"missing"` \| `"added"` \| `"unreadable install record"` | Type of the difference.                               | [packages/core/src/types/localEdit.ts:6](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/localEdit.ts#L6) |
-| <a id="property-path"></a> `path`     | `string`                                                                  | Path relative to the extension folder, `/`-separated. | [packages/core/src/types/localEdit.ts:4](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/localEdit.ts#L4) |
+| Property                              | Type                                                                      | Description                                           | Defined in                             |
+| ------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------- | -------------------------------------- |
+| <a id="property-change"></a> `change` | `"modified"` \| `"missing"` \| `"added"` \| `"unreadable install record"` | Type of the difference.                               | packages/core/src/types/localEdit.ts:6 |
+| <a id="property-path"></a> `path`     | `string`                                                                  | Path relative to the extension folder, `/`-separated. | packages/core/src/types/localEdit.ts:4 |
 
 ## ExtensionType {#symbol-typealias-extensiontype}
 
@@ -817,19 +838,19 @@ type ExtensionType =
   | "metadata";
 ```
 
-Defined in: [packages/core/src/types/extension.ts:42](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/extension.ts#L42)
+Defined in: packages/core/src/types/extension.ts:42
 
 Types of contributions an extension can provide.
 
 ## InstallTrack {#symbol-typealias-installtrack}
 
 ```{.ts filename="TypeScript"}
-type InstallTrack = "tag" | "branch";
+type InstallTrack = typeof INSTALL_TRACKS[number];
 ```
 
-Defined in: [packages/core/src/types/manifest.ts:194](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L194)
+Defined in: packages/core/src/types/manifest.ts:203
 
-What an update follows for a GitHub install: the latest tag, or the head of a branch.
+What a GitHub install fetched: the latest tag, the head of a branch, or one commit.
 
 ## Registry {#symbol-typealias-registry}
 
@@ -837,7 +858,7 @@ What an update follows for a GitHub install: the latest tag, or the head of a br
 type Registry = Record<string, RegistryEntry>;
 ```
 
-Defined in: [packages/core/src/types/registry.ts:51](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/registry.ts#L51)
+Defined in: packages/core/src/types/registry.ts:51
 
 The full registry mapping extension IDs to their entries.
 
@@ -847,7 +868,7 @@ The full registry mapping extension IDs to their entries.
 type SourceType = "github" | "url" | "local" | "registry";
 ```
 
-Defined in: [packages/core/src/types/manifest.ts:137](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/manifest.ts#L137)
+Defined in: packages/core/src/types/manifest.ts:137
 
 Valid source types for extension installation.
 
@@ -876,6 +897,6 @@ type VersionSpec =
 };
 ```
 
-Defined in: [packages/core/src/types/extension.ts:24](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/types/extension.ts#L24)
+Defined in: packages/core/src/types/extension.ts:24
 
 Version specification for extension references.
