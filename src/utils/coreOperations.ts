@@ -43,17 +43,30 @@ import { showExtensionSelectionQuickPick } from "../ui/extensionSelectionQuickPi
 type ParsedInstallSource = ReturnType<typeof parseInstallSource>;
 
 /**
- * What an install did, filled in by {@link installQuartoExtension} for a caller that passes it.
+ * Extensions that an install wrote or failed to write besides the one it was asked for.
  */
-export interface InstallOutcome {
-	/** Set in skip mode when the installed copy has local changes, so nothing was written. */
-	localEdits?: LocalEditsError;
-	/**
-	 * Set when the install replaced a copy that had no install record.
-	 * A caller that passes an outcome reports this itself, so no message opens.
-	 */
-	replacedUntracked?: boolean;
+export interface AdditionalInstalls {
+	/** Additional extensions that were written; unchanged ones are left out. */
+	additionalInstalled: ExtensionId[];
+	/** Additional extensions that failed to install. */
+	additionalFailed: ExtensionId[];
 }
+
+/**
+ * What {@link installQuartoExtension} did.
+ * `local-edits` occurs only with `localEdits: "skip"`.
+ */
+export type InstallStatus =
+	| ({ status: "installed"; id: ExtensionId; version: string; replacedUntracked: boolean } & AdditionalInstalls)
+	| ({ status: "unchanged"; id: ExtensionId; version: string } & AdditionalInstalls)
+	| { status: "local-edits"; id: ExtensionId; edits: LocalEdit[] }
+	| { status: "cancelled" }
+	| { status: "failed" };
+
+/**
+ * What {@link useQuartoExtension} did.
+ */
+export type UseStatus = { status: "used"; result: UseResult } | { status: "cancelled" } | { status: "failed" };
 
 /**
  * Optional parameters for {@link installQuartoExtension}.
@@ -83,7 +96,7 @@ export interface InstallOptions {
 	/**
 	 * What to do when the installed copy has local changes.
 	 * "ask" (the default) opens a dialog that offers Replace anyway.
-	 * "skip" replaces nothing, opens no dialog and reports the changes in `outcome`.
+	 * "skip" replaces nothing, opens no dialog and returns the `local-edits` status.
 	 */
 	localEdits?: "ask" | "skip";
 	/**
@@ -91,8 +104,6 @@ export interface InstallOptions {
 	 * A copy with local changes is still handled as `localEdits` says.
 	 */
 	replaceSameVersion?: boolean;
-	/** Receives what the install did, so that the caller can report it. */
-	outcome?: InstallOutcome;
 }
 
 /**
@@ -400,13 +411,13 @@ export function configuredInstallTrack(workspaceFolder: string): InstallTrack {
  * computed, which also says what to write in the install record and what updates follow.
  * @param workspaceFolder - The workspace folder path.
  * @param options - Optional installation parameters.
- * @returns A promise that resolves to true if successful, false if failed, or null if cancelled by user.
+ * @returns What the install did. The function shows no result message; the caller reports the status.
  */
 export async function installQuartoExtension(
 	extension: string | InstallTarget,
 	workspaceFolder: string,
 	options: InstallOptions = {},
-): Promise<boolean | null> {
+): Promise<InstallStatus> {
 	const {
 		auth,
 		sourceDisplay,
@@ -418,7 +429,6 @@ export async function installQuartoExtension(
 		expectedExtensionId,
 		localEdits = "ask",
 		replaceSameVersion = false,
-		outcome,
 	} = options;
 	const target = typeof extension === "string" ? undefined : extension;
 	const track = target?.track ?? configuredInstallTrack(workspaceFolder);
@@ -428,7 +438,7 @@ export async function installQuartoExtension(
 
 	if (!workspaceFolder) {
 		logMessage(`${prefix} No workspace folder specified.`, "error");
-		return false;
+		return { status: "failed" };
 	}
 
 	const selectExtension = wrapWithCancellation(showExtensionSelectionQuickPick, cancellationToken, null);
@@ -443,7 +453,7 @@ export async function installQuartoExtension(
 		source: ParsedInstallSource,
 		signal: AbortSignal,
 		authConfig?: AuthConfig,
-	): Promise<boolean | null> => {
+	): Promise<InstallStatus> => {
 		let result;
 		try {
 			result = await install(source, {
@@ -468,73 +478,68 @@ export async function installQuartoExtension(
 			if (!(error instanceof LocalEditsError)) {
 				throw error;
 			}
-			if (outcome) {
-				outcome.localEdits = error;
-			}
-			return null;
+			return { status: "local-edits", id: error.extensionId, edits: error.edits };
 		}
 
 		if (result.cancelled) {
 			logMessage(`${prefix} Installation cancelled by user.`, "info");
-			return null;
+			return { status: "cancelled" };
 		}
-
-		const additionalInstalls = (result.additionalInstalls ?? []).filter((installed) => !installed.unchanged);
-		if (result.success && result.unchanged) {
-			const version = result.extension.manifest.version;
-			logMessage(`${prefix} Already at version ${version}, nothing written.`, "info");
-			void vscode.window.showInformationMessage(
-				`${formatExtensionId(result.extension.id)} is already at version ${version}.`,
-			);
-			if (additionalInstalls.length === 0 && !result.additionalInstallFailures) {
-				return true;
-			}
-		}
-
-		if (result.success) {
-			if (result.replacedUntracked) {
-				logMessage(`${prefix} Replaced a copy that had no install record.`, "info");
-				if (outcome) {
-					outcome.replacedUntracked = true;
-				} else {
-					void vscode.window.showInformationMessage(
-						`${formatExtensionId(result.extension.id)} had no install record, so Quarto Wizard could not check it for local changes.`,
-					);
-				}
-			}
-			if (result.additionalInstallFailures && result.additionalInstallFailures.length > 0) {
-				const failed = result.additionalInstallFailures.map((f) => formatExtensionId(f.extensionId)).join(", ");
-				logMessage(
-					`${prefix} ${result.unchanged ? "Failed" : "Installed, but failed"} to install ${pluralise(result.additionalInstallFailures.length, "additional extension")}: ${failed}.`,
-					"warn",
-				);
-			} else if (!result.unchanged) {
-				logMessage(`${prefix} Successfully installed.`, "info");
-			}
-			if (additionalInstalls.length > 0) {
-				const names = additionalInstalls.map((installed) => formatExtensionId(installed.extension.id)).join(", ");
-				logMessage(
-					`${prefix} Also installed ${pluralise(additionalInstalls.length, "additional extension")}: ${names}.`,
-					"info",
-				);
-			}
-			void vscode.commands.executeCommand("quartoWizard.extensionsInstalled.refresh");
-			return true;
-		} else {
+		if (!result.success) {
 			logMessage(`${prefix} Failed to install.`, "error");
-			return false;
+			return { status: "failed" };
 		}
+
+		const id = result.extension.id;
+		const version = result.extension.manifest.version;
+		const additional: AdditionalInstalls = {
+			additionalInstalled: (result.additionalInstalls ?? [])
+				.filter((installed) => !installed.unchanged)
+				.map((installed) => installed.extension.id),
+			additionalFailed: (result.additionalInstallFailures ?? []).map((failure) => failure.extensionId),
+		};
+		const wroteSomething = !result.unchanged || additional.additionalInstalled.length > 0;
+
+		if (result.unchanged) {
+			logMessage(`${prefix} Already at version ${version}, nothing written.`, "info");
+		}
+		if (result.replacedUntracked) {
+			logMessage(`${prefix} Replaced a copy that had no install record.`, "info");
+		}
+		if (additional.additionalFailed.length > 0) {
+			const failed = additional.additionalFailed.map(formatExtensionId).join(", ");
+			logMessage(
+				`${prefix} ${result.unchanged ? "Failed" : "Installed, but failed"} to install ${pluralise(additional.additionalFailed.length, "additional extension")}: ${failed}.`,
+				"warn",
+			);
+		} else if (!result.unchanged) {
+			logMessage(`${prefix} Successfully installed.`, "info");
+		}
+		if (additional.additionalInstalled.length > 0) {
+			const names = additional.additionalInstalled.map(formatExtensionId).join(", ");
+			logMessage(
+				`${prefix} Also installed ${pluralise(additional.additionalInstalled.length, "additional extension")}: ${names}.`,
+				"info",
+			);
+		}
+		if (wroteSomething) {
+			void vscode.commands.executeCommand("quartoWizard.extensionsInstalled.refresh");
+		}
+
+		return result.unchanged
+			? { status: "unchanged", id, version, ...additional }
+			: { status: "installed", id, version, replacedUntracked: result.replacedUntracked === true, ...additional };
 	};
 
 	return withAbortSignal(cancellationToken, (signal) =>
-		runWithParsedSourceAndAuthRetry(
+		runWithParsedSourceAndAuthRetry<InstallStatus>(
 			resolvedSource,
 			auth,
 			prefix,
 			cancellationToken,
 			(source, authConfig) => doInstall(source, signal, authConfig),
-			false,
-			null,
+			{ status: "failed" },
+			{ status: "cancelled" },
 			{
 				context,
 				offerSessionOnNotFound,
@@ -683,13 +688,13 @@ async function showExtensionOverwriteConfirmation(
  * @param extension - The name of the extension to use (e.g., "owner/repo" or "owner/repo@version").
  * @param workspaceFolder - The workspace folder path.
  * @param options - Optional use parameters.
- * @returns A promise that resolves to the use result, or null on failure.
+ * @returns What the template use did. The function shows no result message; the caller reports the status.
  */
 export async function useQuartoExtension(
 	extension: string,
 	workspaceFolder: string,
 	options: UseOptions = {},
-): Promise<UseResult | null> {
+): Promise<UseStatus> {
 	const {
 		selectFiles,
 		selectTargetSubdir,
@@ -705,10 +710,10 @@ export async function useQuartoExtension(
 
 	if (!workspaceFolder) {
 		logMessage(`${prefix} No workspace folder specified.`, "error");
-		return null;
+		return { status: "failed" };
 	}
 
-	const doUse = async (source: ParsedInstallSource, authConfig?: AuthConfig): Promise<UseResult | null> => {
+	const doUse = async (source: ParsedInstallSource, authConfig?: AuthConfig): Promise<UseStatus> => {
 		const result = await use(source, {
 			projectDir: workspaceFolder,
 			selectFiles: selectFiles ? wrapWithCancellation(selectFiles, cancellationToken, null) : undefined,
@@ -733,7 +738,7 @@ export async function useQuartoExtension(
 
 		if (result.cancelled) {
 			logMessage(`${prefix} Template usage cancelled by user.`, "info");
-			return null;
+			return { status: "cancelled" };
 		}
 
 		if (result.install.success) {
@@ -750,17 +755,23 @@ export async function useQuartoExtension(
 			}
 
 			void vscode.commands.executeCommand("quartoWizard.extensionsInstalled.refresh");
-			return result;
+			return { status: "used", result };
 		} else {
 			logMessage(`${prefix} Failed to use template.`, "error");
-			return null;
+			return { status: "failed" };
 		}
 	};
 
-	return runWithParsedSourceAndAuthRetry(extension, auth, prefix, cancellationToken, doUse, null, null, {
-		context,
-		offerSessionOnNotFound,
-	});
+	return runWithParsedSourceAndAuthRetry<UseStatus>(
+		extension,
+		auth,
+		prefix,
+		cancellationToken,
+		doUse,
+		{ status: "failed" },
+		{ status: "cancelled" },
+		{ context, offerSessionOnNotFound },
+	);
 }
 
 /**

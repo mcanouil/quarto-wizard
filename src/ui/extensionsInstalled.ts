@@ -27,8 +27,8 @@ import {
 	removeQuartoExtensions,
 	installQuartoExtension,
 	formatLocalEdits,
-	type InstallOutcome,
 } from "../utils/coreOperations";
+import { notifyInstallStatus, succeeded, untrackedNote } from "../utils/installStatus";
 import { withProgressNotification } from "../utils/withProgressNotification";
 import { withAbortSignal } from "../utils/cancellation";
 import { getAuthConfig } from "../utils/auth";
@@ -451,7 +451,7 @@ export class ExtensionsInstalled {
 					});
 				const outcome = await withProgressNotification(`Updating "${item.label}" ...`, async (token) => {
 					if (!resolvesTag) {
-						return { installed: await install(source, token) };
+						return { status: await install(source, token) };
 					}
 					const check = await checkGitHubUpdates([item.workspaceFolder], auth, token, extension.id);
 					if (!check || token.isCancellationRequested) {
@@ -464,7 +464,7 @@ export class ExtensionsInstalled {
 					if (!update) {
 						return { check };
 					}
-					return { check, update, installed: await install(update.target, token) };
+					return { check, update, status: await install(update.target, token) };
 				});
 
 				if (outcome.check) {
@@ -486,16 +486,18 @@ export class ExtensionsInstalled {
 						return;
 					}
 				}
-				if (outcome.installed === true) {
+				if (!outcome.status) {
+					return;
+				}
+				notifyInstallStatus(outcome.status, {
+					success: outcome.update
+						? `Extension "${item.label}" updated to ${outcome.update.latestVersion}.`
+						: `Extension "${item.label}" updated successfully.`,
+					failure: failureMessage,
+				});
+				if (succeeded(outcome.status)) {
 					invalidateProviderCaches(item.workspaceFolder);
-					vscode.window.showInformationMessage(
-						outcome.update
-							? `Extension "${item.label}" updated to ${outcome.update.latestVersion}.`
-							: `Extension "${item.label}" updated successfully.`,
-					);
 					this.treeDataProvider.refreshAfterAction(context, view);
-				} else if (outcome.installed === false) {
-					showMessageWithLogs(failureMessage, "error");
 				}
 			}),
 		);
@@ -527,12 +529,13 @@ export class ExtensionsInstalled {
 						replaceSameVersion: true,
 					});
 				});
-				if (result === true) {
+				notifyInstallStatus(result, {
+					success: `Extension "${item.label}" reinstalled successfully.`,
+					failure: `Failed to reinstall extension "${item.label}".`,
+				});
+				if (succeeded(result)) {
 					invalidateProviderCaches(item.workspaceFolder);
-					vscode.window.showInformationMessage(`Extension "${item.label}" reinstalled successfully.`);
 					this.treeDataProvider.refreshAfterAction(context, view);
-				} else if (result === false) {
-					showMessageWithLogs(`Failed to reinstall extension "${item.label}".`, "error");
 				}
 			}),
 		);
@@ -622,14 +625,13 @@ export class ExtensionsInstalled {
 							replaceSameVersion: true,
 						}),
 					);
-					if (result === true) {
+					notifyInstallStatus(result, {
+						success: `Extension "${item.label}" now updates from ${toBranch ? "the default branch" : "the latest tag"}.`,
+						failure: failureMessage,
+					});
+					if (succeeded(result)) {
 						invalidateProviderCaches(item.workspaceFolder);
-						vscode.window.showInformationMessage(
-							`Extension "${item.label}" now updates from ${toBranch ? "the default branch" : "the latest tag"}.`,
-						);
 						this.treeDataProvider.refreshAfterAction(context, view);
-					} else if (result === false) {
-						showMessageWithLogs(failureMessage, "error");
 					}
 				},
 			),
@@ -775,8 +777,7 @@ export class ExtensionsInstalled {
 							if (token.isCancellationRequested) {
 								return true;
 							}
-							const installOutcome: InstallOutcome = {};
-							const result = await installQuartoExtension(update.target, update.projectDir, {
+							const status = await installQuartoExtension(update.target, update.projectDir, {
 								auth,
 								skipOverwritePrompt: true,
 								cancellationToken: token,
@@ -784,23 +785,27 @@ export class ExtensionsInstalled {
 								expectedExtensionId: update.extension.id,
 								replaceSameVersion: true,
 								localEdits: "skip",
-								outcome: installOutcome,
 							});
-							if (installOutcome.localEdits) {
-								skipped.push({ update, edits: installOutcome.localEdits.edits });
-								logMessage(
-									`Skipped ${formatExtensionId(update.extension.id)}, it has local changes: ${formatLocalEdits(installOutcome.localEdits.edits)}.`,
-									"warn",
-								);
-							} else if (result === true) {
-								updated.push(update);
-								if (installOutcome.replacedUntracked) {
-									untracked.push(update);
-								}
-							} else if (result === false) {
-								failedCount++;
-							} else {
-								return token.isCancellationRequested;
+							switch (status.status) {
+								case "local-edits":
+									skipped.push({ update, edits: status.edits });
+									logMessage(
+										`Skipped ${formatExtensionId(update.extension.id)}, it has local changes: ${formatLocalEdits(status.edits)}.`,
+										"warn",
+									);
+									break;
+								case "installed":
+								case "unchanged":
+									updated.push(update);
+									if (status.status === "installed" && status.replacedUntracked) {
+										untracked.push(update);
+									}
+									break;
+								case "failed":
+									failedCount++;
+									break;
+								case "cancelled":
+									return token.isCancellationRequested;
 							}
 						}
 						return token.isCancellationRequested;
@@ -833,8 +838,7 @@ export class ExtensionsInstalled {
 				}
 
 				if (untracked.length > 0) {
-					const ids = untracked.map((update) => formatExtensionId(update.extension.id)).join(", ");
-					const note = `${pluralise(untracked.length, "extension")} had no install record, so Quarto Wizard could not check ${untracked.length === 1 ? "it" : "them"} for local changes: ${ids}.`;
+					const note = untrackedNote(untracked.map((update) => update.extension.id));
 					logMessage(note, "info");
 					vscode.window.showInformationMessage(note);
 				}

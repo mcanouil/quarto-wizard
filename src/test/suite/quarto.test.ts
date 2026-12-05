@@ -11,7 +11,7 @@ import {
 	installQuartoExtension,
 	removeQuartoExtension,
 	useQuartoExtension,
-	type InstallOutcome,
+	type UseStatus,
 } from "../../utils/coreOperations";
 
 suite("Quarto Utils Test Suite", () => {
@@ -88,7 +88,7 @@ suite("Quarto Utils Test Suite", () => {
 		test("should return false when workspaceFolder is empty", async () => {
 			// The function should properly resolve with false when workspaceFolder is empty
 			const result = await installQuartoExtension("test-extension", "");
-			assert.strictEqual(result, false);
+			assert.deepStrictEqual(result, { status: "failed" });
 		});
 
 		test("should attempt installation with valid parameters", async () => {
@@ -99,7 +99,7 @@ suite("Quarto Utils Test Suite", () => {
 			// we expect this to fail, but we can verify the function executes
 			const result = await installQuartoExtension(extensionName, testWorkspaceDir);
 
-			assert.strictEqual(typeof result, "boolean");
+			assert.ok(["installed", "unchanged", "local-edits", "cancelled", "failed"].includes(result.status));
 		});
 
 		suite("against a stubbed repository", () => {
@@ -227,7 +227,7 @@ suite("Quarto Utils Test Suite", () => {
 				await downloadStarted;
 				source.cancel();
 
-				assert.strictEqual(await pending, null);
+				assert.deepStrictEqual(await pending, { status: "cancelled" });
 				assert.strictEqual(archiveRequests.length, 1);
 				assert.strictEqual(archiveRequests[0]?.aborted, true);
 			});
@@ -239,7 +239,19 @@ suite("Quarto Utils Test Suite", () => {
 					cancellationToken: source.token,
 				});
 
-				assert.strictEqual(result, null);
+				assert.deepStrictEqual(result, { status: "cancelled" });
+				assert.strictEqual(archiveRequests.length, 0);
+			});
+
+			test("a template use that fails after a declined sign-in returns failed", async () => {
+				requireAuth = true;
+				(vscode.window as { showErrorMessage: unknown }).showErrorMessage = async () => undefined;
+
+				const result = await useQuartoExtension("acme/demo", testWorkspaceDir, {
+					cancellationToken: source.token,
+				});
+
+				assert.deepStrictEqual(result, { status: "failed" });
 				assert.strictEqual(archiveRequests.length, 0);
 			});
 
@@ -259,7 +271,7 @@ suite("Quarto Utils Test Suite", () => {
 					cancellationToken: source.token,
 				});
 
-				assert.strictEqual(result, null);
+				assert.deepStrictEqual(result, { status: "cancelled" });
 				assert.strictEqual(archiveRequests.length, 0);
 			});
 
@@ -274,7 +286,7 @@ suite("Quarto Utils Test Suite", () => {
 					cancellationToken: source.token,
 				});
 
-				assert.strictEqual(result, null);
+				assert.deepStrictEqual(result, { status: "cancelled" });
 				assert.strictEqual(archiveRequests.length, 0);
 			});
 
@@ -289,7 +301,7 @@ suite("Quarto Utils Test Suite", () => {
 				await downloadStarted;
 				source.cancel();
 
-				assert.strictEqual(await pending, null);
+				assert.deepStrictEqual(await pending, { status: "cancelled" });
 				assert.strictEqual(archiveRequests[0]?.aborted, true);
 			});
 
@@ -307,7 +319,7 @@ suite("Quarto Utils Test Suite", () => {
 					cancellationToken: source.token,
 				});
 
-				assert.strictEqual(result, null);
+				assert.deepStrictEqual(result, { status: "cancelled" });
 				assert.match(fs.readFileSync(path.join(installedDir, "_extension.yml"), "utf8"), /Old/);
 			});
 
@@ -342,7 +354,7 @@ suite("Quarto Utils Test Suite", () => {
 
 				async function installThenEdit(): Promise<void> {
 					archiveBody = await buildArchive(["demo"], "1.0.0");
-					assert.strictEqual(await installQuartoExtension("acme/demo", testWorkspaceDir), true);
+					assert.strictEqual((await installQuartoExtension("acme/demo", testWorkspaceDir)).status, "installed");
 					fs.appendFileSync(path.join(installedDir, MANIFEST_NAME), "# local edit\n");
 				}
 
@@ -355,7 +367,7 @@ suite("Quarto Utils Test Suite", () => {
 					const result = await installQuartoExtension("acme/demo", testWorkspaceDir);
 
 					assert.strictEqual(archiveRequests.length, 1);
-					assert.strictEqual(result, true);
+					assert.strictEqual(result.status, "installed");
 					assert.deepStrictEqual(warnings, [
 						"acme/demo has local changes that a reinstall would remove: _extension.yml (modified).",
 					]);
@@ -375,7 +387,7 @@ suite("Quarto Utils Test Suite", () => {
 
 						const result = await installQuartoExtension("acme/demo", testWorkspaceDir);
 
-						assert.strictEqual(result, null);
+						assert.deepStrictEqual(result, { status: "cancelled" });
 						assert.strictEqual(warnings.length, 1);
 						const manifest = fs.readFileSync(path.join(installedDir, MANIFEST_NAME), "utf8");
 						assert.match(manifest, /version: 1\.0\.0/);
@@ -386,7 +398,7 @@ suite("Quarto Utils Test Suite", () => {
 				test("a plain install follows the latest tag by default", async () => {
 					archiveBody = await buildArchive(["demo"], "1.0.0");
 
-					assert.strictEqual(await installQuartoExtension("acme/demo", testWorkspaceDir), true);
+					assert.strictEqual((await installQuartoExtension("acme/demo", testWorkspaceDir)).status, "installed");
 
 					const read = readSourceRecord(installedDir);
 					assert.strictEqual(read.status, "ok");
@@ -419,7 +431,7 @@ suite("Quarto Utils Test Suite", () => {
 					test("a plain install records the branch mode and its commit", async () => {
 						archiveBody = await buildArchive(["demo"], "1.0.0");
 
-						assert.strictEqual(await installQuartoExtension("acme/demo", testWorkspaceDir), true);
+						assert.strictEqual((await installQuartoExtension("acme/demo", testWorkspaceDir)).status, "installed");
 
 						const read = readSourceRecord(installedDir);
 						assert.strictEqual(read.status, "ok");
@@ -455,7 +467,7 @@ suite("Quarto Utils Test Suite", () => {
 						replaceSameVersion: true,
 					});
 
-					assert.strictEqual(result, null);
+					assert.deepStrictEqual(result, { status: "cancelled" });
 					assert.deepStrictEqual(warnings, [
 						"acme/demo has local changes that a reinstall would remove: _extension.yml (modified).",
 					]);
@@ -481,13 +493,15 @@ suite("Quarto Utils Test Suite", () => {
 				test("with local changes is skipped in skip mode without a dialog", async () => {
 					await installThenEdit();
 					archiveBody = await buildArchive(["demo"], "1.1.0");
-					const outcome: InstallOutcome = {};
 
-					const result = await installQuartoExtension("acme/demo", testWorkspaceDir, { localEdits: "skip", outcome });
+					const result = await installQuartoExtension("acme/demo", testWorkspaceDir, { localEdits: "skip" });
 
-					assert.strictEqual(result, null);
+					assert.deepStrictEqual(result, {
+						status: "local-edits",
+						id: { owner: "acme", name: "demo" },
+						edits: [{ path: MANIFEST_NAME, change: "modified" }],
+					});
 					assert.deepStrictEqual(warnings, []);
-					assert.deepStrictEqual(outcome.localEdits?.edits, [{ path: MANIFEST_NAME, change: "modified" }]);
 					assert.match(fs.readFileSync(path.join(installedDir, MANIFEST_NAME), "utf8"), /local edit/);
 				});
 
@@ -504,7 +518,7 @@ suite("Quarto Utils Test Suite", () => {
 						cancellationToken: source.token,
 					});
 
-					assert.strictEqual(result, null);
+					assert.deepStrictEqual(result, { status: "cancelled" });
 					assert.strictEqual(warnings.length, 1);
 					const manifest = fs.readFileSync(path.join(installedDir, MANIFEST_NAME), "utf8");
 					assert.match(manifest, /version: 1\.0\.0/);
@@ -516,7 +530,7 @@ suite("Quarto Utils Test Suite", () => {
 					const originalShowQuickPick = vscode.window.showQuickPick;
 					(vscode.window as { showQuickPick: unknown }).showQuickPick = async (items: unknown[]) => items;
 					try {
-						assert.strictEqual(await installQuartoExtension("acme/demo", testWorkspaceDir), true);
+						assert.strictEqual((await installQuartoExtension("acme/demo", testWorkspaceDir)).status, "installed");
 						const otherDir = path.join(testWorkspaceDir, "_extensions", "acme", "other");
 						fs.appendFileSync(path.join(installedDir, MANIFEST_NAME), "# local edit\n");
 						fs.appendFileSync(path.join(otherDir, MANIFEST_NAME), "# local edit\n");
@@ -525,7 +539,7 @@ suite("Quarto Utils Test Suite", () => {
 
 						const result = await installQuartoExtension("acme/demo", testWorkspaceDir);
 
-						assert.strictEqual(result, null);
+						assert.deepStrictEqual(result, { status: "cancelled" });
 						assert.deepStrictEqual(warnings, [
 							"acme/demo, acme/other have local changes that a reinstall would remove: acme/demo: _extension.yml (modified); acme/other: _extension.yml (modified).",
 						]);
@@ -534,9 +548,32 @@ suite("Quarto Utils Test Suite", () => {
 					}
 				});
 
+				test("with local changes in an additional extension names that extension in skip mode", async () => {
+					archiveBody = await buildArchive(["demo", "other"], "1.0.0");
+					const originalShowQuickPick = vscode.window.showQuickPick;
+					(vscode.window as { showQuickPick: unknown }).showQuickPick = async (items: unknown[]) => items;
+					try {
+						assert.strictEqual((await installQuartoExtension("acme/demo", testWorkspaceDir)).status, "installed");
+						const otherDir = path.join(testWorkspaceDir, "_extensions", "acme", "other");
+						fs.appendFileSync(path.join(otherDir, MANIFEST_NAME), "# local edit\n");
+						archiveBody = await buildArchive(["demo", "other"], "1.1.0");
+
+						const result = await installQuartoExtension("acme/demo", testWorkspaceDir, { localEdits: "skip" });
+
+						assert.deepStrictEqual(result, {
+							status: "local-edits",
+							id: { owner: "acme", name: "other" },
+							edits: [{ path: MANIFEST_NAME, change: "modified" }],
+						});
+						assert.deepStrictEqual(warnings, []);
+					} finally {
+						(vscode.window as { showQuickPick: unknown }).showQuickPick = originalShowQuickPick;
+					}
+				});
+
 				test("reinstalled at the same version rewrites a clean copy without a warning", async () => {
 					archiveBody = await buildArchive(["demo"], "1.0.0");
-					assert.strictEqual(await installQuartoExtension("acme/demo", testWorkspaceDir), true);
+					assert.strictEqual((await installQuartoExtension("acme/demo", testWorkspaceDir)).status, "installed");
 					const manifestPath = path.join(installedDir, MANIFEST_NAME);
 					const old = new Date(2000, 0, 1);
 					fs.utimesSync(manifestPath, old, old);
@@ -547,7 +584,7 @@ suite("Quarto Utils Test Suite", () => {
 						expectedExtensionId: { owner: "acme", name: "demo" },
 					});
 
-					assert.strictEqual(result, true);
+					assert.strictEqual(result.status, "installed");
 					assert.deepStrictEqual(warnings, []);
 					assert.ok(fs.statSync(manifestPath).mtime.getTime() > old.getTime());
 				});
@@ -562,7 +599,7 @@ suite("Quarto Utils Test Suite", () => {
 						expectedExtensionId: { owner: "acme", name: "demo" },
 					});
 
-					assert.strictEqual(result, true);
+					assert.strictEqual(result.status, "installed");
 					assert.deepStrictEqual(warnings, [
 						"acme/demo has local changes that a reinstall would remove: _extension.yml (modified).",
 					]);
@@ -579,14 +616,14 @@ suite("Quarto Utils Test Suite", () => {
 						expectedExtensionId: { owner: "acme", name: "demo" },
 					});
 
-					assert.strictEqual(result, null);
+					assert.deepStrictEqual(result, { status: "cancelled" });
 					assert.strictEqual(warnings.length, 1);
 					assert.match(fs.readFileSync(path.join(installedDir, MANIFEST_NAME), "utf8"), /local edit/);
 				});
 
 				test("replaced at the same version rewrites a clean copy without a message", async () => {
 					archiveBody = await buildArchive(["demo"], "1.0.0");
-					assert.strictEqual(await installQuartoExtension("acme/demo", testWorkspaceDir), true);
+					assert.strictEqual((await installQuartoExtension("acme/demo", testWorkspaceDir)).status, "installed");
 					const manifestPath = path.join(installedDir, MANIFEST_NAME);
 					const old = new Date(2000, 0, 1);
 					fs.utimesSync(manifestPath, old, old);
@@ -598,7 +635,7 @@ suite("Quarto Utils Test Suite", () => {
 						expectedExtensionId: { owner: "acme", name: "demo" },
 					});
 
-					assert.strictEqual(result, true);
+					assert.strictEqual(result.status, "installed");
 					assert.deepStrictEqual(infos, []);
 					assert.deepStrictEqual(warnings, []);
 					assert.ok(fs.statSync(manifestPath).mtime.getTime() > old.getTime());
@@ -606,28 +643,27 @@ suite("Quarto Utils Test Suite", () => {
 
 				test("replaced at the same version still skips an edited copy", async () => {
 					await installThenEdit();
-					const outcome: InstallOutcome = {};
 
 					const result = await installQuartoExtension("acme/demo", testWorkspaceDir, {
 						replaceSameVersion: true,
 						expectedExtensionId: { owner: "acme", name: "demo" },
 						localEdits: "skip",
-						outcome,
 					});
 
-					assert.strictEqual(result, null);
-					assert.deepStrictEqual(outcome.localEdits?.edits, [{ path: MANIFEST_NAME, change: "modified" }]);
+					assert.deepStrictEqual(result, {
+						status: "local-edits",
+						id: { owner: "acme", name: "demo" },
+						edits: [{ path: MANIFEST_NAME, change: "modified" }],
+					});
 					assert.match(fs.readFileSync(path.join(installedDir, MANIFEST_NAME), "utf8"), /local edit/);
 				});
 
-				test("at the same version with an additional install refreshes the tree and reports it", async () => {
+				test("at the same version with an additional install refreshes the tree and reports both", async () => {
 					archiveBody = await buildArchive(["demo", "other"], "1.0.0");
-					assert.strictEqual(
-						await installQuartoExtension("acme/demo", testWorkspaceDir, {
-							expectedExtensionId: { owner: "acme", name: "demo" },
-						}),
-						true,
-					);
+					const first = await installQuartoExtension("acme/demo", testWorkspaceDir, {
+						expectedExtensionId: { owner: "acme", name: "demo" },
+					});
+					assert.strictEqual(first.status, "installed");
 					const commands: string[] = [];
 					vscode.commands.executeCommand = async <T>(command: string): Promise<T> => {
 						commands.push(command);
@@ -644,10 +680,16 @@ suite("Quarto Utils Test Suite", () => {
 					try {
 						const result = await installQuartoExtension("acme/demo", testWorkspaceDir);
 
-						assert.strictEqual(result, true);
+						assert.deepStrictEqual(result, {
+							status: "unchanged",
+							id: { owner: "acme", name: "demo" },
+							version: "1.0.0",
+							additionalInstalled: [{ owner: "acme", name: "other" }],
+							additionalFailed: [],
+						});
 						assert.ok(fs.existsSync(path.join(testWorkspaceDir, "_extensions", "acme", "other", MANIFEST_NAME)));
 						assert.deepStrictEqual(commands, ["quartoWizard.extensionsInstalled.refresh"]);
-						assert.deepStrictEqual(infos, ["acme/demo is already at version 1.0.0."]);
+						assert.deepStrictEqual(infos, []);
 						assert.ok(
 							logged.includes("[acme/demo] Also installed 1 additional extension: acme/other."),
 							logged.join("\n"),
@@ -661,7 +703,7 @@ suite("Quarto Utils Test Suite", () => {
 				suite("used as a template", () => {
 					let fileSelections: number;
 
-					function useTemplate(): Promise<unknown> {
+					function useTemplate(): Promise<UseStatus> {
 						return useQuartoExtension("acme/demo", testWorkspaceDir, {
 							selectFiles: async () => {
 								fileSelections++;
@@ -687,7 +729,7 @@ suite("Quarto Utils Test Suite", () => {
 						const result = await useTemplate();
 
 						assert.strictEqual(archiveRequests.length, 1);
-						assert.notStrictEqual(result, null);
+						assert.strictEqual(result.status, "used");
 						assert.deepStrictEqual(warnings, [
 							'Extension "acme/demo" already exists. Overwrite?',
 							"acme/demo has local changes that a reinstall would remove: _extension.yml (modified).",
@@ -705,7 +747,7 @@ suite("Quarto Utils Test Suite", () => {
 
 						const result = await useTemplate();
 
-						assert.strictEqual(result, null);
+						assert.deepStrictEqual(result, { status: "cancelled" });
 						assert.strictEqual(warnings.length, 2);
 						const manifest = fs.readFileSync(path.join(installedDir, MANIFEST_NAME), "utf8");
 						assert.match(manifest, /version: 1\.0\.0/);
@@ -713,7 +755,7 @@ suite("Quarto Utils Test Suite", () => {
 					});
 				});
 
-				test("a replaced copy without an install record is announced", async () => {
+				test("a replaced copy without an install record is reported in the status", async () => {
 					archiveBody = await buildArchive(["demo"], "1.1.0");
 					fs.mkdirSync(installedDir, { recursive: true });
 					fs.writeFileSync(path.join(installedDir, MANIFEST_NAME), "title: Old\nauthor: Acme\nversion: 1.0.0\n");
@@ -721,19 +763,23 @@ suite("Quarto Utils Test Suite", () => {
 
 					const result = await installQuartoExtension("acme/demo", testWorkspaceDir);
 
-					assert.strictEqual(result, true);
-					assert.deepStrictEqual(infos, [
-						"acme/demo had no install record, so Quarto Wizard could not check it for local changes.",
-					]);
+					assert.strictEqual(result.status === "installed" && result.replacedUntracked, true);
+					assert.deepStrictEqual(infos, []);
 				});
 
-				test("at the same version shows the already-at-version message and writes nothing", async () => {
+				test("at the same version reports unchanged, shows no message and writes nothing", async () => {
 					await installThenEdit();
 
 					const result = await installQuartoExtension("acme/demo", testWorkspaceDir);
 
-					assert.strictEqual(result, true);
-					assert.deepStrictEqual(infos, ["acme/demo is already at version 1.0.0."]);
+					assert.deepStrictEqual(result, {
+						status: "unchanged",
+						id: { owner: "acme", name: "demo" },
+						version: "1.0.0",
+						additionalInstalled: [],
+						additionalFailed: [],
+					});
+					assert.deepStrictEqual(infos, []);
 					assert.deepStrictEqual(warnings, []);
 					assert.match(fs.readFileSync(path.join(installedDir, MANIFEST_NAME), "utf8"), /local edit/);
 				});
@@ -749,7 +795,7 @@ suite("Quarto Utils Test Suite", () => {
 
 				const result = await installQuartoExtension("./ext-source", testWorkspaceDir, { sourceType: "local" });
 
-				assert.strictEqual(result, true);
+				assert.strictEqual(result.status, "installed");
 				assert.ok(fs.existsSync(path.join(testWorkspaceDir, "_extensions", "acme", "local-demo", "_extension.yml")));
 				const record = fs.readFileSync(
 					path.join(testWorkspaceDir, "_extensions", "acme", "local-demo", ".quarto-source.yml"),
@@ -768,7 +814,7 @@ suite("Quarto Utils Test Suite", () => {
 				};
 				const result = await installQuartoExtension(target, testWorkspaceDir);
 
-				assert.strictEqual(result, true);
+				assert.strictEqual(result.status, "installed");
 				const record = fs.readFileSync(
 					path.join(testWorkspaceDir, "_extensions", "acme", "demo", ".quarto-source.yml"),
 					"utf8",
@@ -790,7 +836,7 @@ suite("Quarto Utils Test Suite", () => {
 						expectedExtensionId: { owner: "acme", name: "other" },
 					});
 
-					assert.strictEqual(result, true);
+					assert.strictEqual(result.status, "installed");
 					assert.strictEqual(quickPicks, 0);
 					assert.ok(fs.existsSync(path.join(testWorkspaceDir, "_extensions", "acme", "other", "_extension.yml")));
 					assert.ok(!fs.existsSync(path.join(testWorkspaceDir, "_extensions", "acme", "demo")));

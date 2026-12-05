@@ -3,7 +3,21 @@ import * as vscode from "vscode";
 import * as fs from "fs";
 import * as path from "path";
 import * as os from "os";
-import { installQuartoExtensionCommand, useQuartoTemplateCommand } from "../../commands/installQuartoExtension";
+import {
+	installQuartoExtensionCommand,
+	installQuartoExtensionFolderCommand,
+	useQuartoTemplateCommand,
+} from "../../commands/installQuartoExtension";
+import type { UseResult } from "@quarto-wizard/core";
+import * as quarto from "../../utils/coreOperations";
+import type { InstallStatus, UseStatus } from "../../utils/coreOperations";
+import { FakeMemento } from "./projectFixtures";
+import { Stubs } from "./stubs";
+import * as extensionsQuickPick from "../../ui/extensionsQuickPick";
+import * as extensionDetails from "../../utils/extensionDetails";
+import * as ask from "../../utils/ask";
+import * as network from "../../utils/network";
+import * as sourcePrompts from "../../utils/sourcePrompts";
 import { ExtensionQuickPickItem } from "../../ui/extensionsQuickPick";
 import * as logUtils from "../../utils/log";
 import * as constants from "../../constants";
@@ -405,5 +419,140 @@ suite("Install Quarto Extension Test Suite", () => {
 				"Should include highlight-text extension",
 			);
 		});
+	});
+});
+
+suite("Registry template loop", () => {
+	const stubs = new Stubs();
+	const context = {
+		secrets: { get: async () => undefined },
+		globalState: new FakeMemento(),
+	} as unknown as vscode.ExtensionContext;
+	let errors: string[];
+
+	setup(() => {
+		errors = [];
+		stubs.replace(extensionsQuickPick, "showSourcePicker", async () => ({ type: "registry" }));
+		stubs.replace(extensionsQuickPick, "showExtensionQuickPick", async () => ({
+			type: "registry",
+			items: [
+				{ label: "one", id: "acme/one" },
+				{ label: "two", id: "acme/two" },
+			],
+		}));
+		stubs.replace(extensionDetails, "getExtensionsDetails", async () => []);
+		stubs.replace(ask, "confirmTrustAuthors", async () => true);
+		stubs.replace(ask, "confirmInstall", async () => true);
+		stubs.replace(network, "checkInternetConnection", async () => true);
+		stubs.replace(vscode.window, "showErrorMessage", async (message: string) => {
+			errors.push(message);
+			return undefined;
+		});
+	});
+
+	teardown(() => {
+		stubs.restore();
+	});
+
+	test("an install that is already at its version says so", async () => {
+		const infos: string[] = [];
+		stubs.replace(extensionsQuickPick, "showTypeFilterQuickPick", async () => ({ type: "filter", value: null }));
+		stubs.replace(vscode.window, "showInformationMessage", async (message: string) => {
+			infos.push(message);
+			return undefined;
+		});
+		stubs.replace(quarto, "installQuartoExtension", async (extension: string): Promise<InstallStatus> => {
+			const [owner, name] = extension.split("/");
+			return extension === "acme/one"
+				? { status: "unchanged", id: { owner, name }, version: "1.0.0", additionalInstalled: [], additionalFailed: [] }
+				: {
+						status: "installed",
+						id: { owner, name },
+						version: "2.0.0",
+						replacedUntracked: false,
+						additionalInstalled: [],
+						additionalFailed: [],
+					};
+		});
+
+		await installQuartoExtensionFolderCommand(context, "/workspace", false);
+
+		assert.ok(infos.includes("acme/one is already at version 1.0.0."), infos.join("\n"));
+		assert.deepStrictEqual(errors, []);
+	});
+
+	test("copies without an install record are reported in one note", async () => {
+		const infos: string[] = [];
+		stubs.replace(extensionsQuickPick, "showTypeFilterQuickPick", async () => ({ type: "filter", value: null }));
+		stubs.replace(vscode.window, "showInformationMessage", async (message: string) => {
+			infos.push(message);
+			return undefined;
+		});
+		stubs.replace(quarto, "installQuartoExtension", async (extension: string): Promise<InstallStatus> => {
+			const [owner, name] = extension.split("/");
+			return {
+				status: "installed",
+				id: { owner, name },
+				version: "1.0.0",
+				replacedUntracked: true,
+				additionalInstalled: [],
+				additionalFailed: [],
+			};
+		});
+
+		await installQuartoExtensionFolderCommand(context, "/workspace", false);
+
+		assert.deepStrictEqual(
+			infos.filter((message) => message.includes("no install record")),
+			[
+				"2 extensions had no install record, so Quarto Wizard could not check them for local changes: acme/one, acme/two.",
+			],
+		);
+	});
+
+	test("a failed template use from a GitHub reference is reported", async () => {
+		stubs.replace(extensionsQuickPick, "showSourcePicker", async () => ({ type: "github" }));
+		stubs.replace(sourcePrompts, "promptForGitHubReference", async () => "acme/demo");
+		stubs.replace(quarto, "useQuartoExtension", async (): Promise<UseStatus> => ({ status: "failed" }));
+
+		await installQuartoExtensionFolderCommand(context, "/workspace", true);
+
+		assert.deepStrictEqual(errors, ["Failed to use template from acme/demo."]);
+	});
+
+	test("an install from a GitHub reference that is already at its version logs no success", async () => {
+		const logged: string[] = [];
+		stubs.replace(extensionsQuickPick, "showSourcePicker", async () => ({ type: "github" }));
+		stubs.replace(sourcePrompts, "promptForGitHubReference", async () => "acme/demo");
+		stubs.replace(vscode.window, "showInformationMessage", async () => undefined);
+		stubs.replace(logUtils, "logMessage", (message: string) => {
+			logged.push(message);
+		});
+		stubs.replace(quarto, "installQuartoExtension", async (): Promise<InstallStatus> => ({
+			status: "unchanged",
+			id: { owner: "acme", name: "demo" },
+			version: "1.0.0",
+			additionalInstalled: [],
+			additionalFailed: [],
+		}));
+
+		await installQuartoExtensionFolderCommand(context, "/workspace", false);
+
+		assert.ok(!logged.includes("Extension installed successfully."), logged.join("\n"));
+	});
+
+	test("a failed template use is listed and the loop goes on", async () => {
+		const used: string[] = [];
+		stubs.replace(quarto, "useQuartoExtension", async (extension: string): Promise<UseStatus> => {
+			used.push(extension);
+			return used.length === 1 ? { status: "failed" } : { status: "used", result: {} as UseResult };
+		});
+
+		await installQuartoExtensionFolderCommand(context, "/workspace", true);
+
+		assert.deepStrictEqual(used, ["acme/one", "acme/two"]);
+		assert.deepStrictEqual(errors, [
+			"The following extension was not used, try using it manually with `quarto use <extension>`: acme/one.",
+		]);
 	});
 });

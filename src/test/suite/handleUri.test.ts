@@ -1,6 +1,11 @@
 import * as assert from "assert";
 import * as vscode from "vscode";
-import { confirmUriAction } from "../../utils/handleUri";
+import { confirmUriAction, handleUri } from "../../utils/handleUri";
+import * as quarto from "../../utils/coreOperations";
+import * as workspace from "../../utils/workspace";
+import type { InstallStatus, UseStatus } from "../../utils/coreOperations";
+import { FakeMemento } from "./projectFixtures";
+import { Stubs } from "./stubs";
 
 suite("Handle URI Test Suite", () => {
 	let originalShowWarningMessage: typeof vscode.window.showWarningMessage;
@@ -74,6 +79,63 @@ suite("Handle URI Test Suite", () => {
 			await confirmUriAction("Do you confirm?", "/home/user/my-project");
 
 			assert.strictEqual(dialogCalls[0].options.detail, "Destination: /home/user/my-project");
+		});
+	});
+
+	suite("handleUri", () => {
+		const stubs = new Stubs();
+		const context = {
+			secrets: { get: async () => undefined },
+			globalState: new FakeMemento(),
+		} as unknown as vscode.ExtensionContext;
+		let toasts: string[];
+
+		function stubInstall(status: InstallStatus): void {
+			stubs.replace(quarto, "installQuartoExtension", async () => status);
+		}
+
+		function stubUse(status: UseStatus): void {
+			stubs.replace(quarto, "useQuartoExtension", async () => status);
+		}
+
+		setup(() => {
+			toasts = [];
+			dialogResult = "Yes";
+			const collect = async (message: string) => {
+				toasts.push(message);
+				return undefined;
+			};
+			stubs.replace(workspace, "selectWorkspaceFolder", async () => "/workspace");
+			stubs.replace(vscode.window, "showErrorMessage", collect);
+			stubs.replace(vscode.window, "showInformationMessage", collect);
+		});
+
+		teardown(() => {
+			stubs.restore();
+		});
+
+		test("reports a failed template use", async () => {
+			stubUse({ status: "failed" });
+
+			await handleUri(vscode.Uri.parse("vscode://mcanouil.quarto-wizard/use?repo=acme/demo"), context);
+
+			assert.deepStrictEqual(toasts, ["Failed to use template from acme/demo."]);
+		});
+
+		test("reports a failed install", async () => {
+			stubInstall({ status: "failed" });
+
+			await handleUri(vscode.Uri.parse("vscode://mcanouil.quarto-wizard/install?repo=acme/demo"), context);
+
+			assert.deepStrictEqual(toasts, ["Failed to install extension from acme/demo."]);
+		});
+
+		test("stays quiet when the install is cancelled", async () => {
+			stubInstall({ status: "cancelled" });
+
+			await handleUri(vscode.Uri.parse("vscode://mcanouil.quarto-wizard/install?repo=acme/demo"), context);
+
+			assert.deepStrictEqual(toasts, []);
 		});
 	});
 });
