@@ -28,8 +28,7 @@ describe("registry http retry behavior", () => {
 	});
 
 	it("retries a transient network error and succeeds", async () => {
-		const mockedFetch = fetchMock;
-		mockedFetch.mockRejectedValueOnce(new NetworkError("temporary failure")).mockResolvedValueOnce(
+		fetchMock.mockRejectedValueOnce(new NetworkError("temporary failure")).mockResolvedValueOnce(
 			new Response(JSON.stringify({ ok: true }), {
 				status: 200,
 				headers: { "content-type": "application/json" },
@@ -42,7 +41,7 @@ describe("registry http retry behavior", () => {
 		});
 
 		expect(result).toEqual({ ok: true });
-		expect(mockedFetch).toHaveBeenCalledTimes(2);
+		expect(fetchMock).toHaveBeenCalledTimes(2);
 	});
 
 	it("throws SamlSsoError when response has X-GitHub-SSO header with url", async () => {
@@ -145,8 +144,7 @@ describe("registry http retry behavior", () => {
 	// change to isRetryableError cannot silently start amplifying SAML 403s.
 	it("does not retry SamlSsoError responses", async () => {
 		const samlUrl = "https://github.com/orgs/myorg/sso?authorization_request=abc";
-		const mockedFetch = fetchMock;
-		mockedFetch.mockResolvedValue(
+		fetchMock.mockResolvedValue(
 			new Response("Forbidden", {
 				status: 403,
 				headers: { "x-github-sso": `required; url=${samlUrl}` },
@@ -156,7 +154,7 @@ describe("registry http retry behavior", () => {
 		await expect(fetchJson("https://example.com/api", { retries: 3, retryDelay: 1 })).rejects.toBeInstanceOf(
 			SamlSsoError,
 		);
-		expect(mockedFetch).toHaveBeenCalledTimes(1);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 
 	it("throws RateLimitError for a 403 with no requests left", async () => {
@@ -298,8 +296,7 @@ describe("registry http retry behavior", () => {
 	});
 
 	it("cancels while waiting for retry backoff", async () => {
-		const mockedFetch = fetchMock;
-		mockedFetch.mockRejectedValue(new NetworkError("transient error"));
+		fetchMock.mockRejectedValue(new NetworkError("transient error"));
 
 		const controller = new AbortController();
 		const request = fetchJson("https://example.com/registry.json", {
@@ -312,7 +309,7 @@ describe("registry http retry behavior", () => {
 		controller.abort();
 
 		await expect(request).rejects.toBeInstanceOf(CancellationError);
-		expect(mockedFetch).toHaveBeenCalledTimes(1);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 });
 
