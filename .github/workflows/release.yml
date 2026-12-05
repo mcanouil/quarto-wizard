@@ -699,7 +699,8 @@ jobs:
   # Trusted publishing: npm exchanges the OIDC token of this job for a
   # short-lived publish token, so the repository holds no `NPM_TOKEN`. npm
   # supports it from 11.5.1. The trusted publisher on npmjs.com names this
-  # workflow file, so a rename breaks the publish.
+  # workflow file, so a rename breaks the publish. Only a stable release
+  # is published.
   publish-npm:
     runs-on: ubuntu-latest
 
@@ -730,6 +731,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # A pre-release carries a plain version number, and npm ranges such as
+          # `^4` pick a plain version whatever its dist-tag is. It would also
+          # spend the number of the next stable release. So npm gets stable
+          # releases only. The step ends green, so `publish-release` still runs.
+          if [ "${TYPE}" = "pre-release" ]; then
+            echo "::notice::quarto-wizard@${VERSION} is a pre-release, so it is not published to npm."
+            exit 0
+          fi
+
           if [ -z "${VERSION}" ]; then
             echo "::error::The package job reported no version."
             exit 1
@@ -756,14 +766,10 @@ jobs:
             exit 1
           fi
 
-          DIST_TAG=latest
-          if [ "${TYPE}" = "pre-release" ]; then
-            DIST_TAG=next
-          fi
           npm publish "./quarto-wizard-${VERSION}.tgz" \
             --provenance \
             --access public \
-            --tag "${DIST_TAG}"
+            --tag latest
 
   # The release flips from draft to published here, after every store has
   # taken the version. Publication is what creates the tag and what makes the
