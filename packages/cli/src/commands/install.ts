@@ -28,7 +28,7 @@ import type { CliIO } from "../io";
 import type { CommandContext, CommandHandler } from "../main";
 import { createQuartoDetector } from "../quarto";
 import { registryOptions } from "../registry";
-import { withLocalEditsPrompt } from "../localEdits";
+import { confirmLocalEdits } from "../localEdits";
 import { ensureTrusted } from "../trustGate";
 
 export interface InstallDeps {
@@ -303,14 +303,10 @@ export function createInstallCommand(overrides: Partial<InstallDeps> = {}): Comm
 				},
 				selectExtension,
 				confirmOverwrite,
+				confirmLocalEdits: confirmLocalEdits({ decider, interactive, output }, "Installation cancelled."),
 				validateQuartoVersion,
 			};
-			return withLocalEditsPrompt(
-				(force) => deps.install(item.source, { ...options, force }),
-				flags.force,
-				{ decider, interactive, output },
-				"Installation cancelled.",
-			);
+			return deps.install(item.source, options);
 		};
 
 		const installed: { source: string; extensions: InstalledItem[] }[] = [];

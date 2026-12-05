@@ -18,7 +18,7 @@ import { resolveToken } from "../config/token";
 import { cancelled, CliError, InputNeededError, toCliError } from "../errors";
 import { ExitCode } from "../exitCodes";
 import type { CommandContext, CommandHandler } from "../main";
-import { withLocalEditsPrompt } from "../localEdits";
+import { confirmLocalEdits } from "../localEdits";
 import { registryOptions } from "../registry";
 import { ensureTrusted } from "../trustGate";
 import { absoluteLocalSource } from "./install";
@@ -106,12 +106,7 @@ export function createUseTemplateCommand(overrides: Partial<UseDeps> = {}): Comm
 			return (await decider.confirm(`Overwrite ${files.join(", ")}?`, "--yes")) ? "all" : "none";
 		};
 
-		// A retry after the local edits question calls this again, and the user answers only once.
-		let selection: Awaited<ReturnType<FileSelectionCallback>> | undefined;
 		const selectFiles: FileSelectionCallback = async (available, existing) => {
-			if (selection !== undefined) {
-				return selection;
-			}
 			const picked = await decider.select(
 				"Which template files do you want to copy?",
 				available.map((file) => ({ name: file, value: file })),
@@ -124,8 +119,7 @@ export function createUseTemplateCommand(overrides: Partial<UseDeps> = {}): Comm
 			conflicts.push(...clashes);
 			const overwriteExisting =
 				clashes.length === 0 || yes || (await decider.confirm(`Overwrite ${clashes.join(", ")}?`, "--yes"));
-			selection = { selectedFiles: picked, overwriteExisting };
-			return selection;
+			return { selectedFiles: picked, overwriteExisting };
 		};
 
 		const options: UseOptions = {
@@ -133,6 +127,7 @@ export function createUseTemplateCommand(overrides: Partial<UseDeps> = {}): Comm
 			auth: prepared.auth,
 			signal: ctx.io.interrupt.signal,
 			force: ctx.options.force === true,
+			confirmLocalEdits: confirmLocalEdits({ decider, interactive, output }, "Template copy cancelled."),
 			targetSubdir: into,
 			sourceType: prepared.fromRegistry ? "registry" : undefined,
 			onProgress: progress(ctx),
@@ -147,12 +142,7 @@ export function createUseTemplateCommand(overrides: Partial<UseDeps> = {}): Comm
 
 		let result;
 		try {
-			result = await withLocalEditsPrompt(
-				(force) => deps.use(prepared.source, { ...options, force }),
-				options.force === true,
-				{ decider, interactive, output },
-				"Template copy cancelled.",
-			);
+			result = await deps.use(prepared.source, options);
 		} catch (error) {
 			throw toCliError(error);
 		}

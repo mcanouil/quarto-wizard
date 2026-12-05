@@ -8,6 +8,7 @@ export {
 	type InstallProgressCallback,
 	type ExtensionSelectionCallback,
 	type ConfirmOverwriteCallback,
+	type ConfirmLocalEditsCallback,
 	type ValidateQuartoVersionCallback,
 	type InstallOptions,
 	type InstallResult,

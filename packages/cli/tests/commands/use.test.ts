@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { checkbox, confirm, select } from "@inquirer/prompts";
-import { CancellationError, LocalEditsError, type UseBrandOptions, type UseOptions } from "@quarto-wizard/core";
+import { CancellationError, type UseBrandOptions, type UseOptions } from "@quarto-wizard/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createUseBrandCommand, createUseTemplateCommand, type UseDeps } from "../../src/commands/use";
 import { ExitCode } from "../../src/exitCodes";
@@ -127,10 +127,14 @@ describe("use template", () => {
 		expect(fake.mock.calls[0][1].signal).toBe(io.io.interrupt.signal);
 	});
 
+	const edits = [{ path: "demo.lua", change: "modified" as const }];
+	const edited = { owner: "acme", name: "demo" };
+	const done = { install: {} as never, templateFiles: [], skippedFiles: [] };
+
 	it("exits 3 and names --force when a locally edited extension would be replaced", async () => {
-		const edits = [{ path: "demo.lua", change: "modified" as const }];
-		const fake = vi.fn(async (_source: unknown, _options: UseOptions): Promise<never> => {
-			throw new LocalEditsError({ owner: "acme", name: "demo" }, edits);
+		const fake = vi.fn(async (_source: unknown, options: UseOptions) => {
+			await options.confirmLocalEdits?.(edited, edits);
+			return done;
 		});
 		const refused = pipe();
 		const args = ["use", "template", "../sources/template", "--all-files"];
@@ -139,36 +143,27 @@ describe("use template", () => {
 		expect(refused.stderr()).toContain("demo.lua");
 	});
 
-	it("asks in a terminal, then retries with force when the edited copy may be replaced", async () => {
-		const edits = [{ path: "demo.lua", change: "modified" as const }];
-		const result = { install: {} as never, templateFiles: [], skippedFiles: [] };
-		const fake = vi
-			.fn<(source: unknown, options: UseOptions) => Promise<unknown>>()
-			.mockRejectedValueOnce(new LocalEditsError({ owner: "acme", name: "demo" }, edits))
-			.mockResolvedValueOnce(result);
+	it("asks in a terminal through the core callback, and core runs once", async () => {
+		const fake = vi.fn(async (_source: unknown, options: UseOptions) => {
+			expect(await options.confirmLocalEdits?.(edited, edits)).toBe(true);
+			return done;
+		});
 		const args = ["use", "template", "../sources/template", "--all-files"];
 		expect(await run(args, terminal().io, handlers({ use: fake as never }))).toBe(0);
-		expect(fake).toHaveBeenCalledTimes(2);
-		expect(fake.mock.calls[1][1].force).toBe(true);
+		expect(fake).toHaveBeenCalledTimes(1);
+		expect(fake.mock.calls[0][1].force).toBe(false);
 	});
 
-	it("asks which files to copy once when the local edits retry runs again", async () => {
-		vi.mocked(checkbox).mockClear();
-		vi.mocked(checkbox).mockResolvedValue(["notes.txt"] as never);
-		const edits = [{ path: "demo.lua", change: "modified" as const }];
-		const result = { install: {} as never, templateFiles: [], skippedFiles: [] };
-		const fake = vi.fn(async (_source: unknown, options: UseOptions): Promise<unknown> => {
-			await options.selectFiles?.(["notes.txt", "template.qmd"], []);
-			if (!options.force) {
-				throw new LocalEditsError({ owner: "acme", name: "demo" }, edits);
-			}
-			return result;
+	it("a refused replacement cancels the template copy and exits 1", async () => {
+		vi.mocked(confirm).mockResolvedValue(false);
+		const fake = vi.fn(async (_source: unknown, options: UseOptions) => {
+			await options.confirmLocalEdits?.(edited, edits);
+			return done;
 		});
-		const args = ["use", "template", "../sources/template"];
-		expect(await run(args, terminal().io, handlers({ use: fake as never }))).toBe(0);
-		expect(fake).toHaveBeenCalledTimes(2);
-		expect(fake.mock.calls[1][1].force).toBe(true);
-		expect(checkbox).toHaveBeenCalledTimes(1);
+		const io = terminal();
+		const args = ["use", "template", "../sources/template", "--all-files"];
+		expect(await run(args, io.io, handlers({ use: fake as never }))).toBe(ExitCode.Error);
+		expect(io.stderr()).toContain("Template copy cancelled.");
 	});
 
 	it("exits 2 when --into leaves the project, and installs nothing", async () => {

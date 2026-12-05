@@ -512,6 +512,45 @@ describe("use over a locally edited extension", () => {
 		expect(fs.existsSync(path.join(projectDir, "template.qmd"))).toBe(false);
 	});
 
+	it("replaces a locally edited extension when confirmLocalEdits accepts", async () => {
+		await installThenEdit();
+		const confirmLocalEdits = vi.fn(async () => true);
+
+		await use({ type: "local", path: templateSource("2.0.0") }, { projectDir, confirmLocalEdits });
+
+		expect(confirmLocalEdits).toHaveBeenCalledTimes(1);
+		expect(fs.readFileSync(installedLua(), "utf-8")).toBe("-- 2.0.0\n");
+		expect(fs.existsSync(path.join(projectDir, "template.qmd"))).toBe(true);
+	});
+
+	it("cancels and writes nothing when confirmLocalEdits refuses", async () => {
+		await installThenEdit();
+
+		await expect(
+			use({ type: "local", path: templateSource("2.0.0") }, { projectDir, confirmLocalEdits: async () => false }),
+		).rejects.toBeInstanceOf(CancellationError);
+		expect(fs.readFileSync(installedLua(), "utf-8")).toBe("-- edited\n");
+		expect(fs.existsSync(path.join(projectDir, "template.qmd"))).toBe(false);
+	});
+
+	it("asks once when the files are selected first, and replaces on accept", async () => {
+		await installThenEdit();
+		const confirmLocalEdits = vi.fn(async () => true);
+
+		await use(
+			{ type: "local", path: templateSource("2.0.0") },
+			{
+				projectDir,
+				selectFilesFirst: true,
+				selectFiles: async (files) => ({ selectedFiles: files, overwriteExisting: true }),
+				confirmLocalEdits,
+			},
+		);
+
+		expect(confirmLocalEdits).toHaveBeenCalledTimes(1);
+		expect(fs.readFileSync(installedLua(), "utf-8")).toBe("-- 2.0.0\n");
+	});
+
 	it("refuses to replace a locally edited extension when the files are selected first", async () => {
 		await installThenEdit();
 
