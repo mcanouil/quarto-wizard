@@ -72,6 +72,7 @@ and extensions that embed other extensions in their own `_extensions` folder.
 ### Functions
 
 - [discoverProjectDirs](filesystem.qmd#symbol-function-discoverprojectdirs)
+- [findProjectRoot](filesystem.qmd#symbol-function-findprojectroot)
 - [isEmbeddedInInstalledParent](filesystem.qmd#symbol-function-isembeddedininstalledparent)
 
 ## Quarto Ignore Module
@@ -124,6 +125,7 @@ so that it does not overwrite local changes.
 - [getInstalledState](filesystem.qmd#symbol-function-getinstalledstate)
 - [hashExtensionFiles](filesystem.qmd#symbol-function-hashextensionfiles)
 - [readSourceRecord](filesystem.qmd#symbol-function-readsourcerecord)
+- [readSourceRecordKeys](filesystem.qmd#symbol-function-readsourcerecordkeys)
 - [writeSourceRecord](filesystem.qmd#symbol-function-writesourcerecord)
 
 ## Directory Walking Module
@@ -159,7 +161,7 @@ function applySourceRecord(
 ): Pick<InstalledExtension, "manifest" | "record" | "recordStatus">;
 ```
 
-Defined in: [packages/core/src/filesystem/discovery.ts:76](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/discovery.ts#L76)
+Defined in: packages/core/src/filesystem/discovery.ts:81
 
 Read the install record of an extension folder and apply its source to the manifest.
 
@@ -185,7 +187,7 @@ The manifest with the effective source, and the record
 function collectFiles(directory): Promise<string[]>;
 ```
 
-Defined in: [packages/core/src/filesystem/walk.ts:62](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/walk.ts#L62)
+Defined in: packages/core/src/filesystem/walk.ts:62
 
 Collect all file paths in a directory recursively.
 
@@ -207,7 +209,7 @@ Array of file paths
 function compareInstallAction(installed, incoming): InstallAction;
 ```
 
-Defined in: [packages/core/src/filesystem/sourceRecord.ts:344](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/sourceRecord.ts#L344)
+Defined in: packages/core/src/filesystem/sourceRecord.ts:395
 
 Decide what an install does, with the rules of Quarto 2.
 
@@ -234,7 +236,7 @@ When either side has no version, the install is an update.
 function copyDirectory(sourceDir, targetDir): Promise<string[]>;
 ```
 
-Defined in: [packages/core/src/filesystem/walk.ts:99](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/walk.ts#L99)
+Defined in: packages/core/src/filesystem/walk.ts:99
 
 Copy a directory recursively.
 
@@ -257,7 +259,7 @@ Array of created file paths
 function discoverInstalledExtensions(projectDir, options?): Promise<InstalledExtension[]>;
 ```
 
-Defined in: [packages/core/src/filesystem/discovery.ts:181](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/discovery.ts#L181)
+Defined in: packages/core/src/filesystem/discovery.ts:193
 
 Discover all installed extensions in a project.
 
@@ -294,7 +296,7 @@ for (const ext of extensions) {
 function discoverInstalledExtensionsSync(projectDir, options?): InstalledExtension[];
 ```
 
-Defined in: [packages/core/src/filesystem/discovery.ts:211](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/discovery.ts#L211)
+Defined in: packages/core/src/filesystem/discovery.ts:223
 
 Synchronous version of discoverInstalledExtensions.
 
@@ -317,11 +319,11 @@ Array of installed extensions
 function discoverProjectDirs(rootDir, options?): DiscoveredProject[];
 ```
 
-Defined in: [packages/core/src/filesystem/projects.ts:150](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/projects.ts#L150)
+Defined in: packages/core/src/filesystem/projects.ts:170
 
 Find Quarto project folders below a directory.
 
-The walk is breadth-first and stops at `PROJECT_FOLDER_MAX_DEPTH`.
+The walk is breadth-first and stops at `maxDepth`, `PROJECT_FOLDER_MAX_DEPTH` by default.
 It does not enter `_extensions`, `.git`, `node_modules`, symbolic links,
 or folders that match an exclude pattern.
 A folder is a project when it holds a Quarto configuration or installed extensions.
@@ -348,7 +350,7 @@ function findInstalledExtension(projectDir, extensionId): Promise<
 | null>;
 ```
 
-Defined in: [packages/core/src/filesystem/discovery.ts:303](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/discovery.ts#L303)
+Defined in: packages/core/src/filesystem/discovery.ts:325
 
 Find a specific installed extension by ID.
 
@@ -368,11 +370,12 @@ then the single owned extension of that name.
 \| [`InstalledExtension`](filesystem.qmd#symbol-interface-installedextension)
 \| `null`\>
 
-InstalledExtension or null if not found
+InstalledExtension or null if not found, including a bare name that is not a folder name
 
 ### Throws
 
-ExtensionError when a name without an owner matches several owners
+ExtensionError when a name without an owner matches several owners,
+or when an owner is given and the owner or the name does not name exactly one folder
 
 ## findManifestFile {#symbol-function-findmanifestfile}
 
@@ -380,7 +383,7 @@ ExtensionError when a name without an owner matches several owners
 function findManifestFile(directory): string | null;
 ```
 
-Defined in: [packages/core/src/filesystem/manifest.ts:38](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/manifest.ts#L38)
+Defined in: packages/core/src/filesystem/manifest.ts:38
 
 Find the manifest file in a directory.
 
@@ -396,13 +399,35 @@ Find the manifest file in a directory.
 
 Path to manifest file or null if not found
 
+## findProjectRoot {#symbol-function-findprojectroot}
+
+```{.ts filename="TypeScript"}
+function findProjectRoot(startDir): string;
+```
+
+Defined in: packages/core/src/filesystem/projects.ts:87
+
+Find the root of the Quarto project that holds a folder.
+
+### Parameters
+
+| Parameter  | Type     | Description          |
+| ---------- | -------- | -------------------- |
+| `startDir` | `string` | Folder to start from |
+
+### Returns
+
+`string`
+
+The nearest folder, `startDir` included, that holds `_quarto.yml` or `_quarto.yaml`, else `startDir` resolved
+
 ## getExtensionInstallPath {#symbol-function-getextensioninstallpath}
 
 ```{.ts filename="TypeScript"}
 function getExtensionInstallPath(projectDir, extensionId): string;
 ```
 
-Defined in: [packages/core/src/filesystem/discovery.ts:345](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/discovery.ts#L345)
+Defined in: packages/core/src/filesystem/discovery.ts:375
 
 Get the installation path for an extension.
 
@@ -419,13 +444,17 @@ Get the installation path for an extension.
 
 Path where the extension should be installed
 
+### Throws
+
+ExtensionError when the owner or the name does not name exactly one folder
+
 ## getExtensionsDir {#symbol-function-getextensionsdir}
 
 ```{.ts filename="TypeScript"}
 function getExtensionsDir(projectDir): string;
 ```
 
-Defined in: [packages/core/src/filesystem/discovery.ts:147](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/discovery.ts#L147)
+Defined in: packages/core/src/filesystem/discovery.ts:159
 
 Get the extensions directory path for a project.
 
@@ -447,7 +476,7 @@ Path to _extensions directory
 function getInstalledState(dir, recordResult?): InstalledState;
 ```
 
-Defined in: [packages/core/src/filesystem/sourceRecord.ts:301](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/sourceRecord.ts#L301)
+Defined in: packages/core/src/filesystem/sourceRecord.ts:352
 
 Compare an installed extension with its install record.
 
@@ -472,7 +501,7 @@ An unreadable record counts as a local edit, as Quarto 2 counts it.
 function hasExtensionsDir(projectDir): boolean;
 ```
 
-Defined in: [packages/core/src/filesystem/discovery.ts:157](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/discovery.ts#L157)
+Defined in: packages/core/src/filesystem/discovery.ts:169
 
 Check if an extensions directory exists.
 
@@ -494,7 +523,7 @@ True if _extensions directory exists
 function hashExtensionFiles(dir): Record<string, string>;
 ```
 
-Defined in: [packages/core/src/filesystem/sourceRecord.ts:133](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/sourceRecord.ts#L133)
+Defined in: packages/core/src/filesystem/sourceRecord.ts:136
 
 Hash every file in an extension folder, as Quarto 2 does.
 
@@ -523,7 +552,7 @@ Path relative to `dir`, `/`-separated, to the lowercase hex sha256 of the raw by
 function hasManifest(directory): boolean;
 ```
 
-Defined in: [packages/core/src/filesystem/manifest.ts:135](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/manifest.ts#L135)
+Defined in: packages/core/src/filesystem/manifest.ts:135
 
 Check if a directory contains a manifest file.
 
@@ -545,7 +574,7 @@ True if manifest exists
 function isEmbeddedInInstalledParent(extensionDir, memo?): boolean;
 ```
 
-Defined in: [packages/core/src/filesystem/projects.ts:119](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/projects.ts#L119)
+Defined in: packages/core/src/filesystem/projects.ts:139
 
 Whether an extension is embedded in an installed parent.
 
@@ -572,7 +601,7 @@ True when an ancestor folder is an installed extension with a source
 function isInside(parent, child): boolean;
 ```
 
-Defined in: [packages/core/src/filesystem/walk.ts:140](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/walk.ts#L140)
+Defined in: packages/core/src/filesystem/walk.ts:140
 
 Check whether a path is `parent` itself or lives below it.
 
@@ -595,7 +624,7 @@ True when `child` is `parent` or is contained by it
 function isQuartoIgnored(patterns, relativePath): boolean;
 ```
 
-Defined in: [packages/core/src/filesystem/quartoignore.ts:75](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/quartoignore.ts#L75)
+Defined in: packages/core/src/filesystem/quartoignore.ts:75
 
 Check whether a path is covered by `.quartoignore` patterns.
 
@@ -629,7 +658,7 @@ isQuartoIgnored(["docs"], "docs/_extensions/mcanouil/gitlink"); // true
 function parseManifestContent(content, sourcePath?): ExtensionManifest;
 ```
 
-Defined in: [packages/core/src/filesystem/manifest.ts:85](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/manifest.ts#L85)
+Defined in: packages/core/src/filesystem/manifest.ts:85
 
 Parse manifest content from a YAML string.
 
@@ -656,7 +685,7 @@ ManifestError if parsing fails
 function parseManifestFile(manifestPath): ExtensionManifest;
 ```
 
-Defined in: [packages/core/src/filesystem/manifest.ts:73](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/manifest.ts#L73)
+Defined in: packages/core/src/filesystem/manifest.ts:73
 
 Parse a manifest file from a path.
 
@@ -682,7 +711,7 @@ ManifestError if parsing fails
 function pathExists(filePath): Promise<boolean>;
 ```
 
-Defined in: [packages/core/src/filesystem/walk.ts:83](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/walk.ts#L83)
+Defined in: packages/core/src/filesystem/walk.ts:83
 
 Async check whether a path exists on disk.
 
@@ -707,7 +736,7 @@ True if the path exists
 function quartoIgnoreGlobs(patterns): string[];
 ```
 
-Defined in: [packages/core/src/filesystem/quartoignore.ts:104](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/quartoignore.ts#L104)
+Defined in: packages/core/src/filesystem/quartoignore.ts:104
 
 Convert `.quartoignore` patterns into globs matching the ignored paths and their contents.
 
@@ -740,7 +769,7 @@ quartoIgnoreGlobs(["docs"]); // ["docs", "docs/**", "**/docs", "**/docs/**"]
 function readDirectorySorted(directory): Dirent<string>[];
 ```
 
-Defined in: [packages/core/src/filesystem/discovery.ts:198](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/discovery.ts#L198)
+Defined in: packages/core/src/filesystem/discovery.ts:210
 
 List a directory in code-point order of entry names.
 
@@ -766,7 +795,7 @@ function readManifest(directory):
   | null;
 ```
 
-Defined in: [packages/core/src/filesystem/manifest.ts:112](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/manifest.ts#L112)
+Defined in: packages/core/src/filesystem/manifest.ts:112
 
 Read a manifest from a directory.
 
@@ -789,7 +818,7 @@ ManifestReadResult or null if no manifest found
 function readQuartoIgnore(dir): string[];
 ```
 
-Defined in: [packages/core/src/filesystem/quartoignore.ts:35](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/quartoignore.ts#L35)
+Defined in: packages/core/src/filesystem/quartoignore.ts:35
 
 Read and normalise the patterns declared in a directory's `.quartoignore`.
 
@@ -822,7 +851,7 @@ const patterns = readQuartoIgnore("./my-extension");
 function readSourceRecord(dir): SourceRecordReadResult;
 ```
 
-Defined in: [packages/core/src/filesystem/sourceRecord.ts:215](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/sourceRecord.ts#L215)
+Defined in: packages/core/src/filesystem/sourceRecord.ts:228
 
 Read the install record of an extension folder.
 
@@ -842,6 +871,31 @@ A YAML error, a missing field, a field of the wrong type, an unknown `kind`, or 
 
 `absent` when there is no record, `unreadable`, or the record
 
+## readSourceRecordKeys {#symbol-function-readsourcerecordkeys}
+
+```{.ts filename="TypeScript"}
+function readSourceRecordKeys(dir): Record<string, unknown> | undefined;
+```
+
+Defined in: packages/core/src/filesystem/sourceRecord.ts:246
+
+Read every key of the install record of an extension folder, as YAML values.
+
+Give the result to `writeSourceRecord` to keep the keys of other tools and of newer versions.
+A record with a newer schema version is read too.
+
+### Parameters
+
+| Parameter | Type     | Description      |
+| --------- | -------- | ---------------- |
+| `dir`     | `string` | Extension folder |
+
+### Returns
+
+`Record<string, unknown>` \| `undefined`
+
+The keys, or `undefined` when there is no record, a YAML error, or no mapping
+
 ## toInstalledExtension {#symbol-function-toinstalledextension}
 
 ```{.ts filename="TypeScript"}
@@ -854,7 +908,7 @@ function toInstalledExtension(
 ): InstalledExtension;
 ```
 
-Defined in: [packages/core/src/filesystem/discovery.ts:111](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/discovery.ts#L111)
+Defined in: packages/core/src/filesystem/discovery.ts:116
 
 Describe an installed extension, with its install record applied.
 
@@ -880,7 +934,7 @@ The installed extension
 function toRelativePosixPath(basePath, fsPath): string;
 ```
 
-Defined in: [packages/core/src/filesystem/walk.ts:129](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/walk.ts#L129)
+Defined in: packages/core/src/filesystem/walk.ts:129
 
 Express `fsPath` relative to `basePath` using POSIX separators.
 
@@ -906,7 +960,7 @@ POSIX-separated relative path, empty when the two paths are equal
 function walkDirectory(directory, callback): Promise<void>;
 ```
 
-Defined in: [packages/core/src/filesystem/walk.ts:37](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/walk.ts#L37)
+Defined in: packages/core/src/filesystem/walk.ts:37
 
 Walk a directory recursively, calling the callback for each entry.
 
@@ -924,22 +978,26 @@ Walk a directory recursively, calling the callback for each entry.
 ## writeSourceRecord {#symbol-function-writesourcerecord}
 
 ```{.ts filename="TypeScript"}
-function writeSourceRecord(dir, record): SourceRecord;
+function writeSourceRecord(
+   dir,
+   record,
+   previousKeys?
+): SourceRecord;
 ```
 
-Defined in: [packages/core/src/filesystem/sourceRecord.ts:240](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/sourceRecord.ts#L240)
+Defined in: packages/core/src/filesystem/sourceRecord.ts:261
 
 Hash an extension folder and write its install record.
 
-The YAML keys are in this order: `version`, `source`, `kind`, `ref`, `files`, `quarto-wizard`.
-`ref` and `quarto-wizard` are left out when they are empty.
+`formatSourceRecord` gives the order of the keys, and which keys of `previousKeys` are kept.
 
 ### Parameters
 
-| Parameter | Type                                                                   | Description               |
-| --------- | ---------------------------------------------------------------------- | ------------------------- |
-| `dir`     | `string`                                                               | Extension folder          |
-| `record`  | [`SourceRecordData`](filesystem.qmd#symbol-typealias-sourcerecorddata) | Source data of the record |
+| Parameter       | Type                                                                   | Description                                                               |
+| --------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `dir`           | `string`                                                               | Extension folder                                                          |
+| `record`        | [`SourceRecordData`](filesystem.qmd#symbol-typealias-sourcerecorddata) | Source data of the record                                                 |
+| `previousKeys?` | `Record<string, unknown>`                                              | Keys of the record that the install replaces, from `readSourceRecordKeys` |
 
 ### Returns
 
@@ -949,120 +1007,123 @@ The record that was written
 
 ## DiscoveredProject {#symbol-interface-discoveredproject}
 
-Defined in: [packages/core/src/filesystem/projects.ts:44](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/projects.ts#L44)
+Defined in: packages/core/src/filesystem/projects.ts:44
 
 A folder that holds a Quarto project or an extension with embedded extensions.
 
 ### Properties
 
-| Property                                                | Type                                                                 | Description                                                  | Defined in                                                                                                                                                                          |
-| ------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-directory"></a> `directory`             | `string`                                                             | Absolute path of the folder.                                 | [packages/core/src/filesystem/projects.ts:46](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/projects.ts#L46) |
-| <a id="property-embeddedin"></a> `embeddedIn?`          | [`EmbeddingParent`](filesystem.qmd#symbol-interface-embeddingparent) | Set only for an extension that embeds other extensions.      | [packages/core/src/filesystem/projects.ts:52](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/projects.ts#L52) |
-| <a id="property-hasquartoconfig"></a> `hasQuartoConfig` | `boolean`                                                            | Whether the folder holds `_quarto.yml` or `_quarto.yaml`.    | [packages/core/src/filesystem/projects.ts:50](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/projects.ts#L50) |
-| <a id="property-relativepath"></a> `relativePath`       | `string`                                                             | POSIX path relative to the scan root, "." for the scan root. | [packages/core/src/filesystem/projects.ts:48](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/projects.ts#L48) |
+| Property                                                | Type                                                                 | Description                                                  | Defined in                                  |
+| ------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------- |
+| <a id="property-directory"></a> `directory`             | `string`                                                             | Absolute path of the folder.                                 | packages/core/src/filesystem/projects.ts:46 |
+| <a id="property-embeddedin"></a> `embeddedIn?`          | [`EmbeddingParent`](filesystem.qmd#symbol-interface-embeddingparent) | Set only for an extension that embeds other extensions.      | packages/core/src/filesystem/projects.ts:52 |
+| <a id="property-hasquartoconfig"></a> `hasQuartoConfig` | `boolean`                                                            | Whether the folder holds `_quarto.yml` or `_quarto.yaml`.    | packages/core/src/filesystem/projects.ts:50 |
+| <a id="property-relativepath"></a> `relativePath`       | `string`                                                             | POSIX path relative to the scan root, "." for the scan root. | packages/core/src/filesystem/projects.ts:48 |
 
 ## DiscoveryOptions {#symbol-interface-discoveryoptions}
 
-Defined in: [packages/core/src/filesystem/discovery.ts:136](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/discovery.ts#L136)
+Defined in: packages/core/src/filesystem/discovery.ts:148
 
 Options for extension discovery.
 
 ### Properties
 
-| Property                                               | Type      | Description                                 | Defined in                                                                                                                                                                              |
-| ------------------------------------------------------ | --------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-includeinvalid"></a> `includeInvalid?` | `boolean` | Include extensions without valid manifests. | [packages/core/src/filesystem/discovery.ts:138](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/discovery.ts#L138) |
+| Property                                               | Type      | Description                                 | Defined in                                    |
+| ------------------------------------------------------ | --------- | ------------------------------------------- | --------------------------------------------- |
+| <a id="property-includeinvalid"></a> `includeInvalid?` | `boolean` | Include extensions without valid manifests. | packages/core/src/filesystem/discovery.ts:150 |
 
 ## EmbeddingParent {#symbol-interface-embeddingparent}
 
-Defined in: [packages/core/src/filesystem/projects.ts:34](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/projects.ts#L34)
+Defined in: packages/core/src/filesystem/projects.ts:34
 
 The extension that embeds other extensions.
 
 ### Properties
 
-| Property                               | Type                                                    | Description                                                           | Defined in                                                                                                                                                                          |
-| -------------------------------------- | ------------------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-id"></a> `id`          | [`ExtensionId`](types.qmd#symbol-interface-extensionid) | Identifier of the embedding extension.                                | [packages/core/src/filesystem/projects.ts:36](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/projects.ts#L36) |
-| <a id="property-source"></a> `source?` | `string`                                                | Manifest `source`, undefined when the extension is developed locally. | [packages/core/src/filesystem/projects.ts:38](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/projects.ts#L38) |
+| Property                               | Type                                                    | Description                                                           | Defined in                                  |
+| -------------------------------------- | ------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------- |
+| <a id="property-id"></a> `id`          | [`ExtensionId`](types.qmd#symbol-interface-extensionid) | Identifier of the embedding extension.                                | packages/core/src/filesystem/projects.ts:36 |
+| <a id="property-source"></a> `source?` | `string`                                                | Manifest `source`, undefined when the extension is developed locally. | packages/core/src/filesystem/projects.ts:38 |
 
 ## InstalledExtension {#symbol-interface-installedextension}
 
-Defined in: [packages/core/src/filesystem/discovery.ts:30](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/discovery.ts#L30)
+Defined in: packages/core/src/filesystem/discovery.ts:30
 
 An installed extension discovered on the filesystem.
 
 ### Properties
 
-| Property                                          | Type                                                                     | Description                                                                                                                                                                                                                     | Defined in                                                                                                                                                                            |
-| ------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-directory"></a> `directory`       | `string`                                                                 | Full path to the extension directory.                                                                                                                                                                                           | [packages/core/src/filesystem/discovery.ts:44](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/discovery.ts#L44) |
-| <a id="property-id"></a> `id`                     | [`ExtensionId`](types.qmd#symbol-interface-extensionid)                  | Extension identifier.                                                                                                                                                                                                           | [packages/core/src/filesystem/discovery.ts:32](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/discovery.ts#L32) |
-| <a id="property-manifest"></a> `manifest`         | [`ExtensionManifest`](types.qmd#symbol-interface-extensionmanifest)      | Parsed manifest data. `source` and `sourceType` come from the install record when it can be read. Without a record, they come from the `source` and `source-type` keys of the manifest. An unreadable record leaves them empty. | [packages/core/src/filesystem/discovery.ts:40](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/discovery.ts#L40) |
-| <a id="property-manifestpath"></a> `manifestPath` | `string`                                                                 | Full path to the manifest file.                                                                                                                                                                                                 | [packages/core/src/filesystem/discovery.ts:42](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/discovery.ts#L42) |
-| <a id="property-record"></a> `record`             | [`SourceRecord`](filesystem.qmd#symbol-interface-sourcerecord) \| `null` | Install record, or null when it is absent or unreadable.                                                                                                                                                                        | [packages/core/src/filesystem/discovery.ts:46](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/discovery.ts#L46) |
-| <a id="property-recordstatus"></a> `recordStatus` | `"absent"` \| `"unreadable"` \| `"ok"`                                   | Whether the install record is absent, unreadable, or read.                                                                                                                                                                      | [packages/core/src/filesystem/discovery.ts:48](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/discovery.ts#L48) |
+| Property                                          | Type                                                                     | Description                                                                                                                                                                                                                     | Defined in                                   |
+| ------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| <a id="property-directory"></a> `directory`       | `string`                                                                 | Full path to the extension directory.                                                                                                                                                                                           | packages/core/src/filesystem/discovery.ts:44 |
+| <a id="property-id"></a> `id`                     | [`ExtensionId`](types.qmd#symbol-interface-extensionid)                  | Extension identifier.                                                                                                                                                                                                           | packages/core/src/filesystem/discovery.ts:32 |
+| <a id="property-invalid"></a> `invalid?`          | `"missing"` \| `"unparseable"`                                           | Set when the manifest is missing or cannot be parsed, so `manifest` holds placeholders. Only discovery with `includeInvalid` returns such an extension.                                                                         | packages/core/src/filesystem/discovery.ts:53 |
+| <a id="property-manifest"></a> `manifest`         | [`ExtensionManifest`](types.qmd#symbol-interface-extensionmanifest)      | Parsed manifest data. `source` and `sourceType` come from the install record when it can be read. Without a record, they come from the `source` and `source-type` keys of the manifest. An unreadable record leaves them empty. | packages/core/src/filesystem/discovery.ts:40 |
+| <a id="property-manifestpath"></a> `manifestPath` | `string`                                                                 | Full path to the manifest file.                                                                                                                                                                                                 | packages/core/src/filesystem/discovery.ts:42 |
+| <a id="property-record"></a> `record`             | [`SourceRecord`](filesystem.qmd#symbol-interface-sourcerecord) \| `null` | Install record, or null when it is absent or unreadable.                                                                                                                                                                        | packages/core/src/filesystem/discovery.ts:46 |
+| <a id="property-recordstatus"></a> `recordStatus` | `"absent"` \| `"unreadable"` \| `"ok"`                                   | Whether the install record is absent, unreadable, or read.                                                                                                                                                                      | packages/core/src/filesystem/discovery.ts:48 |
 
 ## ManifestReadResult {#symbol-interface-manifestreadresult}
 
-Defined in: [packages/core/src/filesystem/manifest.ts:23](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/manifest.ts#L23)
+Defined in: packages/core/src/filesystem/manifest.ts:23
 
 Result of reading a manifest file.
 
 ### Properties
 
-| Property                                          | Type                                                                | Description                             | Defined in                                                                                                                                                                          |
-| ------------------------------------------------- | ------------------------------------------------------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-filename"></a> `filename`         | `string`                                                            | Filename used (e.g., "_extension.yml"). | [packages/core/src/filesystem/manifest.ts:29](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/manifest.ts#L29) |
-| <a id="property-manifest"></a> `manifest`         | [`ExtensionManifest`](types.qmd#symbol-interface-extensionmanifest) | Parsed manifest data.                   | [packages/core/src/filesystem/manifest.ts:25](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/manifest.ts#L25) |
-| <a id="property-manifestpath"></a> `manifestPath` | `string`                                                            | Full path to the manifest file.         | [packages/core/src/filesystem/manifest.ts:27](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/manifest.ts#L27) |
+| Property                                          | Type                                                                | Description                             | Defined in                                  |
+| ------------------------------------------------- | ------------------------------------------------------------------- | --------------------------------------- | ------------------------------------------- |
+| <a id="property-filename"></a> `filename`         | `string`                                                            | Filename used (e.g., "_extension.yml"). | packages/core/src/filesystem/manifest.ts:29 |
+| <a id="property-manifest"></a> `manifest`         | [`ExtensionManifest`](types.qmd#symbol-interface-extensionmanifest) | Parsed manifest data.                   | packages/core/src/filesystem/manifest.ts:25 |
+| <a id="property-manifestpath"></a> `manifestPath` | `string`                                                            | Full path to the manifest file.         | packages/core/src/filesystem/manifest.ts:27 |
 
 ## ProjectDiscoveryOptions {#symbol-interface-projectdiscoveryoptions}
 
-Defined in: [packages/core/src/filesystem/projects.ts:58](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/projects.ts#L58)
+Defined in: packages/core/src/filesystem/projects.ts:58
 
 Options for project discovery.
 
 ### Properties
 
-| Property                                                 | Type                | Description                                                                                                  | Defined in                                                                                                                                                                          |
-| -------------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-excludepatterns"></a> `excludePatterns?` | readonly `string[]` | Minimatch globs, matched against the relative path with `{ dot: true }`.                                     | [packages/core/src/filesystem/projects.ts:60](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/projects.ts#L60) |
-| <a id="property-signal"></a> `signal?`                   | `AbortSignal`       | Checked before the walk starts. The walk is synchronous, so an already aborted signal gives an empty result. | [packages/core/src/filesystem/projects.ts:62](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/projects.ts#L62) |
+| Property                                                 | Type                | Description                                                                                                                             | Defined in                                  |
+| -------------------------------------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| <a id="property-excludepatterns"></a> `excludePatterns?` | readonly `string[]` | Minimatch globs, matched against the relative path with `{ dot: true }`.                                                                | packages/core/src/filesystem/projects.ts:60 |
+| <a id="property-maxdepth"></a> `maxDepth?`               | `number`            | Deepest folder level searched, where the scan root is level 0. Defaults to `PROJECT_FOLDER_MAX_DEPTH`; `Infinity` walks the whole tree. | packages/core/src/filesystem/projects.ts:62 |
+| <a id="property-signal"></a> `signal?`                   | `AbortSignal`       | Checked before the walk starts. The walk is synchronous, so an already aborted signal gives an empty result.                            | packages/core/src/filesystem/projects.ts:64 |
 
 ## SourceRecord {#symbol-interface-sourcerecord}
 
-Defined in: [packages/core/src/filesystem/sourceRecord.ts:46](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/sourceRecord.ts#L46)
+Defined in: packages/core/src/filesystem/sourceRecord.ts:47
 
 Contents of an install record.
 
 ### Properties
 
-| Property                                           | Type                                                        | Description                                                                     | Defined in                                                                                                                                                                                  |
-| -------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-files"></a> `files`                | `Record<string, string>`                                    | Path relative to the extension folder, to the lowercase hex sha256 of the file. | [packages/core/src/filesystem/sourceRecord.ts:56](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/sourceRecord.ts#L56) |
-| <a id="property-kind"></a> `kind`                  | `"github"` \| `"url"` \| `"local-archive"` \| `"local-dir"` | Type of the source.                                                             | [packages/core/src/filesystem/sourceRecord.ts:52](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/sourceRecord.ts#L52) |
-| <a id="property-quartowizard"></a> `quartoWizard?` | `object`                                                    | Data that only Quarto Wizard uses (YAML key `quarto-wizard`).                   | [packages/core/src/filesystem/sourceRecord.ts:58](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/sourceRecord.ts#L58) |
-| `quartoWizard.commit?`                             | `string`                                                    | Commit of an unpinned install from the default branch.                          | [packages/core/src/filesystem/sourceRecord.ts:62](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/sourceRecord.ts#L62) |
-| `quartoWizard.sourceType?`                         | `"registry"`                                                | YAML key `source-type`.                                                         | [packages/core/src/filesystem/sourceRecord.ts:60](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/sourceRecord.ts#L60) |
-| <a id="property-ref"></a> `ref?`                   | `string`                                                    | The text after the last `@` of a GitHub source.                                 | [packages/core/src/filesystem/sourceRecord.ts:54](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/sourceRecord.ts#L54) |
-| <a id="property-source"></a> `source`              | `string`                                                    | The source as typed, with any `@ref`.                                           | [packages/core/src/filesystem/sourceRecord.ts:50](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/sourceRecord.ts#L50) |
-| <a id="property-version"></a> `version`            | `number`                                                    | Schema version.                                                                 | [packages/core/src/filesystem/sourceRecord.ts:48](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/sourceRecord.ts#L48) |
+| Property                                           | Type                                                        | Description                                                                         | Defined in                                      |
+| -------------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------- |
+| <a id="property-commit"></a> `commit?`             | `string`                                                    | Full commit SHA in lower case that the install fetched, when it is known.           | packages/core/src/filesystem/sourceRecord.ts:59 |
+| <a id="property-files"></a> `files`                | `Record<string, string>`                                    | Path relative to the extension folder, to the lowercase hex sha256 of the file.     | packages/core/src/filesystem/sourceRecord.ts:61 |
+| <a id="property-kind"></a> `kind`                  | `"github"` \| `"url"` \| `"local-archive"` \| `"local-dir"` | Type of the source.                                                                 | packages/core/src/filesystem/sourceRecord.ts:53 |
+| <a id="property-quartowizard"></a> `quartoWizard?` | `object`                                                    | Data that only Quarto Wizard uses (YAML key `quarto-wizard`).                       | packages/core/src/filesystem/sourceRecord.ts:63 |
+| `quartoWizard.sourceType?`                         | `"registry"`                                                | YAML key `source-type`.                                                             | packages/core/src/filesystem/sourceRecord.ts:65 |
+| <a id="property-ref"></a> `ref?`                   | `string`                                                    | The text after the last `@` of a GitHub source.                                     | packages/core/src/filesystem/sourceRecord.ts:55 |
+| <a id="property-source"></a> `source`              | `string`                                                    | The source as typed, with any `@ref`.                                               | packages/core/src/filesystem/sourceRecord.ts:51 |
+| <a id="property-track"></a> `track?`               | `"tag"` \| `"branch"` \| `"commit"`                         | What a GitHub install fetched: the latest tag, the head of a branch, or one commit. | packages/core/src/filesystem/sourceRecord.ts:57 |
+| <a id="property-version"></a> `version`            | `number`                                                    | Schema version.                                                                     | packages/core/src/filesystem/sourceRecord.ts:49 |
 
 ## WalkEntry {#symbol-interface-walkentry}
 
-Defined in: [packages/core/src/filesystem/walk.ts:16](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/walk.ts#L16)
+Defined in: packages/core/src/filesystem/walk.ts:16
 
 Entry information for directory walking.
 
 ### Properties
 
-| Property                                        | Type      | Description                   | Defined in                                                                                                                                                                  |
-| ----------------------------------------------- | --------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-isdirectory"></a> `isDirectory` | `boolean` | Whether entry is a directory. | [packages/core/src/filesystem/walk.ts:22](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/walk.ts#L22) |
-| <a id="property-name"></a> `name`               | `string`  | Entry name (basename).        | [packages/core/src/filesystem/walk.ts:20](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/walk.ts#L20) |
-| <a id="property-path"></a> `path`               | `string`  | Full path to the entry.       | [packages/core/src/filesystem/walk.ts:18](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/walk.ts#L18) |
+| Property                                        | Type      | Description                   | Defined in                              |
+| ----------------------------------------------- | --------- | ----------------------------- | --------------------------------------- |
+| <a id="property-isdirectory"></a> `isDirectory` | `boolean` | Whether entry is a directory. | packages/core/src/filesystem/walk.ts:22 |
+| <a id="property-name"></a> `name`               | `string`  | Entry name (basename).        | packages/core/src/filesystem/walk.ts:20 |
+| <a id="property-path"></a> `path`               | `string`  | Full path to the entry.       | packages/core/src/filesystem/walk.ts:18 |
 
 ## InstallAction {#symbol-typealias-installaction}
 
@@ -1070,7 +1131,7 @@ Entry information for directory walking.
 type InstallAction = "install" | "update" | "revert" | "no-change";
 ```
 
-Defined in: [packages/core/src/filesystem/sourceRecord.ts:83](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/sourceRecord.ts#L83)
+Defined in: packages/core/src/filesystem/sourceRecord.ts:86
 
 What an install does to an extension, as Quarto 2 reports it.
 
@@ -1094,7 +1155,7 @@ type InstalledState =
 };
 ```
 
-Defined in: [packages/core/src/filesystem/sourceRecord.ts:76](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/sourceRecord.ts#L76)
+Defined in: packages/core/src/filesystem/sourceRecord.ts:79
 
 State of an installed extension, compared with its install record.
 
@@ -1104,7 +1165,7 @@ State of an installed extension, compared with its install record.
 type SourceRecordData = Omit<SourceRecord, "files" | "version">;
 ```
 
-Defined in: [packages/core/src/filesystem/sourceRecord.ts:69](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/sourceRecord.ts#L69)
+Defined in: packages/core/src/filesystem/sourceRecord.ts:72
 
 Data of an install record, without the file hashes and the schema version.
 
@@ -1114,7 +1175,7 @@ Data of an install record, without the file hashes and the schema version.
 type SourceRecordKind = typeof SOURCE_RECORD_KINDS[number];
 ```
 
-Defined in: [packages/core/src/filesystem/sourceRecord.ts:43](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/sourceRecord.ts#L43)
+Defined in: packages/core/src/filesystem/sourceRecord.ts:44
 
 Type of the install source, as Quarto 2 records it.
 
@@ -1134,7 +1195,7 @@ type SourceRecordReadResult =
 };
 ```
 
-Defined in: [packages/core/src/filesystem/sourceRecord.ts:72](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/sourceRecord.ts#L72)
+Defined in: packages/core/src/filesystem/sourceRecord.ts:75
 
 Result of reading an install record.
 
@@ -1144,7 +1205,7 @@ Result of reading an install record.
 type WalkCallback = (entry) => boolean | void | Promise<boolean | void>;
 ```
 
-Defined in: [packages/core/src/filesystem/walk.ts:29](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/walk.ts#L29)
+Defined in: packages/core/src/filesystem/walk.ts:29
 
 Callback for directory walking.
 Return false to skip processing children of a directory.
@@ -1165,7 +1226,7 @@ Return false to skip processing children of a directory.
 const EXTENSIONS_DIR: "_extensions" = "_extensions";
 ```
 
-Defined in: [packages/core/src/filesystem/discovery.ts:25](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/discovery.ts#L25)
+Defined in: packages/core/src/filesystem/discovery.ts:25
 
 Name of the extensions directory.
 
@@ -1175,7 +1236,7 @@ Name of the extensions directory.
 const MANIFEST_FILENAMES: readonly ["_extension.yml", "_extension.yaml"];
 ```
 
-Defined in: [packages/core/src/filesystem/manifest.ts:18](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/manifest.ts#L18)
+Defined in: packages/core/src/filesystem/manifest.ts:18
 
 Supported manifest file names.
 
@@ -1185,7 +1246,7 @@ Supported manifest file names.
 const NO_SOURCE_RECORD: object;
 ```
 
-Defined in: [packages/core/src/filesystem/discovery.ts:54](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/discovery.ts#L54)
+Defined in: packages/core/src/filesystem/discovery.ts:59
 
 Record fields of an extension that has no install record.
 
@@ -1209,7 +1270,7 @@ readonly recordStatus: "absent" = "absent";
 const PROJECT_FOLDER_MAX_DEPTH: 2 = 2;
 ```
 
-Defined in: [packages/core/src/filesystem/projects.ts:26](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/projects.ts#L26)
+Defined in: packages/core/src/filesystem/projects.ts:26
 
 Deepest folder level searched for projects, where the scan root is level 0.
 
@@ -1219,7 +1280,7 @@ Deepest folder level searched for projects, where the scan root is level 0.
 const QUARTOIGNORE_FILENAME: ".quartoignore" = ".quartoignore";
 ```
 
-Defined in: [packages/core/src/filesystem/quartoignore.ts:17](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/quartoignore.ts#L17)
+Defined in: packages/core/src/filesystem/quartoignore.ts:17
 
 Name of the ignore file.
 
@@ -1229,7 +1290,7 @@ Name of the ignore file.
 const SOURCE_RECORD_FILENAME: ".quarto-source.yml" = ".quarto-source.yml";
 ```
 
-Defined in: [packages/core/src/filesystem/sourceRecord.ts:22](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/sourceRecord.ts#L22)
+Defined in: packages/core/src/filesystem/sourceRecord.ts:23
 
 File name of the install record in an extension folder.
 
@@ -1239,6 +1300,6 @@ File name of the install record in an extension folder.
 const SOURCE_RECORD_VERSION: 1 = 1;
 ```
 
-Defined in: [packages/core/src/filesystem/sourceRecord.ts:25](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/filesystem/sourceRecord.ts#L25)
+Defined in: packages/core/src/filesystem/sourceRecord.ts:26
 
 Schema version of the install record.

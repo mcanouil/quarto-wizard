@@ -19,6 +19,7 @@ Provides filesystem-based caching for the extensions registry.
 - [getCacheStatus](registry.qmd#symbol-function-getcachestatus)
 - [getDefaultCacheDir](registry.qmd#symbol-function-getdefaultcachedir)
 - [readCachedRegistry](registry.qmd#symbol-function-readcachedregistry)
+- [readCachedRegistryEntry](registry.qmd#symbol-function-readcachedregistryentry)
 - [writeCachedRegistry](registry.qmd#symbol-function-writecachedregistry)
 
 ## Registry Fetcher Module
@@ -49,6 +50,8 @@ Provides robust fetch operations with configurable timeouts and retries.
 ### Functions
 
 - [fetchJson](registry.qmd#symbol-function-fetchjson)
+- [fetchJsonPages](registry.qmd#symbol-function-fetchjsonpages)
+- [fetchRedirectLocation](registry.qmd#symbol-function-fetchredirectlocation)
 - [fetchText](registry.qmd#symbol-function-fetchtext)
 
 ## Registry Search Module
@@ -76,7 +79,7 @@ Provides search and filtering capabilities for the extensions registry.
 function clearRegistryCache(cacheDir?): Promise<void>;
 ```
 
-Defined in: [packages/core/src/registry/cache.ts:146](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/cache.ts#L146)
+Defined in: packages/core/src/registry/cache.ts:162
 
 Clear the registry cache.
 
@@ -96,7 +99,7 @@ Clear the registry cache.
 function fetchJson<T>(url, options?): Promise<T>;
 ```
 
-Defined in: [packages/core/src/registry/http.ts:190](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/http.ts#L190)
+Defined in: packages/core/src/registry/http.ts:242
 
 Fetch JSON with timeout and retry support.
 
@@ -119,13 +122,78 @@ Fetch JSON with timeout and retry support.
 
 Parsed JSON response
 
+## fetchJsonPages {#symbol-function-fetchjsonpages}
+
+```{.ts filename="TypeScript"}
+function fetchJsonPages<T>(
+   url,
+   options,
+   maxPages
+): Promise<T[]>;
+```
+
+Defined in: packages/core/src/registry/http.ts:279
+
+Fetch a JSON list that spans several pages, with timeout and retry support.
+
+The pages are read in order by following `rel="next"` in the `Link` header.
+At most `maxPages` pages are read. When there are more, the items of the pages
+read are returned and the rest are ignored, with no error.
+
+### Type Parameters
+
+| Type Parameter                    |
+| --------------------------------- |
+| <a id="type-parameter-t"></a> `T` |
+
+### Parameters
+
+| Parameter  | Type                                                       | Description                      |
+| ---------- | ---------------------------------------------------------- | -------------------------------- |
+| `url`      | `string`                                                   | URL of the first page            |
+| `options`  | [`HttpOptions`](registry.qmd#symbol-interface-httpoptions) | HTTP options, used for each page |
+| `maxPages` | `number`                                                   | Maximum number of pages to read  |
+
+### Returns
+
+`Promise<T[]>`
+
+Items of every page read, in order
+
+## fetchRedirectLocation {#symbol-function-fetchredirectlocation}
+
+```{.ts filename="TypeScript"}
+function fetchRedirectLocation(url, options?): Promise<string>;
+```
+
+Defined in: packages/core/src/registry/http.ts:318
+
+Read where a URL redirects to, without following the redirect.
+
+### Parameters
+
+| Parameter  | Type                                                       | Description                      |
+| ---------- | ---------------------------------------------------------- | -------------------------------- |
+| `url`      | `string`                                                   | URL that answers with a redirect |
+| `options?` | [`HttpOptions`](registry.qmd#symbol-interface-httpoptions) | HTTP options                     |
+
+### Returns
+
+`Promise<string>`
+
+Absolute URL of the `Location` header
+
+### Throws
+
+NetworkError when the answer is not a redirect or has no `Location`
+
 ## fetchRegistry {#symbol-function-fetchregistry}
 
 ```{.ts filename="TypeScript"}
 function fetchRegistry(options?): Promise<Registry>;
 ```
 
-Defined in: [packages/core/src/registry/fetcher.ts:44](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/fetcher.ts#L44)
+Defined in: packages/core/src/registry/fetcher.ts:57
 
 Fetch the extension registry.
 
@@ -147,7 +215,7 @@ Parsed registry
 function fetchText(url, options?): Promise<string>;
 ```
 
-Defined in: [packages/core/src/registry/http.ts:206](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/http.ts#L206)
+Defined in: packages/core/src/registry/http.ts:306
 
 Fetch text with timeout and retry support.
 
@@ -170,7 +238,7 @@ Response text
 function getCacheFilePath(cacheDir?): string;
 ```
 
-Defined in: [packages/core/src/registry/cache.ts:62](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/cache.ts#L62)
+Defined in: packages/core/src/registry/cache.ts:62
 
 Get the cache file path.
 
@@ -198,7 +266,7 @@ function getCacheStatus(cacheDir?): Promise<
 | null>;
 ```
 
-Defined in: [packages/core/src/registry/cache.ts:201](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/cache.ts#L201)
+Defined in: packages/core/src/registry/cache.ts:217
 
 Get cache status information.
 
@@ -226,7 +294,7 @@ Cache status or null if no cache exists
 function getDefaultCacheDir(): string;
 ```
 
-Defined in: [packages/core/src/registry/cache.ts:40](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/cache.ts#L40)
+Defined in: packages/core/src/registry/cache.ts:40
 
 Get the default cache directory.
 
@@ -242,7 +310,7 @@ Path to cache directory
 function getDefaultRegistryUrl(): string;
 ```
 
-Defined in: [packages/core/src/registry/fetcher.ts:80](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/fetcher.ts#L80)
+Defined in: packages/core/src/registry/fetcher.ts:109
 
 Get the default registry URL.
 
@@ -256,7 +324,7 @@ Get the default registry URL.
 function getExtension(id, options?): Promise<RegistryEntry | null>;
 ```
 
-Defined in: [packages/core/src/registry/search.ts:156](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/search.ts#L156)
+Defined in: packages/core/src/registry/search.ts:156
 
 Get a specific extension by ID from the registry.
 
@@ -279,7 +347,7 @@ Registry entry or null if not found
 function getExtensionsByOwner(owner, options?): Promise<RegistryEntry[]>;
 ```
 
-Defined in: [packages/core/src/registry/search.ts:168](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/search.ts#L168)
+Defined in: packages/core/src/registry/search.ts:168
 
 Get extensions by owner.
 
@@ -302,7 +370,7 @@ Array of registry entries
 function listAvailable(options?): Promise<RegistryEntry[]>;
 ```
 
-Defined in: [packages/core/src/registry/search.ts:72](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/search.ts#L72)
+Defined in: packages/core/src/registry/search.ts:72
 
 List all available extensions from the registry.
 
@@ -334,7 +402,7 @@ const templates = await listAvailable({ templatesOnly: true, limit: 10 });
 function lookupRegistryEntry(registry, key): RegistryEntry | null;
 ```
 
-Defined in: [packages/core/src/registry/search.ts:21](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/search.ts#L21)
+Defined in: packages/core/src/registry/search.ts:21
 
 Look up a registry entry by key with case-insensitive fallback.
 
@@ -361,7 +429,7 @@ function readCachedRegistry(
 ): Promise<Registry | null>;
 ```
 
-Defined in: [packages/core/src/registry/cache.ts:75](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/cache.ts#L75)
+Defined in: packages/core/src/registry/cache.ts:120
 
 Read cached registry if valid.
 
@@ -379,13 +447,51 @@ Read cached registry if valid.
 
 Cached registry or null if cache is invalid/expired
 
+## readCachedRegistryEntry {#symbol-function-readcachedregistryentry}
+
+```{.ts filename="TypeScript"}
+function readCachedRegistryEntry(
+   cacheDir,
+   url,
+   ttl?
+): Promise<
+  | {
+  cachedAt: Date;
+  registry: Registry;
+}
+| null>;
+```
+
+Defined in: packages/core/src/registry/cache.ts:75
+
+Read the cache entry for a URL, with the time it was written.
+
+### Parameters
+
+| Parameter  | Type     | Default value       | Description                                            |
+| ---------- | -------- | ------------------- | ------------------------------------------------------ |
+| `cacheDir` | `string` | `undefined`         | Cache directory                                        |
+| `url`      | `string` | `undefined`         | Expected registry URL                                  |
+| `ttl?`     | `number` | `DEFAULT_CACHE_TTL` | Cache TTL in milliseconds (`Infinity` accepts any age) |
+
+### Returns
+
+`Promise`\<
+\| \{
+`cachedAt`: `Date`;
+`registry`: [`Registry`](types.qmd#symbol-typealias-registry);
+\}
+\| `null`\>
+
+The registry and its write time, or null if the cache is invalid or expired
+
 ## search {#symbol-function-search}
 
 ```{.ts filename="TypeScript"}
 function search(query, options?): Promise<RegistryEntry[]>;
 ```
 
-Defined in: [packages/core/src/registry/search.ts:111](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/search.ts#L111)
+Defined in: packages/core/src/registry/search.ts:111
 
 Search for extensions in the registry.
 
@@ -422,7 +528,7 @@ function writeCachedRegistry(
 ): Promise<void>;
 ```
 
-Defined in: [packages/core/src/registry/cache.ts:119](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/cache.ts#L119)
+Defined in: packages/core/src/registry/cache.ts:135
 
 Write registry to cache.
 
@@ -440,23 +546,23 @@ Write registry to cache.
 
 ## HttpOptions {#symbol-interface-httpoptions}
 
-Defined in: [packages/core/src/registry/http.ts:18](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/http.ts#L18)
+Defined in: packages/core/src/registry/http.ts:18
 
 Options for HTTP requests.
 
 ### Properties
 
-| Property                                       | Type                     | Description                                               | Defined in                                                                                                                                                              |
-| ---------------------------------------------- | ------------------------ | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-headers"></a> `headers?`       | `Record<string, string>` | Custom headers to include.                                | [packages/core/src/registry/http.ts:26](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/http.ts#L26) |
-| <a id="property-retries"></a> `retries?`       | `number`                 | Number of retry attempts (default: 3).                    | [packages/core/src/registry/http.ts:22](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/http.ts#L22) |
-| <a id="property-retrydelay"></a> `retryDelay?` | `number`                 | Base delay for exponential backoff in ms (default: 1000). | [packages/core/src/registry/http.ts:24](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/http.ts#L24) |
-| <a id="property-signal"></a> `signal?`         | `AbortSignal`            | AbortSignal for cancellation.                             | [packages/core/src/registry/http.ts:28](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/http.ts#L28) |
-| <a id="property-timeout"></a> `timeout?`       | `number`                 | Request timeout in milliseconds (default: 30000).         | [packages/core/src/registry/http.ts:20](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/http.ts#L20) |
+| Property                                       | Type                     | Description                                               | Defined in                            |
+| ---------------------------------------------- | ------------------------ | --------------------------------------------------------- | ------------------------------------- |
+| <a id="property-headers"></a> `headers?`       | `Record<string, string>` | Custom headers to include.                                | packages/core/src/registry/http.ts:26 |
+| <a id="property-retries"></a> `retries?`       | `number`                 | Number of retry attempts (default: 3).                    | packages/core/src/registry/http.ts:22 |
+| <a id="property-retrydelay"></a> `retryDelay?` | `number`                 | Base delay for exponential backoff in ms (default: 1000). | packages/core/src/registry/http.ts:24 |
+| <a id="property-signal"></a> `signal?`         | `AbortSignal`            | AbortSignal for cancellation.                             | packages/core/src/registry/http.ts:28 |
+| <a id="property-timeout"></a> `timeout?`       | `number`                 | Request timeout in milliseconds (default: 30000).         | packages/core/src/registry/http.ts:20 |
 
 ## ListAvailableOptions {#symbol-interface-listavailableoptions}
 
-Defined in: [packages/core/src/registry/search.ts:40](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/search.ts#L40)
+Defined in: packages/core/src/registry/search.ts:40
 
 Options for listing available extensions.
 
@@ -470,21 +576,24 @@ Options for listing available extensions.
 
 ### Properties
 
-| Property                                             | Type                                                        | Description                                              | Inherited from                                                                                                                                           | Defined in                                                                                                                                                                    |
-| ---------------------------------------------------- | ----------------------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-auth"></a> `auth?`                   | [`AuthConfig`](auth.qmd#symbol-interface-authconfig)        | Authentication configuration.                            | [`RegistryOptions`](registry.qmd#symbol-interface-registryoptions).[`auth`](registry.qmd#symbol-interface-registryoptions-property-auth)                 | [packages/core/src/registry/fetcher.ts:33](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/fetcher.ts#L33) |
-| <a id="property-cachedir"></a> `cacheDir?`           | `string`                                                    | Cache directory (uses platform default if not provided). | [`RegistryOptions`](registry.qmd#symbol-interface-registryoptions).[`cacheDir`](registry.qmd#symbol-interface-registryoptions-property-cachedir)         | [packages/core/src/registry/fetcher.ts:27](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/fetcher.ts#L27) |
-| <a id="property-cachettl"></a> `cacheTtl?`           | `number`                                                    | Cache TTL in milliseconds (default: 24 hours).           | [`RegistryOptions`](registry.qmd#symbol-interface-registryoptions).[`cacheTtl`](registry.qmd#symbol-interface-registryoptions-property-cachettl)         | [packages/core/src/registry/fetcher.ts:31](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/fetcher.ts#L31) |
-| <a id="property-forcerefresh"></a> `forceRefresh?`   | `boolean`                                                   | Force refresh, ignoring cache.                           | [`RegistryOptions`](registry.qmd#symbol-interface-registryoptions).[`forceRefresh`](registry.qmd#symbol-interface-registryoptions-property-forcerefresh) | [packages/core/src/registry/fetcher.ts:29](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/fetcher.ts#L29) |
-| <a id="property-limit"></a> `limit?`                 | `number`                                                    | Maximum number of results.                               | -                                                                                                                                                        | [packages/core/src/registry/search.ts:46](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/search.ts#L46)   |
-| <a id="property-registryurl"></a> `registryUrl?`     | `string`                                                    | Custom registry URL.                                     | [`RegistryOptions`](registry.qmd#symbol-interface-registryoptions).[`registryUrl`](registry.qmd#symbol-interface-registryoptions-property-registryurl)   | [packages/core/src/registry/fetcher.ts:25](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/fetcher.ts#L25) |
-| <a id="property-templatesonly"></a> `templatesOnly?` | `boolean`                                                   | Filter to templates only.                                | -                                                                                                                                                        | [packages/core/src/registry/search.ts:44](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/search.ts#L44)   |
-| <a id="property-timeout"></a> `timeout?`             | `number`                                                    | Request timeout in milliseconds.                         | [`RegistryOptions`](registry.qmd#symbol-interface-registryoptions).[`timeout`](registry.qmd#symbol-interface-registryoptions-property-timeout)           | [packages/core/src/registry/fetcher.ts:35](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/fetcher.ts#L35) |
-| <a id="property-type"></a> `type?`                   | [`ExtensionType`](types.qmd#symbol-typealias-extensiontype) | Filter by extension type (based on topics).              | -                                                                                                                                                        | [packages/core/src/registry/search.ts:42](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/search.ts#L42)   |
+| Property                                             | Type                                                        | Description                                                                      | Inherited from                                                                                                                                           | Defined in                               |
+| ---------------------------------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| <a id="property-allowstale"></a> `allowStale?`       | `boolean`                                                   | On a failed fetch, return the cached registry for the same URL whatever its age. | [`RegistryOptions`](registry.qmd#symbol-interface-registryoptions).[`allowStale`](registry.qmd#symbol-interface-registryoptions-property-allowstale)     | packages/core/src/registry/fetcher.ts:46 |
+| <a id="property-auth"></a> `auth?`                   | [`AuthConfig`](auth.qmd#symbol-interface-authconfig)        | Authentication configuration.                                                    | [`RegistryOptions`](registry.qmd#symbol-interface-registryoptions).[`auth`](registry.qmd#symbol-interface-registryoptions-property-auth)                 | packages/core/src/registry/fetcher.ts:40 |
+| <a id="property-cachedir"></a> `cacheDir?`           | `string`                                                    | Cache directory (uses platform default if not provided).                         | [`RegistryOptions`](registry.qmd#symbol-interface-registryoptions).[`cacheDir`](registry.qmd#symbol-interface-registryoptions-property-cachedir)         | packages/core/src/registry/fetcher.ts:34 |
+| <a id="property-cachettl"></a> `cacheTtl?`           | `number`                                                    | Cache TTL in milliseconds (default: 24 hours).                                   | [`RegistryOptions`](registry.qmd#symbol-interface-registryoptions).[`cacheTtl`](registry.qmd#symbol-interface-registryoptions-property-cachettl)         | packages/core/src/registry/fetcher.ts:38 |
+| <a id="property-forcerefresh"></a> `forceRefresh?`   | `boolean`                                                   | Force refresh, ignoring cache.                                                   | [`RegistryOptions`](registry.qmd#symbol-interface-registryoptions).[`forceRefresh`](registry.qmd#symbol-interface-registryoptions-property-forcerefresh) | packages/core/src/registry/fetcher.ts:36 |
+| <a id="property-limit"></a> `limit?`                 | `number`                                                    | Maximum number of results.                                                       | -                                                                                                                                                        | packages/core/src/registry/search.ts:46  |
+| <a id="property-onstale"></a> `onStale?`             | (`info`) => `void`                                          | Called when `allowStale` returns an expired cache instead of a fresh registry.   | [`RegistryOptions`](registry.qmd#symbol-interface-registryoptions).[`onStale`](registry.qmd#symbol-interface-registryoptions-property-onstale)           | packages/core/src/registry/fetcher.ts:48 |
+| <a id="property-registryurl"></a> `registryUrl?`     | `string`                                                    | Custom registry URL.                                                             | [`RegistryOptions`](registry.qmd#symbol-interface-registryoptions).[`registryUrl`](registry.qmd#symbol-interface-registryoptions-property-registryurl)   | packages/core/src/registry/fetcher.ts:32 |
+| <a id="property-signal"></a> `signal?`               | `AbortSignal`                                               | AbortSignal for cancellation.                                                    | [`RegistryOptions`](registry.qmd#symbol-interface-registryoptions).[`signal`](registry.qmd#symbol-interface-registryoptions-property-signal)             | packages/core/src/registry/fetcher.ts:44 |
+| <a id="property-templatesonly"></a> `templatesOnly?` | `boolean`                                                   | Filter to templates only.                                                        | -                                                                                                                                                        | packages/core/src/registry/search.ts:44  |
+| <a id="property-timeout"></a> `timeout?`             | `number`                                                    | Request timeout in milliseconds.                                                 | [`RegistryOptions`](registry.qmd#symbol-interface-registryoptions).[`timeout`](registry.qmd#symbol-interface-registryoptions-property-timeout)           | packages/core/src/registry/fetcher.ts:42 |
+| <a id="property-type"></a> `type?`                   | [`ExtensionType`](types.qmd#symbol-typealias-extensiontype) | Filter by extension type (based on topics).                                      | -                                                                                                                                                        | packages/core/src/registry/search.ts:42  |
 
 ## RegistryOptions {#symbol-interface-registryoptions}
 
-Defined in: [packages/core/src/registry/fetcher.ts:23](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/fetcher.ts#L23)
+Defined in: packages/core/src/registry/fetcher.ts:30
 
 Options for fetching the registry.
 
@@ -497,18 +606,21 @@ Options for fetching the registry.
 
 ### Properties
 
-| Property                                           | Type                                                 | Description                                              | Defined in                                                                                                                                                                    |
-| -------------------------------------------------- | ---------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-auth"></a> `auth?`                 | [`AuthConfig`](auth.qmd#symbol-interface-authconfig) | Authentication configuration.                            | [packages/core/src/registry/fetcher.ts:33](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/fetcher.ts#L33) |
-| <a id="property-cachedir"></a> `cacheDir?`         | `string`                                             | Cache directory (uses platform default if not provided). | [packages/core/src/registry/fetcher.ts:27](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/fetcher.ts#L27) |
-| <a id="property-cachettl"></a> `cacheTtl?`         | `number`                                             | Cache TTL in milliseconds (default: 24 hours).           | [packages/core/src/registry/fetcher.ts:31](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/fetcher.ts#L31) |
-| <a id="property-forcerefresh"></a> `forceRefresh?` | `boolean`                                            | Force refresh, ignoring cache.                           | [packages/core/src/registry/fetcher.ts:29](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/fetcher.ts#L29) |
-| <a id="property-registryurl"></a> `registryUrl?`   | `string`                                             | Custom registry URL.                                     | [packages/core/src/registry/fetcher.ts:25](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/fetcher.ts#L25) |
-| <a id="property-timeout"></a> `timeout?`           | `number`                                             | Request timeout in milliseconds.                         | [packages/core/src/registry/fetcher.ts:35](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/fetcher.ts#L35) |
+| Property                                           | Type                                                 | Description                                                                      | Defined in                               |
+| -------------------------------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------------------- |
+| <a id="property-allowstale"></a> `allowStale?`     | `boolean`                                            | On a failed fetch, return the cached registry for the same URL whatever its age. | packages/core/src/registry/fetcher.ts:46 |
+| <a id="property-auth"></a> `auth?`                 | [`AuthConfig`](auth.qmd#symbol-interface-authconfig) | Authentication configuration.                                                    | packages/core/src/registry/fetcher.ts:40 |
+| <a id="property-cachedir"></a> `cacheDir?`         | `string`                                             | Cache directory (uses platform default if not provided).                         | packages/core/src/registry/fetcher.ts:34 |
+| <a id="property-cachettl"></a> `cacheTtl?`         | `number`                                             | Cache TTL in milliseconds (default: 24 hours).                                   | packages/core/src/registry/fetcher.ts:38 |
+| <a id="property-forcerefresh"></a> `forceRefresh?` | `boolean`                                            | Force refresh, ignoring cache.                                                   | packages/core/src/registry/fetcher.ts:36 |
+| <a id="property-onstale"></a> `onStale?`           | (`info`) => `void`                                   | Called when `allowStale` returns an expired cache instead of a fresh registry.   | packages/core/src/registry/fetcher.ts:48 |
+| <a id="property-registryurl"></a> `registryUrl?`   | `string`                                             | Custom registry URL.                                                             | packages/core/src/registry/fetcher.ts:32 |
+| <a id="property-signal"></a> `signal?`             | `AbortSignal`                                        | AbortSignal for cancellation.                                                    | packages/core/src/registry/fetcher.ts:44 |
+| <a id="property-timeout"></a> `timeout?`           | `number`                                             | Request timeout in milliseconds.                                                 | packages/core/src/registry/fetcher.ts:42 |
 
 ## SearchOptions {#symbol-interface-searchoptions}
 
-Defined in: [packages/core/src/registry/search.ts:52](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/search.ts#L52)
+Defined in: packages/core/src/registry/search.ts:52
 
 Options for searching extensions.
 
@@ -518,18 +630,21 @@ Options for searching extensions.
 
 ### Properties
 
-| Property                                             | Type                                                        | Description                                              | Inherited from                                                                                                                                                            | Defined in                                                                                                                                                                    |
-| ---------------------------------------------------- | ----------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-auth"></a> `auth?`                   | [`AuthConfig`](auth.qmd#symbol-interface-authconfig)        | Authentication configuration.                            | [`ListAvailableOptions`](registry.qmd#symbol-interface-listavailableoptions).[`auth`](registry.qmd#symbol-interface-listavailableoptions-property-auth)                   | [packages/core/src/registry/fetcher.ts:33](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/fetcher.ts#L33) |
-| <a id="property-cachedir"></a> `cacheDir?`           | `string`                                                    | Cache directory (uses platform default if not provided). | [`ListAvailableOptions`](registry.qmd#symbol-interface-listavailableoptions).[`cacheDir`](registry.qmd#symbol-interface-listavailableoptions-property-cachedir)           | [packages/core/src/registry/fetcher.ts:27](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/fetcher.ts#L27) |
-| <a id="property-cachettl"></a> `cacheTtl?`           | `number`                                                    | Cache TTL in milliseconds (default: 24 hours).           | [`ListAvailableOptions`](registry.qmd#symbol-interface-listavailableoptions).[`cacheTtl`](registry.qmd#symbol-interface-listavailableoptions-property-cachettl)           | [packages/core/src/registry/fetcher.ts:31](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/fetcher.ts#L31) |
-| <a id="property-forcerefresh"></a> `forceRefresh?`   | `boolean`                                                   | Force refresh, ignoring cache.                           | [`ListAvailableOptions`](registry.qmd#symbol-interface-listavailableoptions).[`forceRefresh`](registry.qmd#symbol-interface-listavailableoptions-property-forcerefresh)   | [packages/core/src/registry/fetcher.ts:29](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/fetcher.ts#L29) |
-| <a id="property-limit"></a> `limit?`                 | `number`                                                    | Maximum number of results.                               | [`ListAvailableOptions`](registry.qmd#symbol-interface-listavailableoptions).[`limit`](registry.qmd#symbol-interface-listavailableoptions-property-limit)                 | [packages/core/src/registry/search.ts:46](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/search.ts#L46)   |
-| <a id="property-minstars"></a> `minStars?`           | `number`                                                    | Minimum star count.                                      | -                                                                                                                                                                         | [packages/core/src/registry/search.ts:54](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/search.ts#L54)   |
-| <a id="property-registryurl"></a> `registryUrl?`     | `string`                                                    | Custom registry URL.                                     | [`ListAvailableOptions`](registry.qmd#symbol-interface-listavailableoptions).[`registryUrl`](registry.qmd#symbol-interface-listavailableoptions-property-registryurl)     | [packages/core/src/registry/fetcher.ts:25](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/fetcher.ts#L25) |
-| <a id="property-templatesonly"></a> `templatesOnly?` | `boolean`                                                   | Filter to templates only.                                | [`ListAvailableOptions`](registry.qmd#symbol-interface-listavailableoptions).[`templatesOnly`](registry.qmd#symbol-interface-listavailableoptions-property-templatesonly) | [packages/core/src/registry/search.ts:44](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/search.ts#L44)   |
-| <a id="property-timeout"></a> `timeout?`             | `number`                                                    | Request timeout in milliseconds.                         | [`ListAvailableOptions`](registry.qmd#symbol-interface-listavailableoptions).[`timeout`](registry.qmd#symbol-interface-listavailableoptions-property-timeout)             | [packages/core/src/registry/fetcher.ts:35](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/fetcher.ts#L35) |
-| <a id="property-type"></a> `type?`                   | [`ExtensionType`](types.qmd#symbol-typealias-extensiontype) | Filter by extension type (based on topics).              | [`ListAvailableOptions`](registry.qmd#symbol-interface-listavailableoptions).[`type`](registry.qmd#symbol-interface-listavailableoptions-property-type)                   | [packages/core/src/registry/search.ts:42](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/search.ts#L42)   |
+| Property                                             | Type                                                        | Description                                                                      | Inherited from                                                                                                                                                            | Defined in                               |
+| ---------------------------------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| <a id="property-allowstale"></a> `allowStale?`       | `boolean`                                                   | On a failed fetch, return the cached registry for the same URL whatever its age. | [`ListAvailableOptions`](registry.qmd#symbol-interface-listavailableoptions).[`allowStale`](registry.qmd#symbol-interface-listavailableoptions-property-allowstale)       | packages/core/src/registry/fetcher.ts:46 |
+| <a id="property-auth"></a> `auth?`                   | [`AuthConfig`](auth.qmd#symbol-interface-authconfig)        | Authentication configuration.                                                    | [`ListAvailableOptions`](registry.qmd#symbol-interface-listavailableoptions).[`auth`](registry.qmd#symbol-interface-listavailableoptions-property-auth)                   | packages/core/src/registry/fetcher.ts:40 |
+| <a id="property-cachedir"></a> `cacheDir?`           | `string`                                                    | Cache directory (uses platform default if not provided).                         | [`ListAvailableOptions`](registry.qmd#symbol-interface-listavailableoptions).[`cacheDir`](registry.qmd#symbol-interface-listavailableoptions-property-cachedir)           | packages/core/src/registry/fetcher.ts:34 |
+| <a id="property-cachettl"></a> `cacheTtl?`           | `number`                                                    | Cache TTL in milliseconds (default: 24 hours).                                   | [`ListAvailableOptions`](registry.qmd#symbol-interface-listavailableoptions).[`cacheTtl`](registry.qmd#symbol-interface-listavailableoptions-property-cachettl)           | packages/core/src/registry/fetcher.ts:38 |
+| <a id="property-forcerefresh"></a> `forceRefresh?`   | `boolean`                                                   | Force refresh, ignoring cache.                                                   | [`ListAvailableOptions`](registry.qmd#symbol-interface-listavailableoptions).[`forceRefresh`](registry.qmd#symbol-interface-listavailableoptions-property-forcerefresh)   | packages/core/src/registry/fetcher.ts:36 |
+| <a id="property-limit"></a> `limit?`                 | `number`                                                    | Maximum number of results.                                                       | [`ListAvailableOptions`](registry.qmd#symbol-interface-listavailableoptions).[`limit`](registry.qmd#symbol-interface-listavailableoptions-property-limit)                 | packages/core/src/registry/search.ts:46  |
+| <a id="property-minstars"></a> `minStars?`           | `number`                                                    | Minimum star count.                                                              | -                                                                                                                                                                         | packages/core/src/registry/search.ts:54  |
+| <a id="property-onstale"></a> `onStale?`             | (`info`) => `void`                                          | Called when `allowStale` returns an expired cache instead of a fresh registry.   | [`ListAvailableOptions`](registry.qmd#symbol-interface-listavailableoptions).[`onStale`](registry.qmd#symbol-interface-listavailableoptions-property-onstale)             | packages/core/src/registry/fetcher.ts:48 |
+| <a id="property-registryurl"></a> `registryUrl?`     | `string`                                                    | Custom registry URL.                                                             | [`ListAvailableOptions`](registry.qmd#symbol-interface-listavailableoptions).[`registryUrl`](registry.qmd#symbol-interface-listavailableoptions-property-registryurl)     | packages/core/src/registry/fetcher.ts:32 |
+| <a id="property-signal"></a> `signal?`               | `AbortSignal`                                               | AbortSignal for cancellation.                                                    | [`ListAvailableOptions`](registry.qmd#symbol-interface-listavailableoptions).[`signal`](registry.qmd#symbol-interface-listavailableoptions-property-signal)               | packages/core/src/registry/fetcher.ts:44 |
+| <a id="property-templatesonly"></a> `templatesOnly?` | `boolean`                                                   | Filter to templates only.                                                        | [`ListAvailableOptions`](registry.qmd#symbol-interface-listavailableoptions).[`templatesOnly`](registry.qmd#symbol-interface-listavailableoptions-property-templatesonly) | packages/core/src/registry/search.ts:44  |
+| <a id="property-timeout"></a> `timeout?`             | `number`                                                    | Request timeout in milliseconds.                                                 | [`ListAvailableOptions`](registry.qmd#symbol-interface-listavailableoptions).[`timeout`](registry.qmd#symbol-interface-listavailableoptions-property-timeout)             | packages/core/src/registry/fetcher.ts:42 |
+| <a id="property-type"></a> `type?`                   | [`ExtensionType`](types.qmd#symbol-typealias-extensiontype) | Filter by extension type (based on topics).                                      | [`ListAvailableOptions`](registry.qmd#symbol-interface-listavailableoptions).[`type`](registry.qmd#symbol-interface-listavailableoptions-property-type)                   | packages/core/src/registry/search.ts:42  |
 
 ## DEFAULT_CACHE_TTL {#symbol-variable-default-cache-ttl}
 
@@ -537,6 +652,6 @@ Options for searching extensions.
 const DEFAULT_CACHE_TTL: number;
 ```
 
-Defined in: [packages/core/src/registry/cache.ts:16](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/registry/cache.ts#L16)
+Defined in: packages/core/src/registry/cache.ts:16
 
 Default cache TTL: 24 hours in milliseconds.
