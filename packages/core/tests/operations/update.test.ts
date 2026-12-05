@@ -595,6 +595,37 @@ describe("checkForUpdates", () => {
 			expect(fetchRegistry).toHaveBeenCalledTimes(1);
 		});
 
+		it("reports an extension whose manifest cannot be read as a repository failure", async () => {
+			setupExtension("quarto-ext", "fontawesome", "1.0.0", "quarto-ext/fontawesome@v1.0.0");
+			const brokenDir = path.join(tempDir, "_extensions", "acme", "demo");
+			fs.mkdirSync(brokenDir, { recursive: true });
+			fs.writeFileSync(path.join(brokenDir, "_extension.yml"), "title: [\n");
+			vi.mocked(fetchRegistry).mockResolvedValue({
+				"quarto-ext/fontawesome": registryEntry("quarto-ext/fontawesome", {
+					latestVersion: "2.0.0",
+					latestTag: "v2.0.0",
+				}),
+			} as never);
+
+			const result = await checkForUpdates({ projectDirs: [tempDir] });
+
+			expect(result.updates.map((u) => u.extension.id.name)).toEqual(["fontawesome"]);
+			expect(result.repositoryFailures).toHaveLength(1);
+			expect(result.repositoryFailures[0].repository).toBe("acme/demo");
+			expect(result.repositoryFailures[0].message).toMatch(/manifest.*cannot be read/i);
+		});
+
+		it("reports a lone extension whose manifest cannot be read", async () => {
+			const brokenDir = path.join(tempDir, "_extensions", "acme", "demo");
+			fs.mkdirSync(brokenDir, { recursive: true });
+			fs.writeFileSync(path.join(brokenDir, "_extension.yml"), "title: [\n");
+
+			const result = await checkForUpdates({ projectDirs: [tempDir] });
+
+			expect(result.updates).toEqual([]);
+			expect(result.repositoryFailures.map((f) => f.repository)).toEqual(["acme/demo"]);
+		});
+
 		it("never looks up a subdirectory or named-branch source in the registry", async () => {
 			setupExtension("quarto-ext", "fontawesome", "1.0.0", "quarto-ext/fontawesome@v1.0.0");
 			setupExtension("quarto-ext", "sub", "0.3.0", "quarto-ext/monorepo/sub@v1.0.0", "github");

@@ -46,6 +46,8 @@ export interface InstalledExtension {
 	record: SourceRecord | null;
 	/** Whether the install record is absent, unreadable, or read. */
 	recordStatus: "absent" | "unreadable" | "ok";
+	/** True when the manifest is missing or cannot be parsed, so `manifest` holds placeholders. */
+	invalid?: boolean;
 }
 
 /**
@@ -122,12 +124,15 @@ export function toInstalledExtension(
  * Describe an extension folder whose manifest is missing or cannot be parsed.
  */
 function toInvalidExtension(id: ExtensionId, directory: string): InstalledExtension {
-	return toInstalledExtension(
-		id,
-		{ title: id.name, author: "", version: "", contributes: {} },
-		path.join(directory, "_extension.yml"),
-		directory,
-	);
+	return {
+		...toInstalledExtension(
+			id,
+			{ title: id.name, author: "", version: "", contributes: {} },
+			path.join(directory, "_extension.yml"),
+			directory,
+		),
+		invalid: true,
+	};
 }
 
 /**

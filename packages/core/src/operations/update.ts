@@ -366,11 +366,23 @@ async function collectCandidates(
 					extensions = [];
 				}
 			} else {
-				extensions = await discoverInstalledExtensions(projectDir);
+				extensions = await discoverInstalledExtensions(projectDir, { includeInvalid: true });
 			}
 			// An embedded extension of an installed parent changes only when its parent is updated.
 			return extensions
 				.filter((ext) => !isEmbeddedInInstalledParent(ext.directory, installedParents))
+				.filter((ext) => {
+					if (!ext.invalid) {
+						return true;
+					}
+					// Without a readable manifest there is no source to check, and no update can be offered.
+					const repository = formatExtensionId(ext.id);
+					const key = repository.toLowerCase();
+					if (!failures.has(key)) {
+						failures.set(key, { repository, message: `The manifest of ${repository} cannot be read.` });
+					}
+					return false;
+				})
 				.map((ext) => toCandidate(ext, projectDir))
 				.filter((c): c is UpdateCandidate => c !== null);
 		}),

@@ -64,6 +64,7 @@
 - fix: Refuse an extension owner or name that is `.` or `..`, so installing, using or removing an extension cannot write or delete files outside `_extensions`. (#557)
 - fix: Refuse to replace an installed extension with its own folder, which deleted the extension and reported success. (#571)
 - fix: Refuse a template target folder outside the project, and check the `-C` folder before running a command. (#572)
+- fix: Report an extension whose manifest cannot be read when checking for updates, and exit the command-line `update` with 4. (#575)
 - fix: Recognise a full commit of 40 characters as a commit pin.
 - fix: Check YAML options and inline attribute values the same way as the Lua validator. The diagnostic codes `schema-enum-invalid`, `schema-range` and `schema-length` are now `schema-enum`, `schema-min` or `schema-max`, and `schema-min-length` or `schema-max-length`.
 - fix: Install and update the default branch of an extension from the archive GitHub serves for it, so the real default branch is installed and its commit recorded, even when the GitHub API is not available. Quarto Wizard no longer guesses `main`.
