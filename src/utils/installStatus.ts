@@ -60,6 +60,16 @@ export function notifyInstallStatus(status: InstallStatus | UseStatus, messages:
 }
 
 /**
+ * Whether the install or the template use left the extension in place, so the caller refreshes its views.
+ *
+ * @param status - What the install or the template use did.
+ * @returns True for `installed`, `unchanged` and `used`.
+ */
+export function succeeded(status: InstallStatus | UseStatus): boolean {
+	return status.status === "installed" || status.status === "unchanged" || status.status === "used";
+}
+
+/**
  * The note for extensions whose replaced copy had no install record, so no check for local changes ran.
  *
  * @param ids - The extensions whose copy had no install record.

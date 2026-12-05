@@ -2,7 +2,7 @@ import * as assert from "assert";
 import * as vscode from "vscode";
 import type { ExtensionId, UseResult } from "@quarto-wizard/core";
 import type { InstallStatus, UseStatus } from "../../utils/coreOperations";
-import { notifyInstallStatus, untrackedNote } from "../../utils/installStatus";
+import { notifyInstallStatus, succeeded, untrackedNote } from "../../utils/installStatus";
 
 const DEMO: ExtensionId = { owner: "acme", name: "demo" };
 const OTHER: ExtensionId = { owner: "acme", name: "other" };
@@ -108,6 +108,20 @@ suite("Install Status Test Suite", () => {
 			notifyInstallStatus(used, MESSAGES);
 
 			assert.deepStrictEqual(infos, ["Done."]);
+		});
+	});
+
+	suite("succeeded", () => {
+		test("is true for an install, an unchanged install and a template use", () => {
+			assert.strictEqual(succeeded(installed()), true);
+			assert.strictEqual(succeeded(unchanged()), true);
+			assert.strictEqual(succeeded({ status: "used", result: {} as UseResult }), true);
+		});
+
+		test("is false for local edits, a cancel and a failure", () => {
+			assert.strictEqual(succeeded({ status: "local-edits", id: DEMO, edits: [] }), false);
+			assert.strictEqual(succeeded({ status: "cancelled" }), false);
+			assert.strictEqual(succeeded({ status: "failed" }), false);
 		});
 	});
 

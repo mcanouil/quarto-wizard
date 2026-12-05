@@ -1,9 +1,15 @@
 import * as vscode from "vscode";
-import { pluralise } from "@quarto-wizard/core";
+import { pluralise, type ExtensionId } from "@quarto-wizard/core";
 import { STORAGE_KEY_RECENTLY_INSTALLED, STORAGE_KEY_RECENTLY_USED } from "../constants";
 import { getShowLogsLink, logMessage, showMessageWithLogs } from "../utils/log";
 import { checkInternetConnection } from "../utils/network";
-import { installQuartoExtension, useQuartoExtension } from "../utils/coreOperations";
+import {
+	installQuartoExtension,
+	useQuartoExtension,
+	type InstallStatus,
+	type UseStatus,
+} from "../utils/coreOperations";
+import { notifyInstallStatus, succeeded, untrackedNote } from "../utils/installStatus";
 import { confirmTrustAuthors, confirmInstall, createTargetSubdirCallback } from "../utils/ask";
 import { createFileSelectionCallback } from "../ui/fileSelectionPicker";
 import { getExtensionsDetails } from "../utils/extensionDetails";
@@ -143,6 +149,7 @@ async function installQuartoExtensions(
 
 			const installedExtensions: string[] = [];
 			const failedExtensions: string[] = [];
+			const untracked: ExtensionId[] = [];
 			const totalExtensions = mutableSelectedExtensions.length;
 			let installedCount = 0;
 
@@ -168,8 +175,7 @@ async function installQuartoExtensions(
 					extensionSource = `${selectedExtension.id}@${selectedExtension.tag}`;
 				}
 
-				// result is true (success), false (failure), or null (cancelled by user)
-				let result: boolean | null;
+				let status: InstallStatus | UseStatus;
 				if (template) {
 					// Use template: install extension and copy template files
 					const selectFiles = createFileSelectionCallback();
@@ -181,11 +187,10 @@ async function installQuartoExtensions(
 						cancellationToken: token,
 						sourceType: "registry",
 					});
-					// useQuartoExtension returns UseResult | null
-					result = useResult !== null ? true : null;
+					status = useResult !== null ? { status: "used", result: useResult } : { status: "cancelled" };
 				} else {
 					// Regular install: just install the extension
-					result = await installQuartoExtension(extensionSource, workspaceFolder, {
+					status = await installQuartoExtension(extensionSource, workspaceFolder, {
 						auth,
 						cancellationToken: token,
 						sourceType: "registry",
@@ -193,13 +198,16 @@ async function installQuartoExtensions(
 				}
 
 				// If user cancelled (e.g., extension selection dialog), stop processing
-				if (result === null) {
+				if (status.status === "cancelled") {
 					break;
 				}
 
 				// Track installation results for user feedback
-				if (result === true) {
+				if (succeeded(status)) {
 					installedExtensions.push(selectedExtension.id);
+					if (status.status === "installed" && status.replacedUntracked) {
+						untracked.push(status.id);
+					}
 				} else {
 					failedExtensions.push(selectedExtension.id);
 				}
@@ -241,6 +249,11 @@ async function installQuartoExtensions(
 				showMessageWithLogs(message, "info");
 			}
 			// If installedCount === 0 and failedExtensions.length === 0, the operation was cancelled - no message needed
+			if (untracked.length > 0) {
+				const note = untrackedNote(untracked);
+				logMessage(note, "info");
+				void vscode.window.showInformationMessage(note);
+			}
 			completed = true;
 			cancelDisposable.dispose();
 		},
@@ -356,8 +369,7 @@ async function installFromSource(
 				return;
 			}
 
-			// result is true (success), false (failure), or null (cancelled by user)
-			let result: boolean | null;
+			let status: InstallStatus | UseStatus;
 			if (template) {
 				const selectFiles = createFileSelectionCallback();
 				const selectTargetSubdir = createTargetSubdirCallback();
@@ -370,11 +382,9 @@ async function installFromSource(
 					context,
 					offerSessionOnNotFound,
 				});
-				// useQuartoExtension returns UseResult | null
-				// null means either failure or cancellation, but we treat both as non-success
-				result = useResult !== null ? true : null;
+				status = useResult !== null ? { status: "used", result: useResult } : { status: "cancelled" };
 			} else {
-				result = await installQuartoExtension(resolved, workspaceFolder, {
+				status = await installQuartoExtension(resolved, workspaceFolder, {
 					auth,
 					sourceDisplay: display,
 					cancellationToken: token,
@@ -383,18 +393,14 @@ async function installFromSource(
 				});
 			}
 
-			if (result === true) {
-				const message = template ? "Template used successfully." : "Extension installed successfully.";
-				logMessage(message, "info");
-				showMessageWithLogs(message, "info");
-			} else if (result === false) {
-				// Only show error message for actual failures, not cancellations
-				const message = template
-					? `Failed to use template from ${source}.`
-					: `Failed to install extension from ${source}.`;
-				showMessageWithLogs(message, "error");
+			const success = template ? "Template used successfully." : "Extension installed successfully.";
+			if (succeeded(status)) {
+				logMessage(success, "info");
 			}
-			// result === null means cancelled by user, no message needed
+			notifyInstallStatus(status, {
+				success,
+				failure: template ? `Failed to use template from ${source}.` : `Failed to install extension from ${source}.`,
+			});
 			completed = true;
 			cancelDisposable.dispose();
 		},

@@ -5,7 +5,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { SchemaCache } from "@quarto-wizard/schema";
 import { SnippetCache } from "@quarto-wizard/snippets";
-import { LocalEditsError, writeSourceRecord, type InstallTarget, type InstallTrack } from "@quarto-wizard/core";
+import { writeSourceRecord, type InstallTarget, type InstallTrack } from "@quarto-wizard/core";
 import { registerInstallCommands } from "../../commands/installQuartoExtension";
 import type { QuartoProjectRoot } from "../../utils/quartoProjectDiscovery";
 import { ExtensionsInstalled } from "../../ui/extensionsInstalled";
@@ -13,10 +13,23 @@ import { QuartoExtensionTreeDataProvider } from "../../ui/extensionTreeDataProvi
 import { ExtensionTreeItem, WorkspaceFolderTreeItem, type FolderCache } from "../../ui/extensionTreeItems";
 import { formatExtensionId, getInstalledExtensionsRecord, type InstalledExtension } from "../../utils/extensions";
 import * as quarto from "../../utils/coreOperations";
+import type { InstallStatus } from "../../utils/coreOperations";
 import * as constants from "../../constants";
 import { clearProjectConfigCache } from "../../utils/projectConfig";
 import { FakeMemento, makeEmbeddedRoot, makeFolder, makeRoot } from "./projectFixtures";
 import { TREE_COMMANDS_ROOT as FIXTURE_ROOT, stubUpdateBoundary, type UpdateBoundaryOptions } from "./updateFixtures";
+
+function installedStatus(): Extract<InstallStatus, { status: "installed" }> {
+	return {
+		status: "installed",
+		id: { owner: "acme", name: "demo" },
+		version: "1.0.0",
+		replacedUntracked: false,
+		additionalInstalled: [],
+		additionalFailed: [],
+	};
+}
+
 const COMMAND_PREFIX = "treeCommandsTest.";
 const RATE_LIMITED = { githubStatus: 403, githubHeaders: { "x-ratelimit-remaining": "0" } };
 // The pinned fixture has no version tag, so an update check reads its default branch head.
@@ -209,7 +222,7 @@ suite("Extensions Installed Commands Test Suite", () => {
 		quartoModule.installQuartoExtension = async (source, workspaceFolder, options = {}) => {
 			installCalls.push({ source: sourceText(source), workspaceFolder, sourceType: options.sourceType });
 			expectedIds.push(options.expectedExtensionId && formatExtensionId(options.expectedExtensionId));
-			return true;
+			return installedStatus();
 		};
 		quartoModule.removeQuartoExtension = async (extension, workspaceFolder) => {
 			removeCalls.push({ extension, workspaceFolder });
@@ -314,6 +327,35 @@ suite("Extensions Installed Commands Test Suite", () => {
 
 		assert.deepStrictEqual(installCalls, [
 			{ source: "https://example.com/downloads/url-demo.zip", workspaceFolder: FIXTURE_ROOT, sourceType: "url" },
+		]);
+	});
+
+	test("update refreshes the tree when the extension is unchanged but others were installed", async () => {
+		let refreshes = 0;
+		QuartoExtensionTreeDataProvider.prototype.refreshAfterAction = () => {
+			refreshes++;
+		};
+		quartoModule.installQuartoExtension = async (source, workspaceFolder, options = {}) => {
+			installCalls.push({ source: sourceText(source), workspaceFolder, sourceType: options.sourceType });
+			return {
+				status: "unchanged",
+				id: { owner: "acme", name: "url-demo" },
+				version: "1.0.0",
+				additionalInstalled: [{ owner: "acme", name: "other" }],
+				additionalFailed: [],
+			};
+		};
+		try {
+			await runCommand("update", createItem("acme/url-demo"));
+		} finally {
+			QuartoExtensionTreeDataProvider.prototype.refreshAfterAction = () => undefined;
+		}
+
+		assert.strictEqual(refreshes, 1);
+		assert.deepStrictEqual(errors, []);
+		assert.deepStrictEqual(messages, [
+			"acme/url-demo is already at version 1.0.0.",
+			'Extension "acme/url-demo" updated successfully.',
 		]);
 	});
 
@@ -455,7 +497,7 @@ suite("Extensions Installed Commands Test Suite", () => {
 		quartoModule.installQuartoExtension = async (source, workspaceFolder, options = {}) => {
 			installCalls.push({ source: sourceText(source), workspaceFolder, sourceType: options.sourceType });
 			progress.cancel();
-			return null;
+			return { status: "cancelled" };
 		};
 
 		await runCommand("updateAll");
@@ -469,7 +511,7 @@ suite("Extensions Installed Commands Test Suite", () => {
 		stubTwoUpdates();
 		quartoModule.installQuartoExtension = async (source, workspaceFolder, options = {}) => {
 			installCalls.push({ source: sourceText(source), workspaceFolder, sourceType: options.sourceType });
-			return null;
+			return { status: "cancelled" };
 		};
 
 		await runCommand("updateAll");
@@ -485,15 +527,16 @@ suite("Extensions Installed Commands Test Suite", () => {
 			installCalls.push({ source: sourceText(source), workspaceFolder, sourceType: options.sourceType });
 			modes.push(options.localEdits);
 			if (sourceText(source).startsWith("acme/registry-demo")) {
-				if (options.outcome) {
-					options.outcome.localEdits = new LocalEditsError({ owner: "acme", name: "registry-demo" }, [
+				return {
+					status: "local-edits",
+					id: { owner: "acme", name: "registry-demo" },
+					edits: [
 						{ path: "_extension.yml", change: "modified" },
 						{ path: "filter.lua", change: "missing" },
-					]);
-				}
-				return null;
+					],
+				};
 			}
-			return true;
+			return installedStatus();
 		};
 
 		await runCommand("updateAll");
@@ -511,10 +554,7 @@ suite("Extensions Installed Commands Test Suite", () => {
 		stubTwoUpdates();
 		quartoModule.installQuartoExtension = async (source, workspaceFolder, options = {}) => {
 			installCalls.push({ source: sourceText(source), workspaceFolder, sourceType: options.sourceType });
-			if (options.outcome) {
-				options.outcome.replacedUntracked = true;
-			}
-			return true;
+			return { ...installedStatus(), replacedUntracked: true };
 		};
 
 		await runCommand("updateAll");
@@ -533,12 +573,11 @@ suite("Extensions Installed Commands Test Suite", () => {
 		stubTwoUpdates();
 		quartoModule.installQuartoExtension = async (source, workspaceFolder, options = {}) => {
 			installCalls.push({ source: sourceText(source), workspaceFolder, sourceType: options.sourceType });
-			if (options.outcome) {
-				options.outcome.localEdits = new LocalEditsError({ owner: "acme", name: "demo" }, [
-					{ path: "_extension.yml", change: "added" },
-				]);
-			}
-			return null;
+			return {
+				status: "local-edits",
+				id: { owner: "acme", name: "demo" },
+				edits: [{ path: "_extension.yml", change: "added" }],
+			};
 		};
 
 		await runCommand("updateAll");
@@ -553,7 +592,7 @@ suite("Extensions Installed Commands Test Suite", () => {
 		quartoModule.installQuartoExtension = async (source, workspaceFolder, options = {}) => {
 			installCalls.push({ source: sourceText(source), workspaceFolder, sourceType: options.sourceType });
 			rules.push({ replaceSameVersion: options.replaceSameVersion });
-			return true;
+			return installedStatus();
 		};
 		return rules;
 	}
@@ -677,7 +716,7 @@ suite("Extensions Installed Commands Test Suite", () => {
 			quartoModule.installQuartoExtension = async (source, workspaceFolder, options = {}) => {
 				installCalls.push({ source: sourceText(source), workspaceFolder, sourceType: options.sourceType });
 				recorded.push(recordedInstall(source));
-				return true;
+				return installedStatus();
 			};
 		});
 
@@ -817,7 +856,7 @@ suite("Extensions Installed Commands Test Suite", () => {
 					localEdits: options.localEdits,
 					expectedId: options.expectedExtensionId && formatExtensionId(options.expectedExtensionId),
 				});
-				return true;
+				return installedStatus();
 			};
 		});
 
@@ -1026,7 +1065,7 @@ suite("Extensions Installed Commands Test Suite", () => {
 		const reinstalled: RecordedInstall[] = [];
 		quartoModule.installQuartoExtension = async (source) => {
 			reinstalled.push(recordedInstall(source));
-			return true;
+			return installedStatus();
 		};
 		const root = vscode.Uri.file(fs.mkdtempSync(path.join(os.tmpdir(), "qw-branch-"))).fsPath;
 		try {
@@ -1070,10 +1109,10 @@ suite("Extensions Installed Commands Test Suite", () => {
 		quartoModule.installQuartoExtension = async (source, workspaceFolder, options = {}) => {
 			installCalls.push({ source: sourceText(source), workspaceFolder, sourceType: options.sourceType });
 			if (installCalls.length === 1) {
-				return true;
+				return installedStatus();
 			}
 			progress.cancel();
-			return null;
+			return { status: "cancelled" };
 		};
 
 		await runCommand("updateAll");
@@ -1089,10 +1128,10 @@ suite("Extensions Installed Commands Test Suite", () => {
 		quartoModule.installQuartoExtension = async (source, workspaceFolder, options = {}) => {
 			installCalls.push({ source: sourceText(source), workspaceFolder, sourceType: options.sourceType });
 			if (installCalls.length === 1) {
-				return false;
+				return { status: "failed" };
 			}
 			progress.cancel();
-			return null;
+			return { status: "cancelled" };
 		};
 
 		await runCommand("updateAll");
