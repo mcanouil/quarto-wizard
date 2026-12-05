@@ -56,6 +56,32 @@ export interface InstallOutcome {
 }
 
 /**
+ * Extensions that an install wrote or failed to write besides the one it was asked for.
+ */
+export interface AdditionalInstalls {
+	/** Additional extensions that were written; unchanged ones are left out. */
+	additionalInstalled: ExtensionId[];
+	/** Additional extensions that failed to install. */
+	additionalFailed: ExtensionId[];
+}
+
+/**
+ * What {@link installQuartoExtension} did.
+ * `local-edits` occurs only with `localEdits: "skip"`.
+ */
+export type InstallStatus =
+	| ({ status: "installed"; id: ExtensionId; version: string; replacedUntracked: boolean } & AdditionalInstalls)
+	| ({ status: "unchanged"; id: ExtensionId; version: string } & AdditionalInstalls)
+	| { status: "local-edits"; id: ExtensionId; edits: LocalEdit[] }
+	| { status: "cancelled" }
+	| { status: "failed" };
+
+/**
+ * What {@link useQuartoExtension} did.
+ */
+export type UseStatus = { status: "used"; result: UseResult } | { status: "cancelled" } | { status: "failed" };
+
+/**
  * Optional parameters for {@link installQuartoExtension}.
  */
 export interface InstallOptions {
