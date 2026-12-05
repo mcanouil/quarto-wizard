@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import type { AuthConfig } from "@quarto-wizard/core";
 import { installQuartoExtension, useQuartoExtension, type InstallStatus, type UseStatus } from "./coreOperations";
+import { notifyInstallStatus } from "./installStatus";
 import { isValidGitHubReference } from "./sourcePrompts";
 import { logMessage, showMessageWithLogs } from "../utils/log";
 import { selectWorkspaceFolder } from "../utils/workspace";
@@ -17,6 +18,8 @@ interface UriActionConfig {
 	confirmMessage: (repo: string) => string;
 	/** Function to generate the progress message from the repo name. */
 	progressMessage: (repo: string) => string;
+	/** Function to generate the failure message from the repo name. */
+	failureMessage: (repo: string) => string;
 	/** The executor function that performs the action and returns what it did. */
 	executor: (
 		repo: string,
@@ -87,13 +90,18 @@ async function handleUriAction(
 	logMessage(`Extension: ${repo}.`, "info");
 	logAuthStatus(auth);
 
-	return await withProgressNotification(config.progressMessage(repo), async (token) => {
-		// Check if already cancelled before starting
-		if (token.isCancellationRequested) {
-			return { status: "cancelled" };
-		}
-		return config.executor(repo, workspaceFolder, auth, token);
-	});
+	const status = await withProgressNotification(
+		config.progressMessage(repo),
+		async (token): Promise<InstallStatus | UseStatus> => {
+			// Check if already cancelled before starting
+			if (token.isCancellationRequested) {
+				return { status: "cancelled" };
+			}
+			return config.executor(repo, workspaceFolder, auth, token);
+		},
+	);
+	notifyInstallStatus(status, { failure: config.failureMessage(repo) });
+	return status;
 }
 
 /**
@@ -135,6 +143,7 @@ export async function handleUriInstall(uri: vscode.Uri, context: vscode.Extensio
 	return handleUriAction(uri, context, {
 		confirmMessage: (repo) => `Do you confirm the installation of "${repo}" extension?`,
 		progressMessage: (repo) => `Installing Quarto extension from ${repo} ...`,
+		failureMessage: (repo) => `Failed to install extension from ${repo}.`,
 		executor: (repo, workspaceFolder, auth, token) =>
 			installQuartoExtension(repo, workspaceFolder, { auth, cancellationToken: token }),
 	});
@@ -155,16 +164,16 @@ export async function handleUriUse(uri: vscode.Uri, context: vscode.ExtensionCon
 		confirmMessage: (repo) =>
 			`Do you confirm using the "${repo}" template extension? This will install the extension and copy template files to your project.`,
 		progressMessage: (repo) => `Using Quarto template from ${repo} ...`,
+		failureMessage: (repo) => `Failed to use template from ${repo}.`,
 		executor: async (repo, workspaceFolder, auth, token) => {
 			const selectFiles = createFileSelectionCallback();
 			const selectTargetSubdir = createTargetSubdirCallback();
-			const result = await useQuartoExtension(repo, workspaceFolder, {
+			return useQuartoExtension(repo, workspaceFolder, {
 				selectFiles,
 				selectTargetSubdir,
 				auth,
 				cancellationToken: token,
 			});
-			return result !== null ? { status: "used", result } : { status: "cancelled" };
 		},
 	});
 }

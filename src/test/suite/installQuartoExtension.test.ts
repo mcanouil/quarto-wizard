@@ -3,7 +3,17 @@ import * as vscode from "vscode";
 import * as fs from "fs";
 import * as path from "path";
 import * as os from "os";
-import { installQuartoExtensionCommand, useQuartoTemplateCommand } from "../../commands/installQuartoExtension";
+import {
+	installQuartoExtensionCommand,
+	installQuartoExtensionFolderCommand,
+	useQuartoTemplateCommand,
+} from "../../commands/installQuartoExtension";
+import type { UseResult } from "@quarto-wizard/core";
+import * as quarto from "../../utils/coreOperations";
+import * as extensionsQuickPick from "../../ui/extensionsQuickPick";
+import * as extensionDetails from "../../utils/extensionDetails";
+import * as ask from "../../utils/ask";
+import * as network from "../../utils/network";
 import { ExtensionQuickPickItem } from "../../ui/extensionsQuickPick";
 import * as logUtils from "../../utils/log";
 import * as constants from "../../constants";
@@ -405,5 +415,80 @@ suite("Install Quarto Extension Test Suite", () => {
 				"Should include highlight-text extension",
 			);
 		});
+	});
+});
+
+suite("Registry template loop", () => {
+	const quartoModule = quarto as { useQuartoExtension: typeof quarto.useQuartoExtension };
+	const pickModule = extensionsQuickPick as {
+		showSourcePicker: typeof extensionsQuickPick.showSourcePicker;
+		showExtensionQuickPick: typeof extensionsQuickPick.showExtensionQuickPick;
+	};
+	const detailsModule = extensionDetails as { getExtensionsDetails: typeof extensionDetails.getExtensionsDetails };
+	const askModule = ask as {
+		confirmTrustAuthors: typeof ask.confirmTrustAuthors;
+		confirmInstall: typeof ask.confirmInstall;
+	};
+	const networkModule = network as { checkInternetConnection: typeof network.checkInternetConnection };
+	const originals = {
+		use: quarto.useQuartoExtension,
+		showSourcePicker: extensionsQuickPick.showSourcePicker,
+		showExtensionQuickPick: extensionsQuickPick.showExtensionQuickPick,
+		getExtensionsDetails: extensionDetails.getExtensionsDetails,
+		confirmTrustAuthors: ask.confirmTrustAuthors,
+		confirmInstall: ask.confirmInstall,
+		checkInternetConnection: network.checkInternetConnection,
+		showErrorMessage: vscode.window.showErrorMessage,
+	};
+	const context = {
+		secrets: { get: async () => undefined },
+		globalState: { get: (_key: string, fallback: unknown) => fallback, update: async () => undefined },
+	} as unknown as vscode.ExtensionContext;
+	let errors: string[];
+
+	setup(() => {
+		errors = [];
+		pickModule.showSourcePicker = async () => ({ type: "registry" });
+		pickModule.showExtensionQuickPick = async () => ({
+			type: "registry",
+			items: [
+				{ label: "one", id: "acme/one" },
+				{ label: "two", id: "acme/two" },
+			],
+		});
+		detailsModule.getExtensionsDetails = async () => [];
+		askModule.confirmTrustAuthors = async () => true;
+		askModule.confirmInstall = async () => true;
+		networkModule.checkInternetConnection = async () => true;
+		vscode.window.showErrorMessage = (async (message: string) => {
+			errors.push(message);
+			return undefined;
+		}) as unknown as typeof vscode.window.showErrorMessage;
+	});
+
+	teardown(() => {
+		quartoModule.useQuartoExtension = originals.use;
+		pickModule.showSourcePicker = originals.showSourcePicker;
+		pickModule.showExtensionQuickPick = originals.showExtensionQuickPick;
+		detailsModule.getExtensionsDetails = originals.getExtensionsDetails;
+		askModule.confirmTrustAuthors = originals.confirmTrustAuthors;
+		askModule.confirmInstall = originals.confirmInstall;
+		networkModule.checkInternetConnection = originals.checkInternetConnection;
+		vscode.window.showErrorMessage = originals.showErrorMessage;
+	});
+
+	test("a failed template use is listed and the loop goes on", async () => {
+		const used: string[] = [];
+		quartoModule.useQuartoExtension = async (extension) => {
+			used.push(String(extension));
+			return used.length === 1 ? { status: "failed" } : { status: "used", result: {} as UseResult };
+		};
+
+		await installQuartoExtensionFolderCommand(context, "/workspace", true);
+
+		assert.deepStrictEqual(used, ["acme/one", "acme/two"]);
+		assert.deepStrictEqual(errors, [
+			"The following extension was not used, try using it manually with `quarto use <extension>`: acme/one.",
+		]);
 	});
 });

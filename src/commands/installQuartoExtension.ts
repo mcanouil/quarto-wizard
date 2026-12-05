@@ -180,14 +180,13 @@ async function installQuartoExtensions(
 					// Use template: install extension and copy template files
 					const selectFiles = createFileSelectionCallback();
 					const selectTargetSubdir = createTargetSubdirCallback();
-					const useResult = await useQuartoExtension(extensionSource, workspaceFolder, {
+					status = await useQuartoExtension(extensionSource, workspaceFolder, {
 						selectFiles,
 						selectTargetSubdir,
 						auth,
 						cancellationToken: token,
 						sourceType: "registry",
 					});
-					status = useResult !== null ? { status: "used", result: useResult } : { status: "cancelled" };
 				} else {
 					// Regular install: just install the extension
 					status = await installQuartoExtension(extensionSource, workspaceFolder, {
@@ -373,7 +372,7 @@ async function installFromSource(
 			if (template) {
 				const selectFiles = createFileSelectionCallback();
 				const selectTargetSubdir = createTargetSubdirCallback();
-				const useResult = await useQuartoExtension(resolved, workspaceFolder, {
+				status = await useQuartoExtension(resolved, workspaceFolder, {
 					selectFiles,
 					selectTargetSubdir,
 					auth,
@@ -382,7 +381,6 @@ async function installFromSource(
 					context,
 					offerSessionOnNotFound,
 				});
-				status = useResult !== null ? { status: "used", result: useResult } : { status: "cancelled" };
 			} else {
 				status = await installQuartoExtension(resolved, workspaceFolder, {
 					auth,

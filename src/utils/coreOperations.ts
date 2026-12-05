@@ -688,13 +688,13 @@ async function showExtensionOverwriteConfirmation(
  * @param extension - The name of the extension to use (e.g., "owner/repo" or "owner/repo@version").
  * @param workspaceFolder - The workspace folder path.
  * @param options - Optional use parameters.
- * @returns A promise that resolves to the use result, or null on failure.
+ * @returns What the template use did. The function shows no result message; the caller reports the status.
  */
 export async function useQuartoExtension(
 	extension: string,
 	workspaceFolder: string,
 	options: UseOptions = {},
-): Promise<UseResult | null> {
+): Promise<UseStatus> {
 	const {
 		selectFiles,
 		selectTargetSubdir,
@@ -710,10 +710,10 @@ export async function useQuartoExtension(
 
 	if (!workspaceFolder) {
 		logMessage(`${prefix} No workspace folder specified.`, "error");
-		return null;
+		return { status: "failed" };
 	}
 
-	const doUse = async (source: ParsedInstallSource, authConfig?: AuthConfig): Promise<UseResult | null> => {
+	const doUse = async (source: ParsedInstallSource, authConfig?: AuthConfig): Promise<UseStatus> => {
 		const result = await use(source, {
 			projectDir: workspaceFolder,
 			selectFiles: selectFiles ? wrapWithCancellation(selectFiles, cancellationToken, null) : undefined,
@@ -738,7 +738,7 @@ export async function useQuartoExtension(
 
 		if (result.cancelled) {
 			logMessage(`${prefix} Template usage cancelled by user.`, "info");
-			return null;
+			return { status: "cancelled" };
 		}
 
 		if (result.install.success) {
@@ -755,17 +755,23 @@ export async function useQuartoExtension(
 			}
 
 			void vscode.commands.executeCommand("quartoWizard.extensionsInstalled.refresh");
-			return result;
+			return { status: "used", result };
 		} else {
 			logMessage(`${prefix} Failed to use template.`, "error");
-			return null;
+			return { status: "failed" };
 		}
 	};
 
-	return runWithParsedSourceAndAuthRetry(extension, auth, prefix, cancellationToken, doUse, null, null, {
-		context,
-		offerSessionOnNotFound,
-	});
+	return runWithParsedSourceAndAuthRetry<UseStatus>(
+		extension,
+		auth,
+		prefix,
+		cancellationToken,
+		doUse,
+		{ status: "failed" },
+		{ status: "cancelled" },
+		{ context, offerSessionOnNotFound },
+	);
 }
 
 /**

@@ -11,6 +11,7 @@ import {
 	installQuartoExtension,
 	removeQuartoExtension,
 	useQuartoExtension,
+	type UseStatus,
 } from "../../utils/coreOperations";
 
 suite("Quarto Utils Test Suite", () => {
@@ -239,6 +240,18 @@ suite("Quarto Utils Test Suite", () => {
 				});
 
 				assert.deepStrictEqual(result, { status: "cancelled" });
+				assert.strictEqual(archiveRequests.length, 0);
+			});
+
+			test("a template use that fails after a declined sign-in returns failed", async () => {
+				requireAuth = true;
+				(vscode.window as { showErrorMessage: unknown }).showErrorMessage = async () => undefined;
+
+				const result = await useQuartoExtension("acme/demo", testWorkspaceDir, {
+					cancellationToken: source.token,
+				});
+
+				assert.deepStrictEqual(result, { status: "failed" });
 				assert.strictEqual(archiveRequests.length, 0);
 			});
 
@@ -690,7 +703,7 @@ suite("Quarto Utils Test Suite", () => {
 				suite("used as a template", () => {
 					let fileSelections: number;
 
-					function useTemplate(): Promise<unknown> {
+					function useTemplate(): Promise<UseStatus> {
 						return useQuartoExtension("acme/demo", testWorkspaceDir, {
 							selectFiles: async () => {
 								fileSelections++;
@@ -716,7 +729,7 @@ suite("Quarto Utils Test Suite", () => {
 						const result = await useTemplate();
 
 						assert.strictEqual(archiveRequests.length, 1);
-						assert.notStrictEqual(result, null);
+						assert.strictEqual(result.status, "used");
 						assert.deepStrictEqual(warnings, [
 							'Extension "acme/demo" already exists. Overwrite?',
 							"acme/demo has local changes that a reinstall would remove: _extension.yml (modified).",
@@ -734,7 +747,7 @@ suite("Quarto Utils Test Suite", () => {
 
 						const result = await useTemplate();
 
-						assert.strictEqual(result, null);
+						assert.deepStrictEqual(result, { status: "cancelled" });
 						assert.strictEqual(warnings.length, 2);
 						const manifest = fs.readFileSync(path.join(installedDir, MANIFEST_NAME), "utf8");
 						assert.match(manifest, /version: 1\.0\.0/);
