@@ -46,6 +46,11 @@ export interface InstalledExtension {
 	record: SourceRecord | null;
 	/** Whether the install record is absent, unreadable, or read. */
 	recordStatus: "absent" | "unreadable" | "ok";
+	/**
+	 * Set when the manifest is missing or cannot be parsed, so `manifest` holds placeholders.
+	 * Only discovery with `includeInvalid` returns such an extension.
+	 */
+	invalid?: "missing" | "unparseable";
 }
 
 /**
@@ -121,13 +126,20 @@ export function toInstalledExtension(
 /**
  * Describe an extension folder whose manifest is missing or cannot be parsed.
  */
-function toInvalidExtension(id: ExtensionId, directory: string): InstalledExtension {
-	return toInstalledExtension(
-		id,
-		{ title: id.name, author: "", version: "", contributes: {} },
-		path.join(directory, "_extension.yml"),
-		directory,
-	);
+function toInvalidExtension(
+	id: ExtensionId,
+	directory: string,
+	invalid: "missing" | "unparseable",
+): InstalledExtension {
+	return {
+		...toInstalledExtension(
+			id,
+			{ title: id.name, author: "", version: "", contributes: {} },
+			path.join(directory, "_extension.yml"),
+			directory,
+		),
+		invalid,
+	};
 }
 
 /**
@@ -231,7 +243,16 @@ export function discoverInstalledExtensionsSync(
 			const topPath = path.join(extensionsDir, topEntry.name);
 
 			// Check if this is an extension without owner (has manifest directly)
-			const directManifest = readManifest(topPath);
+			let directManifest: ReturnType<typeof readManifest>;
+			try {
+				directManifest = readManifest(topPath);
+			} catch {
+				// An unparseable manifest hides this folder only, and never the other extensions.
+				if (options.includeInvalid) {
+					results.push(toInvalidExtension({ owner: null, name: topEntry.name }, topPath, "unparseable"));
+				}
+				continue;
+			}
 			if (directManifest) {
 				results.push(
 					toInstalledExtension(
@@ -267,14 +288,14 @@ export function discoverInstalledExtensionsSync(
 							),
 						);
 					} else if (options.includeInvalid) {
-						results.push(toInvalidExtension({ owner: topEntry.name, name: extEntry.name }, extPath));
+						results.push(toInvalidExtension({ owner: topEntry.name, name: extEntry.name }, extPath, "missing"));
 					}
 				} catch {
 					// Manifest parsing failed (invalid YAML, missing required fields, etc.).
 					// If includeInvalid is set, we still want to show the extension exists
 					// so users can see and potentially fix or remove it.
 					if (options.includeInvalid) {
-						results.push(toInvalidExtension({ owner: topEntry.name, name: extEntry.name }, extPath));
+						results.push(toInvalidExtension({ owner: topEntry.name, name: extEntry.name }, extPath, "unparseable"));
 					}
 				}
 			}
