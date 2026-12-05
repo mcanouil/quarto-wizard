@@ -1,0 +1,170 @@
+---
+title: "Commands"
+---
+
+Each command accepts the global flags in the table below.
+Run `qw <command> --help` to see the flags of one command.
+
+| Flag                    | Meaning                                                                             |
+| ----------------------- | ----------------------------------------------------------------------------------- |
+| `-C, --directory <dir>` | Run as if started in `<dir>`.                                                       |
+| `--json`                | Print the result as JSON. See [Scripting](scripting.qmd).                           |
+| `--no-prompt`           | Never prompt. A decision without its flag exits with code 3.                        |
+| `--no-color`            | Turn colour off.                                                                    |
+| `-q, --quiet`           | Print no progress.                                                                  |
+| `--verbose`             | Print more detail.                                                                  |
+| `-h, --help`            | Show help.                                                                          |
+| `-v, --version`         | Print the version, the Node.js version and the path of the user configuration file. |
+
+## Sources
+
+The commands that add files take a source.
+A source can be one of the following:
+
+- A registry name, such as `lightbox`. The name matches the repository part of a registry entry (`quarto-ext/lightbox`). If more than one entry matches, the command fails and lists the choices.
+- A GitHub repository, `owner/repo`, with an optional `@tag`, `@branch` or `@commit` (`owner/repo@v1.2.0`).
+- A repository subdirectory, `owner/repo/subdirectory`.
+- A URL of an archive.
+- A local path. A local path must start with `./`, `../`, `/`, `~/`, a drive letter or a network share, so that `owner/repo` never turns into a folder by mistake.
+
+## install
+
+Install extensions into the project.
+The alias is `add`.
+
+```bash
+qw install mcanouil/quarto-iconify
+qw add lightbox ./my-extension
+qw install quarto-ext/shinylive@v0.5.0 --yes
+```
+
+| Flag                      | Meaning                                                                         |
+| ------------------------- | ------------------------------------------------------------------------------- |
+| `--trust`                 | Trust the author of the sources for this run, and save nothing.                 |
+| `--yes`                   | Answer yes to confirmations. It never implies `--trust` or `--force`.           |
+| `--all`                   | Install every extension of a source that holds several.                         |
+| `--extension <id>`        | Install this extension of the source. You can repeat the flag.                  |
+| `--force`                 | Replace an installed copy that has local changes, or that has the same version. |
+| `--track <mode>`          | Choose what updates follow: `tag` (the default) or `branch`.                    |
+| `--ignore-quarto-version` | Install even when Quarto does not satisfy `quarto-required`.                    |
+
+If a source holds several extensions, choose with `--all` or `--extension`.
+In a terminal, the command shows a list instead.
+
+## use template
+
+Copy a template into the project.
+
+```bash
+qw use template quarto-journals/acs --all-files
+qw use template quarto-journals/acs --file "*.qmd" --into drafts
+```
+
+| Flag            | Meaning                                                                              |
+| --------------- | ------------------------------------------------------------------------------------ |
+| `--trust`       | Trust the author of the source for this run, and save nothing.                       |
+| `--yes`         | Answer yes to confirmations, such as overwriting a file.                             |
+| `--file <glob>` | Copy the template files that match. You can repeat the flag.                         |
+| `--all-files`   | Copy every template file, except the default exclusions.                             |
+| `--into <dir>`  | Copy the files into this subdirectory of the project.                                |
+| `--force`       | Replace an installed extension that has local changes, or that has the same version. |
+
+## use brand
+
+Copy a brand into the project.
+
+```bash
+qw use brand mcanouil/brand
+```
+
+| Flag      | Meaning                                                        |
+| --------- | -------------------------------------------------------------- |
+| `--trust` | Trust the author of the source for this run, and save nothing. |
+| `--yes`   | Answer yes to confirmations, such as overwriting a file.       |
+| `--prune` | Remove files of `_brand` that the source does not have.        |
+
+## list
+
+List the extensions of the project, with their version and source.
+An extension that is embedded in another extension appears under its parent and is marked `[read-only]`.
+
+```bash
+qw list
+```
+
+## update
+
+Update the extensions of the project.
+The command applies the updates, unless you pass `--dry-run`.
+The optional `dir` argument names the folder to act on.
+
+```bash
+qw update
+qw update --dry-run
+qw update -r ~/Projects --yes
+```
+
+| Flag              | Meaning                                                                               |
+| ----------------- | ------------------------------------------------------------------------------------- |
+| `-r, --recursive` | Update every project below the directory.                                             |
+| `--dry-run`       | Report the available updates and change nothing.                                      |
+| `--yes`           | Answer yes to the confirmation.                                                       |
+| `--source <id>`   | Update only the extensions installed from this repository, as `owner/repo` or `repo`. |
+| `--refresh`       | Fetch the registry again before the check.                                            |
+
+The command skips an extension that has local changes.
+It also skips an extension that the [project configuration](../reference/project-configuration.qmd) excludes.
+If the check for a project fails, the command reports the failure and applies nothing to that project.
+When GitHub limits the requests, the message says when the limit resets.
+Set a token to raise the limit.
+See [Configuration](configuration.qmd#github-token).
+
+## remove
+
+Remove extensions from the project.
+The command deletes the extension folders, local edits included.
+
+```bash
+qw remove mcanouil/iconify
+qw remove lightbox --yes
+```
+
+| Flag    | Meaning                         |
+| ------- | ------------------------------- |
+| `--yes` | Answer yes to the confirmation. |
+
+If a short name belongs to more than one owner, the command fails and lists the matches.
+Use `owner/name` to choose one.
+
+## search
+
+Search the registry.
+
+```bash
+qw search lightbox
+```
+
+## info
+
+Show the registry data and the installed data of an extension side by side.
+
+```bash
+qw info quarto-ext/lightbox
+```
+
+## config path
+
+Print the path of the user configuration file.
+
+```bash
+qw config path
+```
+
+## config list
+
+List each setting, its value and where the value came from.
+The command also names the source of the GitHub token, and never prints the token.
+
+```bash
+qw config list
+```

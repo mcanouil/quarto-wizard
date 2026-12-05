@@ -54,6 +54,8 @@ website:
         href: getting-started/index.qmd
       - text: "{{< iconify octicon:book-16 aria-hidden='true' >}} Reference"
         href: reference/index.qmd
+      - text: "{{< iconify octicon:terminal-16 aria-hidden='true' >}} CLI"
+        href: cli/index.qmd
       - text: "{{< iconify octicon:code-16 aria-hidden='true' >}} API"
         href: api/index.qmd
       - text: "{{< iconify octicon:history-16 aria-hidden='true' >}} Changelog"
@@ -68,6 +70,7 @@ website:
 metadata-files:
   - _sidebar-getting-started.yml
   - _sidebar-reference.yml
+  - _sidebar-cli.yml
   - _sidebar-api.yml
 
 brand: _brand.yml

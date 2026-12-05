@@ -1,0 +1,125 @@
+---
+title: "Scripting"
+---
+
+The command-line tool works in scripts, in continuous integration jobs and in agent harnesses.
+This page explains the JSON output, the exit codes and the rules for a run without a terminal.
+
+## JSON Output
+
+Pass `--json` to any command.
+Stdout then holds one JSON object, and nothing else.
+
+```bash
+qw list --json | jq '.extensions[].id'
+```
+
+The object has a `schemaVersion` key, currently `1`, and a `warnings` array.
+Under `--json`, warnings go into that array and the tool prints no progress.
+A change in core never changes this shape without a new `schemaVersion`.
+
+The main keys of each command are:
+
+| Command        | Keys                                       |
+| -------------- | ------------------------------------------ |
+| `install`      | `installed`, `failed`                      |
+| `use template` | `template`, `files`                        |
+| `use brand`    | `brand`, `files`                           |
+| `list`         | `project`, `extensions`                    |
+| `update`       | `dryRun`, `projects`, `tokenSource`        |
+| `remove`       | `removed`, `failed`                        |
+| `search`       | `query`, `results`                         |
+| `info`         | `id`, `registry`, `installed`              |
+| `config path`  | `path`                                     |
+| `config list`  | `settings`, `projectConfig`, `tokenSource` |
+
+In `update`, each project in `projects` has `updates`, `skipped`, `failed`, `unchecked`, `checkedOn`, `checkFailure` and `fallbackReason`.
+Each update has an `applied` flag, which is false in a dry run.
+A skipped extension with local changes has the reason `local-edits` and lists its `edits`.
+
+If a command fails, stdout stays empty and stderr holds one JSON object:
+
+```json
+{
+  "schemaVersion": 1,
+  "error": {
+    "code": "NOT_FOUND",
+    "message": "No extension \"x\" in the registry or in the project.",
+    "suggestion": "Run quarto-wizard search to find one."
+  },
+  "warnings": []
+}
+```
+
+## Exit Codes
+
+| Code  | Meaning                                                                    |
+| ----- | -------------------------------------------------------------------------- |
+| `0`   | Success.                                                                   |
+| `1`   | Error.                                                                     |
+| `2`   | Usage error: an unknown command or flag, or a bad argument.                |
+| `3`   | Input needed: a decision has no answer in a run without a terminal.        |
+| `4`   | Partial failure: some projects or extensions failed, and others succeeded. |
+| `10`  | `update --dry-run` found updates.                                          |
+| `130` | Interrupted with Ctrl-C, or a prompt was cancelled.                        |
+| `143` | Terminated, for example by a CI cancellation.                              |
+
+For `update`, the first matching rule wins:
+
+1. `130` or `143` if a signal arrived.
+2. `2` or `1` for a usage error, or an error before any project was checked.
+3. `1` if the check failed for every project, or every write failed.
+4. `4` if some failed and others succeeded. A check failure next to a success counts as a partial failure.
+5. `10` for `--dry-run` when nothing failed and an update is available.
+6. `0`.
+
+A dry run with updates in one project and a failed check in another exits with `4`.
+
+## Runs Without a Terminal
+
+The tool prompts only when all of these are true:
+
+- Stdin and stderr are terminals.
+- `CI` is unset, empty, `0` or `false`.
+- You did not pass `--no-prompt`, and `QUARTO_WIZARD_NO_PROMPT` is unset, empty, `0` or `false`.
+- You did not pass `--json`.
+
+In any other run, the tool never prompts.
+If a decision has no answer, the tool exits with code `3` and names the flag that answers it.
+Each decision has exactly one flag:
+
+| Decision                                            | Flag                              | Without the flag                        |
+| --------------------------------------------------- | --------------------------------- | --------------------------------------- |
+| Which extensions to keep from a source with several | `--all`, or `--extension <id>`    | Exit `3`.                               |
+| Replace an installed extension                      | `--yes`                           | Go ahead, for an unchanged copy.        |
+| Replace an extension with local changes             | `--force`                         | Exit `3`, and list the edited files.    |
+| Trust an author                                     | `--trust`                         | Exit `3`, unless the author is trusted. |
+| Quarto does not satisfy `quarto-required`           | `--ignore-quarto-version`         | Exit `3`.                               |
+| Which template files to copy                        | `--file <glob>`, or `--all-files` | Exit `3`.                               |
+| Which subdirectory receives a template              | `--into <dir>`                    | Exit `3`.                               |
+| Delete brand files that the source no longer has    | `--prune`                         | Keep the files.                         |
+| Confirm `install`, `use template` or `use brand`    | `--yes`                           | Go ahead.                               |
+| Confirm `update --recursive`                        | `--yes`                           | Exit `3`.                               |
+| Confirm `remove`                                    | `--yes`                           | Exit `3`.                               |
+
+The flag `--yes` answers confirmations only.
+It never implies `--trust`, `--force` or `--prune`.
+
+## Interrupts and Closed Pipes
+
+Ctrl-C and SIGTERM stop the running download, wait for it to end, and exit with `130` or `143`.
+A second signal exits at once.
+
+If stdout closes early, as in `qw list | head -1`, a command that only reads exits with `0`.
+A command that changes files stops writing to stdout and finishes the change in progress.
+The exit code then reflects the change, not the closed pipe.
+
+## Example: Check for Updates in CI
+
+```bash
+qw update --dry-run --json > updates.json
+status=$?
+if [ "$status" -eq 10 ]; then
+  echo "Updates are available."
+fi
+```
