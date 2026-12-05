@@ -41,8 +41,9 @@ describe("run", () => {
 				return 0;
 			},
 		};
-		expect(await run(["-C", "/nonexistent-qw-folder", "list"], fake.io, handlers)).toBe(ExitCode.Usage);
-		expect(fake.stderr()).toContain("/nonexistent-qw-folder");
+		const missing = path.resolve(fake.io.cwd, "nonexistent-qw-folder");
+		expect(await run(["-C", missing, "list"], fake.io, handlers)).toBe(ExitCode.Usage);
+		expect(fake.stderr()).toContain(missing);
 		expect(called).toBe(false);
 	});
 
