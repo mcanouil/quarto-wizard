@@ -258,8 +258,7 @@ describe("local edits", () => {
 		});
 		const io = pipe();
 		expect(await run(["install", "../sources/demo"], io.io, command({ install: fake }))).toBe(ExitCode.InputNeeded);
-		expect(io.stderr()).toContain("acme/demo (demo.lua (modified))");
-		expect(io.stderr()).toContain("acme/other (other.lua (deleted))");
+		expect(io.stderr()).toContain("acme/demo (demo.lua (modified)); acme/other (other.lua (deleted))");
 		expect(io.stderr()).toContain("--force");
 	});
 

@@ -26,7 +26,7 @@ export function confirmLocalEdits(context: LocalEditsContext, cancelMessage: str
 			files: edits.map(formatLocalEdit).join(", "),
 		}));
 		if (!context.interactive) {
-			const list = described.map(({ name, files }) => `${name} (${files})`).join(", ");
+			const list = described.map(({ name, files }) => `${name} (${files})`).join("; ");
 			throw new InputNeededError(`Replacing the locally edited ${list}`, "--force");
 		}
 		for (const { name, files } of described) {
