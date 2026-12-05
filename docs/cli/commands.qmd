@@ -69,6 +69,11 @@ qw use template quarto-journals/acs --file "*.qmd" --into drafts
 | `--into <dir>`  | Copy the files into this subdirectory of the project.                                |
 | `--force`       | Replace an installed extension that has local changes, or that has the same version. |
 
+The command installs the extension first, and then copies the files.
+If a template file already exists and you did not pass `--yes`, the command exits with `3` after it installed the extension.
+Run it again with `--yes` to copy the files.
+The folder for `--into` must be inside the project.
+
 ## use brand
 
 Copy a brand into the project.
