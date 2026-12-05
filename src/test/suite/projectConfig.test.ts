@@ -45,7 +45,7 @@ suite("Project Configuration Test Suite", () => {
 			dir = path.join(parent, "nested");
 			fs.mkdirSync(dir);
 		} else {
-			dir = fs.mkdtempSync(path.join(os.tmpdir(), "qw-policy-"));
+			dir = vscode.Uri.file(fs.mkdtempSync(path.join(os.tmpdir(), "qw-policy-"))).fsPath;
 			tempDirs.push(dir);
 		}
 		fs.writeFileSync(path.join(dir, "_quarto.yml"), "project:\n  type: default\n");
