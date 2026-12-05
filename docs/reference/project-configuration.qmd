@@ -72,6 +72,11 @@ If the file is not valid YAML, Quarto Wizard shows one warning that names the fi
 It then uses the default policy for all keys until you correct the file.
 An empty file gives the default policy.
 
+The command-line tool is stricter, because it writes files.
+If the file cannot be read, or if `update`, `strategy`, `include` or `exclude` has a value that is not correct, `qw update` does not check or update that project.
+It reports the project as failed, and it still updates the other projects.
+Fix the file, or remove it, to update the project again.
+
 ## Precedence
 
 The update policy comes from the nearest `.quarto-wizard.yml`.

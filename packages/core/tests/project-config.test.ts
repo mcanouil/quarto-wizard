@@ -37,7 +37,13 @@ describe("project configuration", () => {
 	it("returns defaults when there is no file", () => {
 		const config = loadProjectConfig(tempDir);
 
-		expect(config).toEqual({ path: null, update: DEFAULT_UPDATE_POLICY, directories: [], warnings: [] });
+		expect(config).toEqual({
+			path: null,
+			update: DEFAULT_UPDATE_POLICY,
+			directories: [],
+			warnings: [],
+			policyInvalid: false,
+		});
 	});
 
 	it("finds the file in a parent directory", () => {
@@ -87,6 +93,7 @@ describe("project configuration", () => {
 			update: { strategy: "minor", include: ["mcanouil/quarto-iconify"], exclude: ["quarto-ext/fontawesome"] },
 			directories: [tempDir, path.join(tempDir, "examples")],
 			warnings: [],
+			policyInvalid: false,
 		});
 	});
 
@@ -98,6 +105,7 @@ describe("project configuration", () => {
 			update: DEFAULT_UPDATE_POLICY,
 			directories: [],
 			warnings: [],
+			policyInvalid: false,
 		});
 	});
 
@@ -111,6 +119,25 @@ describe("project configuration", () => {
 		const file = writeConfig("update:\n  strategy: patch\n---\nupdate:\n  strategy: all\n");
 
 		expect(() => loadProjectConfig(tempDir)).toThrow(`Cannot read ${file}: the file holds more than one YAML document`);
+	});
+
+	it("marks the policy invalid for a strategy, include or exclude that cannot be used", () => {
+		for (const text of [
+			"update:\n  strategy: Patch\n",
+			"update:\n  exclude: quarto-ext/fontawesome\n",
+			"update:\n  include: [1]\n",
+			"update: patch\n",
+		]) {
+			writeConfig(text);
+			expect(loadProjectConfig(tempDir).policyInvalid, text).toBe(true);
+		}
+	});
+
+	it("keeps the policy valid when only other keys are ignored", () => {
+		writeConfig("registry: https://example.org/r.json\nupdate:\n  strategy: patch\n");
+		const config = loadProjectConfig(tempDir);
+		expect(config.policyInvalid).toBe(false);
+		expect(config.warnings).not.toHaveLength(0);
 	});
 
 	it("throws on invalid YAML with the file path in the message", () => {

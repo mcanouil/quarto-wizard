@@ -130,7 +130,8 @@ function readUserConfig(file: string, warnings: string[]): Record<string, unknow
 
 /**
  * Loads the nearest `.quarto-wizard.yml`.
- * A file that cannot be read or is not valid gives one warning that names the file, and the default policy.
+ * A file that cannot be read or is not valid gives one warning that names the file, the default policy, and
+ * `policyInvalid`, so that `update` applies nothing for that project.
  */
 export function loadProject(startDir: string): ProjectConfig {
 	try {
@@ -141,6 +142,7 @@ export function loadProject(startDir: string): ProjectConfig {
 			update: { ...DEFAULT_UPDATE_POLICY, include: [], exclude: [] },
 			directories: [],
 			warnings: [`${(error as Error).message} The default update policy applies.`],
+			policyInvalid: true,
 		};
 	}
 }

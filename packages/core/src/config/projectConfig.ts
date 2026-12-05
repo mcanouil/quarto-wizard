@@ -45,6 +45,12 @@ export interface ProjectConfig {
 	directories: string[];
 	/** One message for each key that was ignored, as `<path>: ignored <key>: <why>`. */
 	warnings: string[];
+	/**
+	 * True when the file could not be read, or when `update`, `update.strategy`, `update.include` or `update.exclude` holds
+	 * a value that cannot be used, so the default policy applies where the project meant to hold updates back.
+	 * A tool that writes updates must not apply them for such a project.
+	 */
+	policyInvalid: boolean;
 }
 
 /** Update policy when the project sets none. */
@@ -152,6 +158,7 @@ export function loadProjectConfig(startDir: string): ProjectConfig {
 		update: { ...DEFAULT_UPDATE_POLICY, include: [], exclude: [] },
 		directories: [],
 		warnings: [],
+		policyInvalid: false,
 	};
 	if (file === null) {
 		return config;
@@ -164,6 +171,7 @@ export function loadProjectConfig(startDir: string): ProjectConfig {
 	}
 	if (!isMapping(raw)) {
 		warn("the file", "not a mapping");
+		config.policyInvalid = true;
 		return config;
 	}
 	for (const key of Object.keys(raw).filter((key) => key !== "update")) {
@@ -176,6 +184,7 @@ export function loadProjectConfig(startDir: string): ProjectConfig {
 	}
 	if (!isMapping(update)) {
 		warn("update", "not a mapping");
+		config.policyInvalid = true;
 		return config;
 	}
 	for (const [key, value] of Object.entries(update)) {
@@ -185,11 +194,13 @@ export function loadProjectConfig(startDir: string): ProjectConfig {
 				config.update.strategy = value as UpdateStrategy;
 			} else {
 				warn(label, `${JSON.stringify(value)} is not all, minor or patch`);
+				config.policyInvalid = true;
 			}
 		} else if (key !== "include" && key !== "exclude" && key !== "directories") {
 			warn(label, forbiddenKeyReason(key));
 		} else if (!isStringList(value)) {
 			warn(label, "not a list of strings");
+			config.policyInvalid ||= key !== "directories";
 		} else if (key === "directories") {
 			config.directories = readDirectories(file, value, warn);
 		} else {

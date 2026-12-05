@@ -225,6 +225,35 @@ function mergeChecks(checks: UpdateCheckResult[]): UpdateCheckResult {
 }
 
 /**
+ * The run of a project whose `.quarto-wizard.yml` cannot be used.
+ * Nothing is checked or applied, because the default policy would install what the project meant to hold back.
+ */
+function policyInvalidRun(label: string, dir: string, config: ProjectConfig): ProjectRun {
+	return {
+		label,
+		config,
+		sourceless: [],
+		kept: [],
+		report: {
+			dir,
+			configPath: config.path,
+			checkedOn: "github",
+			checkFailure: {
+				kind: "project-config",
+				message:
+					`${config.warnings.join(" ")} No update was checked or applied for this project. Fix the file, or remove it.`.trim(),
+				resetAt: null,
+			},
+			fallbackReason: null,
+			unchecked: [],
+			updates: [],
+			skipped: [],
+			failed: [],
+		},
+	};
+}
+
+/**
  * The exit code of a finished run, first match wins:
  * every check or every write failed is 1, a failure next to a success is 4,
  * a dry run with updates is 10, and anything else is 0.
@@ -329,6 +358,11 @@ export function createUpdateCommand(overrides: Partial<UpdateDeps> = {}): Comman
 			if (flags.recursive) {
 				output.progress(`Checking ${label} (${index + 1}/${projectDirs.length})`);
 			}
+			const config = configs[index];
+			if (config.policyInvalid) {
+				runs.push(policyInvalidRun(label, dir, config));
+				continue;
+			}
 			const targets = matchesSource === null ? [undefined] : matched.map((extension) => extension.id);
 			const checks: UpdateCheckResult[] = [];
 			let checkError: string | null = null;
@@ -344,7 +378,6 @@ export function createUpdateCommand(overrides: Partial<UpdateDeps> = {}): Comman
 			}
 
 			const check = mergeChecks(checks);
-			const config = configs[index];
 			const policy = applyUpdatePolicy(check.updates, config.update);
 			runs.push({
 				label,
