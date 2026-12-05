@@ -172,7 +172,7 @@ describe("local edits", () => {
 		expect(fs.readFileSync(path.join(installed("acme/demo"), "demo.lua"), "utf8")).toBe("-- edited\n");
 	});
 
-	it("an edited extension asks and retries with force in a terminal", async () => {
+	it("an edited extension asks before it replaces the copy in a terminal", async () => {
 		const fake = terminal();
 		const code = await run(["install", "../sources/demo"], fake.io, command());
 		expect(fake.stderr()).toContain("demo.lua (modified)");
