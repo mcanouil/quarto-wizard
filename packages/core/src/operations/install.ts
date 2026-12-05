@@ -1036,6 +1036,24 @@ export async function planExtensionInstall(
 }
 
 /**
+ * Refuse to replace an installed copy with a source that is, holds or lies inside that copy.
+ * The replacement deletes the installed folder before it copies, so such a source would be deleted too.
+ * Both paths are resolved with `realpath`, so a symbolic link cannot hide the overlap.
+ */
+async function assertSourceIsOutsideTarget(sourcePath: string, targetDir: string, id: ExtensionId): Promise<void> {
+	const [source, target] = await Promise.all([fs.promises.realpath(sourcePath), fs.promises.realpath(targetDir)]);
+	if (isInside(source, target) || isInside(target, source)) {
+		throw new ExtensionError(
+			`Cannot replace ${formatExtensionId(id)} with itself: the source ${sourcePath} is the installed folder, or holds it.`,
+			{
+				suggestion:
+					"Install from a copy of the extension that is outside the project, or run the command in another folder.",
+			},
+		);
+	}
+}
+
+/**
  * Install an extension as its plan says.
  *
  * @param plan - Plan from `planExtensionInstall`
@@ -1093,6 +1111,7 @@ export async function installPlannedExtension(
 				};
 			}
 		}
+		await assertSourceIsOutsideTarget(extension.path, targetDir, extensionId);
 		previousKeys = readSourceRecordKeys(targetDir);
 		await fs.promises.rm(targetDir, { recursive: true, force: true });
 	}

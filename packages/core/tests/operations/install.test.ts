@@ -1581,6 +1581,24 @@ describe("install over an installed copy", () => {
 		fs.writeFileSync(path.join(installedDir(), "demo.lua"), lua);
 	}
 
+	it("refuses to replace an extension with its own folder, even with force", async () => {
+		await installTracked("1.0.0", "-- one\n");
+
+		const attempt = install(parseInstallSource(projectDir), { projectDir, force: true });
+
+		await expect(attempt).rejects.toThrow(/itself|same folder/i);
+		expect(installedLua()).toBe("-- one\n");
+	});
+
+	it("refuses to install from a folder that holds the installed copy, even with force", async () => {
+		await installTracked("1.0.0", "-- one\n");
+
+		const attempt = install(parseInstallSource(path.join(projectDir, "_extensions")), { projectDir, force: true });
+
+		await expect(attempt).rejects.toThrow(/itself|same folder/i);
+		expect(installedLua()).toBe("-- one\n");
+	});
+
 	it("refuses to replace a locally edited extension and lists the edits", async () => {
 		await installTracked("1.0.0", "-- one\n");
 		fs.writeFileSync(path.join(installedDir(), "demo.lua"), "-- edited\n");
