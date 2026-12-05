@@ -55,6 +55,7 @@ export function getProjectConfig(projectDir: string): ProjectConfig {
 			update: { ...DEFAULT_UPDATE_POLICY, include: [], exclude: [] },
 			directories: [],
 			warnings: [],
+			policyInvalid: true,
 		};
 	}
 	cache.set(projectDir, config);

@@ -495,15 +495,41 @@ describe("update: policy", () => {
 		expect(manifestVersion(b, "acme/one")).toBe("1.1.0");
 	});
 
-	it("an invalid .quarto-wizard.yml gives one warning and the default policy", async () => {
+	it("an unreadable .quarto-wizard.yml fails the project and applies nothing", async () => {
 		writeExtension(project, "acme/one", "1.0.0", "acme/quarto-one@v1.0.0");
 		fs.writeFileSync(path.join(project, ".quarto-wizard.yml"), "update: [unclosed\n");
 		const check = fakeCheck({});
+		const apply = fakeApply();
 		const fake = pipe();
-		expect(await run(["update"], fake.io, command({ checkForUpdates: check }))).toBe(0);
-		expect(check).toHaveBeenCalled();
-		expect(fake.stderr().split("update: [unclosed").length - 1).toBeLessThanOrEqual(1);
+		expect(await run(["update", "--yes"], fake.io, command({ checkForUpdates: check, applyUpdates: apply }))).toBe(
+			ExitCode.Error,
+		);
+		expect(check).not.toHaveBeenCalled();
+		expect(apply).not.toHaveBeenCalled();
 		expect(fake.stderr()).toContain(".quarto-wizard.yml");
+	});
+
+	it("a strategy that cannot be used fails the project and applies nothing", async () => {
+		writeExtension(project, "acme/one", "1.0.0", "acme/quarto-one@v1.0.0");
+		fs.writeFileSync(path.join(project, ".quarto-wizard.yml"), "update:\n  strategy: Patch\n");
+		const check = fakeCheck({});
+		const apply = fakeApply();
+		expect(await run(["update", "--yes"], pipe().io, command({ checkForUpdates: check, applyUpdates: apply }))).toBe(
+			ExitCode.Error,
+		);
+		expect(apply).not.toHaveBeenCalled();
+	});
+
+	it("a broken project file does not stop the other projects", async () => {
+		const a = path.join(root, "a");
+		const b = path.join(root, "b");
+		writeExtension(a, "acme/one", "1.0.0", "acme/quarto-one@v1.0.0");
+		writeExtension(b, "acme/one", "1.0.0", "acme/quarto-one@v1.0.0");
+		fs.writeFileSync(path.join(a, ".quarto-wizard.yml"), "update: [unclosed\n");
+		const deps = { checkForUpdates: fakeCheck({ "acme/one": "1.1.0" }), applyUpdates: fakeApply() };
+		expect(await run(["update", "-r", "--yes"], pipe(root).io, command(deps))).toBe(ExitCode.PartialFailure);
+		expect(manifestVersion(a, "acme/one")).toBe("1.0.0");
+		expect(manifestVersion(b, "acme/one")).toBe("1.1.0");
 	});
 });
 
