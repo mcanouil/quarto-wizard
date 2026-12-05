@@ -2050,10 +2050,16 @@ describe("checkForUpdates", () => {
 				});
 
 				expect(result.repositoryFailures).toEqual([]);
-				expect(result.extensionFailures.map((f) => [f.extension, f.projectDir, f.directory])).toEqual([
-					["demo", tempDir, undefined],
-					["demo", other, undefined],
-				]);
+				expect(
+					result.extensionFailures
+						.map((f) => [f.extension, f.projectDir, f.directory])
+						.sort((a, b) => String(a[1]).localeCompare(String(b[1]))),
+				).toEqual(
+					[
+						["demo", tempDir, undefined],
+						["demo", other, undefined],
+					].sort((a, b) => String(a[1]).localeCompare(String(b[1]))),
+				);
 			} finally {
 				fs.rmSync(other, { recursive: true, force: true });
 			}

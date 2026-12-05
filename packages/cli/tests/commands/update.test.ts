@@ -442,7 +442,12 @@ describe("update: exit codes", () => {
 				repositoryFailures: [{ repository: "acme/quarto-two", message: "not found" }],
 				extensionFailures: [
 					{ extension: "demo", projectDir: project, message: "ambiguous" },
-					{ extension: "acme/broken", projectDir: project, directory: broken, message: "unreadable" },
+					{
+						extension: "acme/broken",
+						projectDir: project,
+						directory: broken,
+						message: `The manifest in ${broken} cannot be read.`,
+					},
 				],
 			},
 		);
@@ -454,14 +459,21 @@ describe("update: exit codes", () => {
 		expect(json(asJson.stdout()).projects[0].unchecked).toEqual([
 			{ kind: "repository", repository: "acme/quarto-two", extension: null, directory: null, message: "not found" },
 			{ kind: "extension", repository: null, extension: "demo", directory: null, message: "ambiguous" },
-			{ kind: "extension", repository: null, extension: "acme/broken", directory: broken, message: "unreadable" },
+			{
+				kind: "extension",
+				repository: null,
+				extension: "acme/broken",
+				directory: broken,
+				message: `The manifest in ${broken} cannot be read.`,
+			},
 		]);
 
 		const plain = pipe();
 		expect(await run(["update"], plain.io, command({ checkForUpdates: check }))).toBe(ExitCode.PartialFailure);
 		expect(plain.stdout()).toContain("acme/quarto-two not checked: not found");
 		expect(plain.stdout()).toContain("demo not checked: ambiguous");
-		expect(plain.stdout()).toContain(`acme/broken (${broken}) not checked: unreadable`);
+		expect(plain.stdout()).toContain(`acme/broken not checked: The manifest in ${broken} cannot be read.`);
+		expect(plain.stdout().split(broken)).toHaveLength(2);
 	});
 
 	it("a rate-limited check names the reset time", async () => {

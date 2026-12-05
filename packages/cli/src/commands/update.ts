@@ -165,8 +165,7 @@ function uncheckedItems(check: UpdateCheckResult): UncheckedItem[] {
 }
 
 function uncheckedName(item: UncheckedItem): string {
-	const name = item.repository ?? item.extension ?? "";
-	return item.directory ? `${name} (${item.directory})` : name;
+	return item.repository ?? item.extension ?? "";
 }
 
 function failureItem(failure: UpdateCheckFailure | undefined): FailureItem | null {
