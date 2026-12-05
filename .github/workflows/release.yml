@@ -119,6 +119,8 @@ jobs:
       - name: Set up Node.js
         if: ${{ steps.check_unreleased.outputs.UNRELEASED_FOUND == 'true' }}
         uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
 
       # `npm ci` and not `npm install`, so this job, the matrix that gated the
       # release and the job that packages it all resolve the same dependency
@@ -218,6 +220,8 @@ jobs:
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
 
       - name: Install dependencies
         shell: bash
@@ -553,6 +557,8 @@ jobs:
     steps:
       - name: Set up Node.js
         uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
 
       - name: Download release bundle
         uses: actions/download-artifact@v8
@@ -641,6 +647,8 @@ jobs:
     steps:
       - name: Set up Node.js
         uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
 
       - name: Download release bundle
         uses: actions/download-artifact@v8
