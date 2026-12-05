@@ -33,7 +33,7 @@ const MANUAL_TOKEN_KEY = "quartoWizard.githubToken";
 /**
  * Get GitHub authentication configuration using the following priority:
  * 1. Manual token (SecretStorage) - if user explicitly set one.
- * 2. Environment variables (GITHUB_TOKEN, QUARTO_WIZARD_TOKEN).
+ * 2. Environment variables (QUARTO_WIZARD_TOKEN, GH_TOKEN, GITHUB_TOKEN).
  * 3. VSCode GitHub session - only if the user has opted in via
  *    {@link enableVSCodeSessionAuth} (command
  *    `quartoWizard.signInWithGitHubSession` or the "Sign In" action in the
@@ -54,7 +54,7 @@ export async function getAuthConfig(context: vscode.ExtensionContext): Promise<A
 	// 2. Fall back to environment variables (handled by createAuthConfig)
 	const envAuthConfig = createAuthConfig();
 	if (envAuthConfig.githubToken) {
-		logMessage("Using GitHub token from environment variable (GITHUB_TOKEN or QUARTO_WIZARD_TOKEN).", "info");
+		logMessage("Using GitHub token from environment variable (QUARTO_WIZARD_TOKEN, GH_TOKEN or GITHUB_TOKEN).", "info");
 		return envAuthConfig;
 	}
 

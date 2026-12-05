@@ -114,7 +114,7 @@ function refuseGitHub(error: Error = rateLimit()): void {
 }
 
 function installSource(text: string): InstallTarget["source"] {
-	return parseInstallSource(text, () => false);
+	return parseInstallSource(text);
 }
 
 /** Source that an update installs, as `<locator>@<tag or full commit>`. */
@@ -451,6 +451,59 @@ describe("checkForUpdates", () => {
 				"HTTP 403: rate limit exceeded (registry unavailable: HTTP 503: Service Unavailable)",
 			);
 			expect(result.updates).toHaveLength(0);
+		});
+
+		describe("reset time", () => {
+			const resetAt = new Date("2026-12-04T12:00:00Z");
+
+			it("a rate-limited check carries resetAt from the error", async () => {
+				setupExtension("quarto-ext", "fontawesome", "1.0.0", "quarto-ext/fontawesome");
+				refuseGitHub(new RateLimitError("HTTP 403: rate limit exceeded", { statusCode: 403, resetAt }));
+
+				const result = await checkForUpdates({ projectDirs: [tempDir], source: "github" });
+
+				expect(result.checkFailure?.kind).toBe("rate-limited");
+				expect(result.checkFailure?.resetAt).toEqual(resetAt);
+			});
+
+			it("a rate-limited check keeps resetAt when the registry is unavailable too", async () => {
+				setupExtension("quarto-ext", "fontawesome", "1.0.0", "quarto-ext/fontawesome");
+				refuseGitHub(new RateLimitError("HTTP 403: rate limit exceeded", { statusCode: 403, resetAt }));
+				vi.mocked(fetchRegistry).mockRejectedValue(
+					new NetworkError("HTTP 503: Service Unavailable", { statusCode: 503 }),
+				);
+
+				const result = await checkForUpdates({ projectDirs: [tempDir] });
+
+				expect(result.checkFailure?.message).toContain("registry unavailable");
+				expect(result.checkFailure?.resetAt).toEqual(resetAt);
+			});
+
+			it("a network failure has no resetAt", async () => {
+				setupExtension("quarto-ext", "fontawesome", "1.0.0", "quarto-ext/fontawesome");
+				refuseGitHub(new NetworkError("fetch failed"));
+
+				const result = await checkForUpdates({ projectDirs: [tempDir], source: "github" });
+
+				expect(result.checkFailure?.kind).toBe("network");
+				expect(result.checkFailure?.resetAt).toBeUndefined();
+			});
+
+			it("the registry fallback reason keeps resetAt", async () => {
+				setupExtension("quarto-ext", "fontawesome", "1.0.0", "quarto-ext/fontawesome@v1.0.0");
+				refuseGitHub(new RateLimitError("HTTP 403: rate limit exceeded", { statusCode: 403, resetAt }));
+				vi.mocked(fetchRegistry).mockResolvedValue({
+					"quarto-ext/fontawesome": registryEntry("quarto-ext/fontawesome", {
+						latestVersion: "2.0.0",
+						latestTag: "v2.0.0",
+					}),
+				} as never);
+
+				const result = await checkForUpdates({ projectDirs: [tempDir] });
+
+				expect(result.checkedOn).toBe("registry");
+				expect(result.fallbackReason?.resetAt).toEqual(resetAt);
+			});
 		});
 
 		it("reports the GitHub failure when the registry lists no refused extension", async () => {

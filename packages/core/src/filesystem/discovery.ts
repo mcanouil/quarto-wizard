@@ -297,8 +297,9 @@ export function discoverInstalledExtensionsSync(
  *
  * @param projectDir - Project root directory
  * @param extensionId - Extension ID to find
- * @returns InstalledExtension or null if not found
- * @throws ExtensionError when a name without an owner matches several owners
+ * @returns InstalledExtension or null if not found, including a bare name that is not a folder name
+ * @throws ExtensionError when a name without an owner matches several owners,
+ *   or when an owner is given and the owner or the name does not name exactly one folder
  */
 export async function findInstalledExtension(
 	projectDir: string,
@@ -320,7 +321,7 @@ export async function findInstalledExtension(
 		return matches[0] ?? null;
 	}
 
-	const extPath = path.join(getExtensionsDir(projectDir), extensionId.owner, extensionId.name);
+	const extPath = getExtensionInstallPath(projectDir, extensionId);
 
 	if (!(await pathExists(extPath))) {
 		return null;
@@ -336,16 +337,27 @@ export async function findInstalledExtension(
 }
 
 /**
+ * Whether a segment of an extension ID names exactly one folder.
+ */
+function isFolderName(segment: string): boolean {
+	return segment !== "" && segment !== "." && segment !== ".." && !/[\\/]/.test(segment);
+}
+
+/**
  * Get the installation path for an extension.
  *
  * @param projectDir - Project root directory
  * @param extensionId - Extension ID
  * @returns Path where the extension should be installed
+ * @throws ExtensionError when the owner or the name does not name exactly one folder
  */
 export function getExtensionInstallPath(projectDir: string, extensionId: ExtensionId): string {
-	if (extensionId.owner) {
-		return path.join(getExtensionsDir(projectDir), extensionId.owner, extensionId.name);
+	const { owner, name } = extensionId;
+	if (!isFolderName(name) || (owner && !isFolderName(owner))) {
+		throw new ExtensionError(
+			`Invalid extension "${formatExtensionId(extensionId)}": the owner and the name must each be one folder name.`,
+		);
 	}
-	// No owner - install directly under _extensions/name
-	return path.join(getExtensionsDir(projectDir), extensionId.name);
+	const extensionsDir = getExtensionsDir(projectDir);
+	return owner ? path.join(extensionsDir, owner, name) : path.join(extensionsDir, name);
 }

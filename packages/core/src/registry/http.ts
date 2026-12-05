@@ -99,7 +99,25 @@ async function detectRateLimitError(response: Response): Promise<RateLimitError 
 		headers.get("x-ratelimit-remaining") === "0" ||
 		headers.has("retry-after") ||
 		/rate limit/i.test(await response.text().catch(() => ""));
-	return rateLimited ? new RateLimitError(`HTTP ${status}: rate limit exceeded`, { statusCode: status }) : undefined;
+	return rateLimited
+		? new RateLimitError(`HTTP ${status}: rate limit exceeded`, { statusCode: status, resetAt: readResetAt(headers) })
+		: undefined;
+}
+
+/**
+ * Read when a rate limit resets: `x-ratelimit-reset` (Unix seconds) first,
+ * then `retry-after` (seconds from now). Undefined when neither is a number.
+ */
+function readResetAt(headers: Headers): Date | undefined {
+	const reset = Number(headers.get("x-ratelimit-reset"));
+	if (headers.has("x-ratelimit-reset") && Number.isFinite(reset)) {
+		return new Date(reset * 1000);
+	}
+	const retryAfter = Number(headers.get("retry-after"));
+	if (headers.has("retry-after") && Number.isFinite(retryAfter)) {
+		return new Date(Date.now() + retryAfter * 1000);
+	}
+	return undefined;
 }
 
 /**

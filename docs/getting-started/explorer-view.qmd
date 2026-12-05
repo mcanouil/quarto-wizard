@@ -287,6 +287,12 @@ An extension that you installed from a commit stays on that commit and has no up
 To move it, use **Change Update Source**.
 When an extension comes from a subdirectory of a repository, Quarto Wizard compares the installed version with the version in its own `_extension.yml` at the latest tag.
 
+### Update Policy of a Project
+
+A project can limit which updates apply with a `.quarto-wizard.yml` file.
+The view does not show an update that this policy skips, and **Update All** does not install it.
+See [Project Configuration](../reference/project-configuration.qmd).
+
 ### Where Updates Are Checked
 
 The background check looks up each extension on GitHub first, with or without a token.

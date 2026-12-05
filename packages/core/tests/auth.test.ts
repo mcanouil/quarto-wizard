@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { createAuthConfig, getAuthHeaders } from "../src/types/auth.js";
+import { createAuthConfig, getAuthHeaders, resolveEnvToken } from "../src/types/auth.js";
 
 describe("createAuthConfig", () => {
 	const originalEnv = process.env;
@@ -7,6 +7,7 @@ describe("createAuthConfig", () => {
 	beforeEach(() => {
 		process.env = { ...originalEnv };
 		delete process.env["GITHUB_TOKEN"];
+		delete process.env["GH_TOKEN"];
 		delete process.env["QUARTO_WIZARD_TOKEN"];
 	});
 
@@ -43,13 +44,14 @@ describe("createAuthConfig", () => {
 		expect(config.githubToken).toBe("wizard-token");
 	});
 
-	it("prefers GITHUB_TOKEN over QUARTO_WIZARD_TOKEN", () => {
+	it("prefers QUARTO_WIZARD_TOKEN over GH_TOKEN and GITHUB_TOKEN", () => {
 		process.env["GITHUB_TOKEN"] = "github-token";
+		process.env["GH_TOKEN"] = "gh-token";
 		process.env["QUARTO_WIZARD_TOKEN"] = "wizard-token";
 
 		const config = createAuthConfig();
 
-		expect(config.githubToken).toBe("github-token");
+		expect(config.githubToken).toBe("wizard-token");
 	});
 
 	it("prefers provided token over environment", () => {
@@ -149,5 +151,29 @@ describe("getAuthHeaders", () => {
 
 		expect(headers["Authorization"]).toBe("Bearer test-token");
 		expect(headers["X-Custom"]).toBe("value");
+	});
+});
+
+describe("resolveEnvToken", () => {
+	it("prefers QUARTO_WIZARD_TOKEN over GH_TOKEN and GITHUB_TOKEN", () => {
+		const env = { QUARTO_WIZARD_TOKEN: "qw", GH_TOKEN: "gh", GITHUB_TOKEN: "github" };
+
+		expect(resolveEnvToken(env)).toEqual({ token: "qw", source: "QUARTO_WIZARD_TOKEN" });
+	});
+
+	it("uses GH_TOKEN before GITHUB_TOKEN", () => {
+		const env = { GH_TOKEN: "gh", GITHUB_TOKEN: "github" };
+
+		expect(resolveEnvToken(env)).toEqual({ token: "gh", source: "GH_TOKEN" });
+	});
+
+	it("skips empty values", () => {
+		const env = { QUARTO_WIZARD_TOKEN: "", GITHUB_TOKEN: "github" };
+
+		expect(resolveEnvToken(env)).toEqual({ token: "github", source: "GITHUB_TOKEN" });
+	});
+
+	it("returns null when no variable is set", () => {
+		expect(resolveEnvToken({})).toBeNull();
 	});
 });

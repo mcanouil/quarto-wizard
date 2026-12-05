@@ -1,0 +1,99 @@
+---
+title: "Configuration"
+---
+
+The command-line tool reads its settings from several places.
+A place that comes first in the list overrides the places after it:
+
+1. A flag.
+2. An environment variable.
+3. The project file, `.quarto-wizard.yml`. It holds the update policy only.
+4. The user file, `config.yml`.
+5. The default.
+
+Run `qw config list` to see the value of each setting and where it came from.
+
+## User File
+
+The user file is `config.yml` in the folder `quarto-wizard` of your configuration folder.
+
+| System          | Folder                                                                                             |
+| --------------- | -------------------------------------------------------------------------------------------------- |
+| macOS and Linux | `$XDG_CONFIG_HOME/quarto-wizard/`, or `~/.config/quarto-wizard/` when `XDG_CONFIG_HOME` is not set |
+| Windows         | `%APPDATA%\quarto-wizard\`, or `$XDG_CONFIG_HOME\quarto-wizard\` when `XDG_CONFIG_HOME` is set     |
+
+Run `qw config path` to print the exact path.
+
+```yaml
+registry:
+  url: https://example.org/extensions.json
+cache:
+  ttlMinutes: 30
+ask:
+  confirmInstall: ask
+trust:
+  authors:
+    - quarto-ext
+    - mcanouil
+```
+
+| Key                  | Default                    | Meaning                                                                                                 |
+| -------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `registry.url`       | The Quarto Wizard registry | The registry that resolves names and feeds the update fallback.                                         |
+| `cache.ttlMinutes`   | `30`                       | The minutes that the registry cache stays fresh.                                                        |
+| `ask.confirmInstall` | `ask`                      | `ask` confirms `install` in a terminal. `never` skips the confirmation. |
+| `trust.authors`      | none                       | The GitHub owners that you trust.                                                                       |
+
+The tool warns about an unknown key and ignores it.
+It never rewrites this file, so your comments stay.
+
+## Project File
+
+A project can state its update policy in `.quarto-wizard.yml`.
+See [Project Configuration](../reference/project-configuration.qmd) for the keys.
+The file never sets the registry URL, and it never trusts an author.
+A repository must not choose these for you.
+
+## Environment Variables
+
+The tool reads `QUARTO_WIZARD_REGISTRY_URL`, `QUARTO_WIZARD_CACHE_TTL_MINUTES`, `QUARTO_WIZARD_CONFIRM_INSTALL` and `QUARTO_WIZARD_NO_PROMPT`.
+It also reads the token and proxy variables.
+See [Environment Variables](../reference/environment-variables.qmd) for the full list.
+
+Colour follows `NO_COLOR`, `FORCE_COLOR` and `--no-color`.
+The tool decides colour for each stream on its own.
+
+## GitHub Token
+
+The tool needs a GitHub token to raise the rate limit, and to read private repositories.
+It looks for a token in this order:
+
+1. `QUARTO_WIZARD_TOKEN`.
+2. `GH_TOKEN`.
+3. `GITHUB_TOKEN`.
+4. The output of `gh auth token --hostname github.com`, if the GitHub CLI is installed.
+
+The tool never reads a token from a file.
+It looks for a token just before the first network request, so `list`, `config path` and `--version` never run `gh`.
+Without a token, GitHub allows 60 requests an hour.
+`update --recursive` warns about this before it starts.
+
+## Trust
+
+Installing an extension runs code from its author when you render a document.
+So `install`, `use template` and `use brand` ask you to trust the author of a source first.
+The author of a GitHub source is the repository owner.
+For a URL on `github.com` or `raw.githubusercontent.com`, the author is the owner in the path.
+For any other URL, the author is the host.
+A local source needs no trust.
+
+The tool trusts an author in these cases:
+
+- The author is in `trust.authors` of `config.yml`.
+- The author is in `trusted-authors.yml`, in the same folder as `config.yml`. The tool writes this file.
+- You pass `--trust`. The tool trusts the author for that run and saves nothing.
+- You answer the prompt in a terminal. Choose yes once, or yes and remember the author.
+
+For a URL on another host, the prompt offers "once" and "no" only, because remembering a host would trust every URL on it.
+
+`update` does not ask for trust, because it only moves an installed extension to a newer version.

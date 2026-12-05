@@ -58,6 +58,8 @@ export interface DiscoveredProject {
 export interface ProjectDiscoveryOptions {
 	/** Minimatch globs, matched against the relative path with `{ dot: true }`. */
 	excludePatterns?: readonly string[];
+	/** Deepest folder level searched, where the scan root is level 0. Defaults to `PROJECT_FOLDER_MAX_DEPTH`; `Infinity` walks the whole tree. */
+	maxDepth?: number;
 	/** Checked before the walk starts. The walk is synchronous, so an already aborted signal gives an empty result. */
 	signal?: AbortSignal;
 }
@@ -74,6 +76,24 @@ function listSubdirectories(directory: string): string[] {
 
 function hasQuartoConfig(directory: string): boolean {
 	return QUARTO_CONFIG_FILENAMES.some((filename) => fs.existsSync(path.join(directory, filename)));
+}
+
+/**
+ * Find the root of the Quarto project that holds a folder.
+ *
+ * @param startDir - Folder to start from
+ * @returns The nearest folder, `startDir` included, that holds `_quarto.yml` or `_quarto.yaml`, else `startDir` resolved
+ */
+export function findProjectRoot(startDir: string): string {
+	const start = path.resolve(startDir);
+	for (let directory = start; ; directory = path.dirname(directory)) {
+		if (hasQuartoConfig(directory)) {
+			return directory;
+		}
+		if (path.dirname(directory) === directory) {
+			return start;
+		}
+	}
 }
 
 function findEmbeddingParents(rootDir: string, installed: readonly InstalledExtension[]): DiscoveredProject[] {
@@ -137,7 +157,7 @@ export function isEmbeddedInInstalledParent(extensionDir: string, memo = new Map
 /**
  * Find Quarto project folders below a directory.
  *
- * The walk is breadth-first and stops at `PROJECT_FOLDER_MAX_DEPTH`.
+ * The walk is breadth-first and stops at `maxDepth`, `PROJECT_FOLDER_MAX_DEPTH` by default.
  * It does not enter `_extensions`, `.git`, `node_modules`, symbolic links,
  * or folders that match an exclude pattern.
  * A folder is a project when it holds a Quarto configuration or installed extensions.
@@ -148,11 +168,11 @@ export function isEmbeddedInInstalledParent(extensionDir: string, memo = new Map
  * @returns Projects in walk order, the scan root first
  */
 export function discoverProjectDirs(rootDir: string, options: ProjectDiscoveryOptions = {}): DiscoveredProject[] {
-	const { excludePatterns = [], signal } = options;
+	const { excludePatterns = [], maxDepth = PROJECT_FOLDER_MAX_DEPTH, signal } = options;
 	const projects: DiscoveredProject[] = [];
 	let level: string[] = [rootDir];
 
-	for (let depth = 0; depth <= PROJECT_FOLDER_MAX_DEPTH && level.length > 0; depth++) {
+	for (let depth = 0; depth <= maxDepth && level.length > 0; depth++) {
 		const next: string[] = [];
 
 		for (const directory of level) {
@@ -168,7 +188,7 @@ export function discoverProjectDirs(rootDir: string, options: ProjectDiscoveryOp
 				projects.push(...findEmbeddingParents(rootDir, installed));
 			}
 
-			if (depth === PROJECT_FOLDER_MAX_DEPTH) {
+			if (depth === maxDepth) {
 				continue;
 			}
 			for (const name of listSubdirectories(directory)) {

@@ -1,0 +1,213 @@
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { checkbox, confirm, select } from "@inquirer/prompts";
+import { CancellationError, type UseBrandOptions, type UseOptions } from "@quarto-wizard/core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createUseBrandCommand, createUseTemplateCommand, type UseDeps } from "../../src/commands/use";
+import { ExitCode } from "../../src/exitCodes";
+import { run } from "../../src/main";
+import { fakeIO, fakeInterrupt } from "../helpers";
+
+vi.mock("@inquirer/prompts", () => ({
+	confirm: vi.fn(async () => true),
+	checkbox: vi.fn(async () => []),
+	select: vi.fn(async () => "once"),
+}));
+
+const FIXTURES = path.join(__dirname, "..", "fixtures", "sources");
+
+let root: string;
+let project: string;
+
+beforeEach(() => {
+	root = fs.mkdtempSync(path.join(os.tmpdir(), "qw-use-"));
+	project = path.join(root, "project");
+	fs.mkdirSync(project, { recursive: true });
+	fs.writeFileSync(path.join(project, "_quarto.yml"), "project:\n  type: default\n");
+	fs.cpSync(FIXTURES, path.join(root, "sources"), { recursive: true });
+	for (const name of ["HOME", "USERPROFILE", "XDG_CACHE_HOME", "LOCALAPPDATA"]) {
+		vi.stubEnv(name, path.join(root, "home"));
+	}
+	vi.mocked(confirm).mockReset().mockResolvedValue(true);
+	vi.mocked(checkbox).mockReset().mockResolvedValue([]);
+	vi.mocked(select).mockReset().mockResolvedValue("once");
+});
+
+afterEach(() => {
+	vi.unstubAllEnvs();
+	fs.rmSync(root, { recursive: true, force: true });
+});
+
+function env(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+	return { XDG_CONFIG_HOME: path.join(root, "xdg"), GITHUB_TOKEN: "test-token", PATH: "", ...extra };
+}
+
+function terminal() {
+	return fakeIO({ env: env(), cwd: project, stdinIsTTY: true, stderrIsTTY: true });
+}
+
+function pipe() {
+	return fakeIO({ env: env(), cwd: project });
+}
+
+function handlers(deps: Partial<UseDeps> = {}) {
+	return { useTemplate: createUseTemplateCommand(deps), useBrand: createUseBrandCommand(deps) };
+}
+
+function exists(...parts: string[]): boolean {
+	return fs.existsSync(path.join(project, ...parts));
+}
+
+describe("use template", () => {
+	it("copies the --file matches only", async () => {
+		const fake = pipe();
+		const code = await run(["use", "template", "../sources/template", "--file", "*.qmd"], fake.io, handlers());
+		expect(code).toBe(ExitCode.Success);
+		expect(exists("template.qmd")).toBe(true);
+		expect(exists("notes.txt")).toBe(false);
+		expect(fake.stdout()).toContain("template.qmd");
+	});
+
+	it("copies every file with --all-files", async () => {
+		const fake = pipe();
+		expect(await run(["use", "template", "../sources/template", "--all-files"], fake.io, handlers())).toBe(0);
+		expect(exists("template.qmd")).toBe(true);
+		expect(exists("notes.txt")).toBe(true);
+	});
+
+	it("without a TTY and without --file or --all-files exits 3", async () => {
+		const fake = pipe();
+		const code = await run(["use", "template", "../sources/template"], fake.io, handlers());
+		expect(code).toBe(ExitCode.InputNeeded);
+		expect(fake.stderr()).toContain("--file");
+		expect(exists("template.qmd")).toBe(false);
+		expect(exists("_extensions")).toBe(false);
+	});
+
+	it("asks which files to copy in a terminal", async () => {
+		vi.mocked(checkbox).mockResolvedValue(["notes.txt"] as never);
+		const fake = terminal();
+		expect(await run(["use", "template", "../sources/template"], fake.io, handlers())).toBe(0);
+		expect(exists("notes.txt")).toBe(true);
+		expect(exists("template.qmd")).toBe(false);
+	});
+
+	it("--into puts files in that subdirectory", async () => {
+		const fake = pipe();
+		const args = ["use", "template", "../sources/template", "--file", "*.qmd", "--into", "docs"];
+		expect(await run(args, fake.io, handlers())).toBe(0);
+		expect(exists("docs", "template.qmd")).toBe(true);
+		expect(exists("template.qmd")).toBe(false);
+	});
+
+	it("overwrites an existing file only with --yes, and exits 3 without it", async () => {
+		fs.writeFileSync(path.join(project, "template.qmd"), "mine\n");
+		const refused = pipe();
+		const args = ["use", "template", "../sources/template", "--file", "*.qmd"];
+		expect(await run(args, refused.io, handlers())).toBe(ExitCode.InputNeeded);
+		expect(fs.readFileSync(path.join(project, "template.qmd"), "utf8")).toBe("mine\n");
+
+		const accepted = pipe();
+		expect(await run([...args, "--yes"], accepted.io, handlers())).toBe(0);
+		expect(fs.readFileSync(path.join(project, "template.qmd"), "utf8")).toContain("Template");
+		expect(accepted.stdout()).toContain("Overwritten");
+	});
+
+	it("passes --force to core as UseOptions.force", async () => {
+		const fake = vi.fn(async (_source: unknown, _options: UseOptions) => ({
+			install: {} as never,
+			templateFiles: [],
+			skippedFiles: [],
+		}));
+		const io = pipe();
+		const args = ["use", "template", "../sources/template", "--all-files", "--force"];
+		expect(await run(args, io.io, handlers({ use: fake as never }))).toBe(0);
+		expect(fake.mock.calls[0][1].force).toBe(true);
+		expect(fake.mock.calls[0][1].signal).toBe(io.io.interrupt.signal);
+	});
+
+	it("exits 1 when the file picker selects nothing", async () => {
+		const fake = terminal();
+		const code = await run(["use", "template", "../sources/template"], fake.io, handlers());
+		expect(code).toBe(ExitCode.Error);
+		expect(fake.stderr()).toContain("cancelled");
+		expect(exists("_extensions")).toBe(false);
+	});
+
+	it("an aborted signal stops use template and returns 130", async () => {
+		const controller = new AbortController();
+		const interrupt = {
+			...fakeInterrupt(),
+			signal: controller.signal,
+			exitCode: () => (controller.signal.aborted ? 130 : null),
+		};
+		const fake = fakeIO({ env: env(), cwd: project, interrupt });
+		const use = vi.fn(async () => {
+			controller.abort();
+			throw new CancellationError();
+		});
+		const code = await run(
+			["use", "template", "../sources/template", "--all-files"],
+			fake.io,
+			handlers({ use: use as never }),
+		);
+		expect(code).toBe(ExitCode.Interrupted);
+	});
+
+	it("refuses an untrusted GitHub author without a TTY and names --trust", async () => {
+		const fake = pipe();
+		const code = await run(["use", "template", "acme/some-template"], fake.io, handlers({ use: vi.fn() as never }));
+		expect(code).toBe(ExitCode.InputNeeded);
+		expect(fake.stderr()).toContain("--trust");
+	});
+});
+
+describe("use brand", () => {
+	it("copies the brand files", async () => {
+		const fake = pipe();
+		expect(await run(["use", "brand", "../sources/brand"], fake.io, handlers())).toBe(0);
+		expect(exists("_brand", "_brand.yml")).toBe(true);
+	});
+
+	it("keeps extra files without --prune (cleanupExtra returns false)", async () => {
+		const useBrand = vi.fn(async (_source: unknown, options: UseBrandOptions) => {
+			expect(await options.cleanupExtra?.(["_brand/old.png"])).toBe(false);
+			return { success: true, created: [], overwritten: [], skipped: [], cleaned: [], source: "x" };
+		});
+		const fake = pipe();
+		expect(await run(["use", "brand", "../sources/brand"], fake.io, handlers({ useBrand: useBrand as never }))).toBe(0);
+		expect(useBrand).toHaveBeenCalledOnce();
+	});
+
+	it("--prune removes them (cleanupExtra returns true)", async () => {
+		const useBrand = vi.fn(async (_source: unknown, options: UseBrandOptions) => {
+			expect(await options.cleanupExtra?.(["_brand/old.png"])).toBe(true);
+			return { success: true, created: [], overwritten: [], skipped: [], cleaned: ["_brand/old.png"], source: "x" };
+		});
+		const fake = pipe();
+		const args = ["use", "brand", "../sources/brand", "--prune"];
+		expect(await run(args, fake.io, handlers({ useBrand: useBrand as never }))).toBe(0);
+		expect(fake.stdout()).toContain("Removed");
+	});
+
+	it("has no --force option and exits 2 when given it", async () => {
+		const fake = pipe();
+		expect(await run(["use", "brand", "../sources/brand", "--force"], fake.io, handlers())).toBe(ExitCode.Usage);
+	});
+
+	it("checks trust like install", async () => {
+		const fake = pipe();
+		const code = await run(["use", "brand", "acme/some-brand"], fake.io, handlers({ useBrand: vi.fn() as never }));
+		expect(code).toBe(ExitCode.InputNeeded);
+		expect(fake.stderr()).toContain("--trust");
+	});
+
+	it("reports the JSON shape", async () => {
+		const fake = pipe();
+		expect(await run(["--json", "use", "brand", "../sources/brand"], fake.io, handlers())).toBe(0);
+		const json = JSON.parse(fake.stdout());
+		expect(json.brand).toBe("../sources/brand");
+		expect(Object.keys(json.files)).toEqual(["created", "overwritten", "skipped", "removed"]);
+	});
+});

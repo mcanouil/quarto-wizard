@@ -110,7 +110,12 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        node-version: [25.x]
+        node-version: [24.x, 26.x]
+        exclude:
+          - os: windows-latest
+            node-version: 26.x
+          - os: macos-latest
+            node-version: 26.x
     steps:
       # The commit of the event, and not the branch. `actions/checkout` with
       # no `ref` resolves `github.ref`, which is the branch and therefore its
@@ -171,6 +176,28 @@ jobs:
         shell: bash
         run: npm run webpack
 
+      # After "Compile extension", which builds the core `dist` that the CLI
+      # tests import.
+      - name: Lint cli package
+        shell: bash
+        working-directory: packages/cli
+        run: npm run lint:check
+
+      - name: Test cli package
+        shell: bash
+        working-directory: packages/cli
+        run: npm test
+
+      - name: Build cli package
+        shell: bash
+        run: npm run build:cli
+
+      # Loads the production bundle through the launcher on every system of
+      # the matrix, so a bundler fault cannot ship unseen (issue 457).
+      - name: Smoke test cli package
+        shell: bash
+        run: node packages/cli/bin/qw.cjs --version
+
       - name: Run linter
         shell: bash
         run: npm run lint:check
@@ -195,14 +222,14 @@ jobs:
         run: npx vscode-test
 
       # The package holds no native dependency and no `--target`, so one
-      # operating system produces the artefact that all three would.
+      # job produces the artefact that all of them would: Ubuntu on Node 24.
       - name: Build extension
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.node-version == '24.x'
         shell: bash
         run: npx @vscode/vsce package --pre-release --out quarto-wizard.vsix
 
       - name: Upload VSIX as workflow artifact
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.node-version == '24.x'
         uses: actions/upload-artifact@v7
         with:
           name: quarto-wizard-${{ github.sha }}
@@ -247,7 +274,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 25.x
+          node-version: 24.x
 
       - name: Install dependencies
         shell: bash
@@ -285,7 +312,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 25.x
+          node-version: 24.x
 
       - name: Download q2
         shell: bash

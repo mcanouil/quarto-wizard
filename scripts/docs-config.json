@@ -47,6 +47,11 @@
 			"path": "packages/core/src/proxy/config.ts",
 			"section": "Proxy",
 			"id": "proxy"
+		},
+		{
+			"path": "packages/cli/src/config/settings.ts",
+			"section": "Command-Line Tool",
+			"id": "cli"
 		}
 	],
 	"commandGroups": [

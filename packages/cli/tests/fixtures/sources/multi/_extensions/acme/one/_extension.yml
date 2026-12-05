@@ -1,0 +1,6 @@
+title: one
+author: Acme
+version: 1.0.0
+contributes:
+  filters:
+    - one.lua

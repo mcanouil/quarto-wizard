@@ -18,6 +18,7 @@ import {
 	type LocalEdit,
 	type UpdateCheckResult,
 	type UpdateInfo,
+	PROJECT_CONFIG_FILENAME,
 } from "@quarto-wizard/core";
 import { REGISTRY_FETCH_TIMEOUT_MS } from "../constants";
 import { logMessage, showMessageWithLogs } from "../utils/log";
@@ -42,6 +43,7 @@ import {
 	refreshProjectRoots as rediscoverProjectRoots,
 } from "../utils/projectRootsRegistry";
 import { debounce } from "../utils/debounce";
+import { applyProjectPolicies, clearProjectConfigCache } from "../utils/projectConfig";
 import { ProjectVisibility } from "../utils/projectVisibility";
 import { WorkspaceFolderTreeItem, ExtensionTreeItem, SnippetItemTreeItem } from "./extensionTreeItems";
 import { QuartoExtensionTreeDataProvider } from "./extensionTreeDataProvider";
@@ -270,6 +272,21 @@ export class ExtensionsInstalled {
 			}),
 		);
 
+		const reapplyUpdatePolicies = debounce(
+			() => this.treeDataProvider.reapplyUpdatePolicies(view),
+			PROJECT_ROOTS_REFRESH_DEBOUNCE_MS,
+		);
+		const projectConfigWatcher = vscode.workspace.createFileSystemWatcher(`**/${PROJECT_CONFIG_FILENAME}`);
+		const onProjectConfigChanged = () => {
+			clearProjectConfigCache();
+			reapplyUpdatePolicies();
+		};
+		context.subscriptions.push(projectConfigWatcher.onDidCreate(onProjectConfigChanged));
+		context.subscriptions.push(projectConfigWatcher.onDidChange(onProjectConfigChanged));
+		context.subscriptions.push(projectConfigWatcher.onDidDelete(onProjectConfigChanged));
+		context.subscriptions.push(projectConfigWatcher);
+		context.subscriptions.push({ dispose: () => reapplyUpdatePolicies.cancel() });
+
 		const projectFileWatcher = vscode.workspace.createFileSystemWatcher(QUARTO_PROJECT_GLOB);
 		const onProjectFileChanged = (uri: vscode.Uri) => {
 			invalidateProviderCaches(resolveCacheKeyForUri(uri));
@@ -335,6 +352,7 @@ export class ExtensionsInstalled {
 		context.subscriptions.push(
 			vscode.commands.registerCommand("quartoWizard.extensionsInstalled.refresh", () => {
 				invalidateProviderCaches();
+				clearProjectConfigCache();
 				refreshAll();
 			}),
 		);
@@ -439,8 +457,11 @@ export class ExtensionsInstalled {
 					if (!check || token.isCancellationRequested) {
 						return {};
 					}
-					const update = check.updates[0];
-					if (!update || check.checkFailure || check.repositoryFailures.length > 0) {
+					if (check.checkFailure || check.repositoryFailures.length > 0) {
+						return { check };
+					}
+					const update = applyProjectPolicies(check.updates)[0];
+					if (!update) {
 						return { check };
 					}
 					return { check, update, installed: await install(update.target, token) };
@@ -456,6 +477,12 @@ export class ExtensionsInstalled {
 					}
 					if (outcome.check.updates.length === 0) {
 						vscode.window.showInformationMessage(`Extension "${item.label}" is up to date.`);
+						return;
+					}
+					if (!outcome.update) {
+						vscode.window.showInformationMessage(
+							`Extension "${item.label}" has an update that the update policy of the project skips.`,
+						);
 						return;
 					}
 				}
@@ -706,7 +733,9 @@ export class ExtensionsInstalled {
 				if (await reportCheckFailures(check, failureMessage, auth)) {
 					return;
 				}
-				const updates = check.updates.filter(
+				const allowedUpdates = applyProjectPolicies(check.updates);
+				const skippedByPolicy = check.updates.length - allowedUpdates.length;
+				const updates = allowedUpdates.filter(
 					(update) => !this.treeDataProvider.isSelfEmbedded(update.projectDir, update.extension),
 				);
 				const uncheckedCount = check.repositoryFailures.length;
@@ -715,6 +744,10 @@ export class ExtensionsInstalled {
 				if (updates.length === 0) {
 					if (uncheckedCount > 0) {
 						showMessageWithLogs(`Failed to check updates for ${uncheckedRepositories}.`, "warning");
+					} else if (skippedByPolicy > 0) {
+						vscode.window.showInformationMessage(
+							`An update policy skips ${pluralise(skippedByPolicy, "available update")}.`,
+						);
 					} else {
 						vscode.window.showInformationMessage("All extensions are up to date.");
 					}
@@ -784,6 +817,7 @@ export class ExtensionsInstalled {
 					const problems = [
 						...(failedCount > 0 ? [`${failedCount} failed`] : []),
 						...(uncheckedCount > 0 ? [`${uncheckedRepositories} could not be checked`] : []),
+						...(skippedByPolicy > 0 ? [`${pluralise(skippedByPolicy, "update")} skipped by an update policy`] : []),
 						...(cancelled && notAttempted > 0 ? [`cancelled before ${notAttempted} more`] : []),
 					];
 					vscode.window.showInformationMessage(`Updated ${[versions, ...problems].join("; ")}.`);

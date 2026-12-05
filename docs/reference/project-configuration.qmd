@@ -1,0 +1,84 @@
+---
+title: "Project Configuration"
+---
+
+A project can state its update policy in a file named `.quarto-wizard.yml`.
+The update policy is the set of rules that tells which extension updates to apply.
+Quarto Wizard reads the file when it checks for updates.
+The `quarto-extensions-updater` GitHub Action reads the same file, so a repository states its policy one time.
+
+## Where the File Goes
+
+Put `.quarto-wizard.yml` in the folder of the project, next to `_quarto.yml`.
+Quarto Wizard uses the nearest file in the project folder or in a folder above it.
+If a workspace holds more than one Quarto project, each project uses its own nearest file.
+A project in a subfolder can therefore have a policy that is different from the policy of its parent folder.
+
+Quarto Wizard reads the file again when you change, add or delete it in the workspace.
+If the file is in a folder above the workspace, click **Refresh** in the **Extensions Installed** view after you change it.
+
+## Example
+
+```yaml
+update:
+  strategy: minor
+  include: [mcanouil/quarto-iconify]
+  exclude: [quarto-ext/fontawesome]
+  directories: [".", "examples"]
+```
+
+## Keys
+
+| Key                  | Default | Description                                                                                |
+| -------------------- | ------- | ------------------------------------------------------------------------------------------ |
+| `update.strategy`    | `all`   | Which updates apply: `all`, `minor` (minor and patch updates), or `patch` (patch updates). |
+| `update.include`     | `[]`    | When the list is not empty, only these extensions are updated.                             |
+| `update.exclude`     | `[]`    | These extensions are never updated. An entry in `exclude` wins over an entry in `include`. |
+| `update.directories` | `[]`    | Folders that the GitHub Action scans, relative to the file. Quarto Wizard does not use it. |
+
+### Strategy
+
+The strategy compares the version that is installed with the latest version.
+A version with a `v` prefix, such as `v1.2.0`, is compared without the prefix.
+If a version is not a semantic version, for example `1.0` or a commit, only `all` applies the update.
+
+### Include and Exclude
+
+Write each entry as `owner/name`.
+An entry matches the installed extension, for example `mcanouil/iconify`.
+It also matches the repository that the extension came from, for example `mcanouil/quarto-iconify`, because the two names are often different.
+An entry with no slash matches the name of the repository under any owner, and never the name of the installed extension.
+For example, `quarto-iconify` matches `mcanouil/iconify` installed from `mcanouil/quarto-iconify`, but `iconify` does not.
+If you are not sure, write `owner/name`.
+The match ignores case.
+
+## What the File Cannot Hold
+
+A repository that you clone must not change how Quarto Wizard trusts authors or finds extensions.
+For this reason, the file holds the update policy only.
+
+- A `registry` key is ignored, and Quarto Wizard writes a warning in the log.
+  To use a different registry, set `quartoWizard.registry.url` in your settings.
+- A key that starts with `trust` is ignored, and Quarto Wizard writes a warning in the log.
+  A repository cannot trust its own authors.
+- All other unknown keys are ignored, with a warning in the log.
+
+## Errors
+
+If a key has a value that is not correct, Quarto Wizard writes a warning in the log and uses the default for that key.
+An example is `strategy: major`, or `include` written as one string and not as a list.
+
+If the file is not valid YAML, Quarto Wizard shows one warning that names the file.
+It then uses the default policy for all keys until you correct the file.
+An empty file gives the default policy.
+
+## Precedence
+
+The update policy comes from the nearest `.quarto-wizard.yml`.
+When a project has no file, every update applies.
+
+## What Changes in Explorer View
+
+The **Extensions Installed** view does not show an update that the policy skips.
+**Update All** does not install it.
+If you click **Update** on an extension, and the policy skips its update, Quarto Wizard tells you and installs nothing.

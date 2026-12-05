@@ -1,0 +1,74 @@
+---
+title: "Command-Line Tool"
+---
+
+The `quarto-wizard` command installs, updates and removes Quarto extensions from a terminal.
+It is the command-line companion of the Quarto Wizard extension, and both share the same core library.
+Use it in a script, in a continuous integration job, or in any editor.
+
+## Requirements
+
+The tool needs Node.js 24 or newer.
+It does not need Quarto, except for one optional check.
+If an extension declares `quarto-required`, the tool runs `quarto --version` to compare the versions.
+If Quarto is not installed, the tool warns once and goes on.
+
+## Install
+
+Run the tool without installing it:
+
+```bash
+npx quarto-wizard@4 --help
+```
+
+Or install it once:
+
+```bash
+npm install --global quarto-wizard
+```
+
+The package gives you two commands, `quarto-wizard` and its short form `qw`.
+Both do the same thing.
+
+::: {.callout-warning}
+Use `npx quarto-wizard`, not `npx qw`.
+The name `qw` is the name of another npm package, and `npx` downloads that package.
+After a global install, `qw` is safe to use.
+:::
+
+## First Steps
+
+Install an extension in the current project:
+
+```bash
+qw install mcanouil/quarto-iconify
+```
+
+List the installed extensions:
+
+```bash
+qw list
+```
+
+Check for updates without changing anything:
+
+```bash
+qw update --dry-run
+```
+
+## Which Project a Command Uses
+
+A command looks for the project from the current directory.
+It walks up the folders until it finds a folder that holds `_quarto.yml`.
+If it finds none, it uses the current directory.
+Use `-C <dir>` to start in another folder:
+
+```bash
+qw -C path/to/project list
+```
+
+## Next
+
+- [Commands](commands.qmd) lists every command with its flags.
+- [Configuration](configuration.qmd) explains the settings files, the environment variables and trust.
+- [Scripting](scripting.qmd) explains JSON output, exit codes and runs without a terminal.

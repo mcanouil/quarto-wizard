@@ -41,6 +41,43 @@ describe("remove", () => {
 		expect(fs.existsSync(extDir)).toBe(false);
 	});
 
+	it("throws and deletes nothing for an id that resolves outside _extensions", async () => {
+		setupExtension("quarto-ext", "fontawesome");
+		const outside = path.join(tempDir, "foo");
+		fs.mkdirSync(outside);
+		fs.writeFileSync(path.join(outside, "_extension.yml"), "title: Outside\n");
+
+		await expect(remove({ owner: "..", name: "foo" }, { projectDir: tempDir })).rejects.toThrow(
+			'Invalid extension "../foo"',
+		);
+
+		expect(fs.existsSync(path.join(outside, "_extension.yml"))).toBe(true);
+	});
+
+	it("refuses an id whose name is . and keeps the owner folder", async () => {
+		const ownerless = path.join(tempDir, "_extensions", "acme");
+		fs.mkdirSync(ownerless, { recursive: true });
+		fs.writeFileSync(path.join(ownerless, "_extension.yml"), "title: Acme\n");
+
+		await expect(remove({ owner: "acme", name: "." }, { projectDir: tempDir })).rejects.toThrow(
+			'Invalid extension "acme/."',
+		);
+
+		expect(fs.existsSync(path.join(ownerless, "_extension.yml"))).toBe(true);
+	});
+
+	it("refuses the extensions directory itself", async () => {
+		const extDir = setupExtension("quarto-ext", "fontawesome");
+		fs.writeFileSync(path.join(tempDir, "_extensions", "_extension.yml"), "title: Root\n");
+
+		await expect(remove({ owner: "quarto-ext", name: ".." }, { projectDir: tempDir })).rejects.toThrow(
+			'Invalid extension "quarto-ext/.."',
+		);
+
+		expect(fs.existsSync(extDir)).toBe(true);
+		expect(fs.existsSync(path.join(tempDir, "_extensions", "_extension.yml"))).toBe(true);
+	});
+
 	it("should clean up empty owner directory", async () => {
 		setupExtension("single-owner", "only-ext");
 

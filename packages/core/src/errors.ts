@@ -109,7 +109,8 @@ export class NoVersionTagError extends ExtensionError {
 export class AuthenticationError extends QuartoWizardError {
 	constructor(message: string, options?: { cause?: unknown }) {
 		super(message, "AUTH_ERROR", {
-			suggestion: "Provide a GitHub token via GITHUB_TOKEN environment variable or auth option",
+			suggestion:
+				"Provide a GitHub token via the QUARTO_WIZARD_TOKEN, GH_TOKEN or GITHUB_TOKEN environment variable or auth option",
 			cause: options?.cause,
 		});
 		this.name = "AuthenticationError";
@@ -172,9 +173,13 @@ export class SamlSsoError extends NetworkError {
  * {@link NetworkError}.
  */
 export class RateLimitError extends NetworkError {
-	constructor(message: string, options: { statusCode: number; cause?: unknown }) {
+	/** When the limit resets, if GitHub said so in `x-ratelimit-reset` or `retry-after`. */
+	readonly resetAt?: Date;
+
+	constructor(message: string, options: { statusCode: number; resetAt?: Date; cause?: unknown }) {
 		super(message, options);
 		this.name = "RateLimitError";
+		this.resetAt = options.resetAt;
 	}
 }
 
@@ -271,4 +276,13 @@ export function wrapError(error: unknown, context?: string): QuartoWizardError {
 	return new QuartoWizardError(`${contextPrefix}${message}`, "UNKNOWN_ERROR", {
 		cause: error instanceof Error ? error : undefined,
 	});
+}
+
+/**
+ * Throw a CancellationError when the signal has been aborted.
+ */
+export function throwIfCancelled(signal?: AbortSignal): void {
+	if (signal?.aborted) {
+		throw new CancellationError();
+	}
 }

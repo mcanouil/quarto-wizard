@@ -62,4 +62,5 @@ export {
 	type DiscoveredProject,
 	type ProjectDiscoveryOptions,
 	discoverProjectDirs,
+	findProjectRoot,
 } from "./projects.js";

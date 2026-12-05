@@ -14,3 +14,4 @@ website:
             - reference/snippet-specification.qmd
             - reference/environment-variables.qmd
             - reference/install-record.qmd
+            - reference/project-configuration.qmd

@@ -9,7 +9,13 @@ import * as path from "node:path";
 import * as os from "node:os";
 import * as tar from "tar";
 import { ZipArchive } from "archiver";
-import { install, parseInstallSource, formatInstallSource, type InstallSource } from "../../src/operations/install.js";
+import {
+	install,
+	isBareName,
+	parseInstallSource,
+	formatInstallSource,
+	type InstallSource,
+} from "../../src/operations/install.js";
 import { ExtensionError, LocalEditsError } from "../../src/errors.js";
 import {
 	getInstalledState,
@@ -125,8 +131,28 @@ describe("parseInstallSource", () => {
 			expect(result).not.toHaveProperty("subdirectory");
 		});
 
-		it("should throw for invalid format without owner", () => {
-			expect(() => parseInstallSource("fontawesome")).toThrow(/Invalid extension reference/);
+		it("rejects a bare name with code BARE_NAME", () => {
+			expect(() => parseInstallSource("fontawesome")).toThrow(expect.objectContaining({ code: "BARE_NAME" }));
+			expect(() => parseInstallSource("lightbox@v1.0.0")).toThrow(expect.objectContaining({ code: "BARE_NAME" }));
+			expect(() => parseInstallSource(" lightbox")).toThrow(expect.objectContaining({ code: "BARE_NAME" }));
+			expect(() => parseInstallSource("lightbox@feature/x")).toThrow(expect.objectContaining({ code: "BARE_NAME" }));
+		});
+
+		it("keeps the subdirectory of owner/repo/sub/dir", () => {
+			expect(parseInstallSource("owner/repo/sub/dir")).toMatchObject({ type: "github", subdirectory: "sub/dir" });
+		});
+
+		it("does not treat an existing directory without a prefix as local", () => {
+			const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "qw-test-"));
+			const cwd = process.cwd();
+			fs.mkdirSync(path.join(tempDir, "owner", "repo"), { recursive: true });
+			try {
+				process.chdir(tempDir);
+				expect(parseInstallSource("owner/repo").type).toBe("github");
+			} finally {
+				process.chdir(cwd);
+				fs.rmSync(tempDir, { recursive: true, force: true });
+			}
 		});
 	});
 
@@ -171,19 +197,6 @@ describe("parseInstallSource", () => {
 				type: "local",
 				path: "../parent-extension",
 			});
-		});
-
-		it("should detect existing path as local", () => {
-			const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "qw-test-"));
-			try {
-				const result = parseInstallSource(tempDir);
-				expect(result).toEqual({
-					type: "local",
-					path: tempDir,
-				});
-			} finally {
-				fs.rmSync(tempDir, { recursive: true, force: true });
-			}
 		});
 
 		it("should parse file:// URL with absolute path", () => {
@@ -242,44 +255,49 @@ describe("parseInstallSource", () => {
 			});
 		});
 
-		it("should parse bare zip filename as local", () => {
-			const result = parseInstallSource("quarto-test-main.zip");
-			expect(result).toEqual({
-				type: "local",
-				path: "quarto-test-main.zip",
-			});
+		it("rejects ext.zip without a prefix", () => {
+			for (const input of ["ext.zip", "subdirectory/ext.zip", "extension.tar.gz", "path/to/extension.tgz"]) {
+				expect(() => parseInstallSource(input), input).toThrow(/needs a path prefix/);
+			}
 		});
 
-		it("should parse subdirectory zip path as local", () => {
-			const result = parseInstallSource("subdirectory/quarto-test-main.zip");
-			expect(result).toEqual({
-				type: "local",
-				path: "subdirectory/quarto-test-main.zip",
-			});
+		it("asks for a path prefix on a backslash path without one", () => {
+			expect(() => parseInstallSource("vendor\\ext")).toThrow('Local path "vendor\\ext" needs a path prefix');
 		});
 
-		it("should parse bare tar.gz filename as local", () => {
-			const result = parseInstallSource("extension.tar.gz");
-			expect(result).toEqual({
-				type: "local",
-				path: "extension.tar.gz",
-			});
+		it("accepts ./ext.zip", () => {
+			expect(parseInstallSource("./ext.zip")).toEqual({ type: "local", path: "./ext.zip" });
+			expect(parseInstallSource("../dist/ext.tar.gz")).toEqual({ type: "local", path: "../dist/ext.tar.gz" });
 		});
 
-		it("should parse subdirectory tar.gz path as local", () => {
-			const result = parseInstallSource("path/to/extension.tar.gz");
-			expect(result).toEqual({
-				type: "local",
-				path: "path/to/extension.tar.gz",
-			});
+		it("parses .\\ext and ..\\ext as local", () => {
+			expect(parseInstallSource(".\\ext")).toEqual({ type: "local", path: ".\\ext" });
+			expect(parseInstallSource("..\\ext")).toEqual({ type: "local", path: "..\\ext" });
 		});
 
-		it("should parse tgz filename as local", () => {
-			const result = parseInstallSource("extension.tgz");
-			expect(result).toEqual({
-				type: "local",
-				path: "extension.tgz",
-			});
+		it("parses C:\\ext and \\\\server\\share\\ext as local", () => {
+			expect(parseInstallSource("C:\\ext")).toEqual({ type: "local", path: "C:\\ext" });
+			expect(parseInstallSource("\\\\server\\share\\ext")).toEqual({ type: "local", path: "\\\\server\\share\\ext" });
+		});
+
+		it("parses . and .. as local", () => {
+			expect(parseInstallSource(".")).toEqual({ type: "local", path: "." });
+			expect(parseInstallSource("..")).toEqual({ type: "local", path: ".." });
+		});
+	});
+
+	describe("isBareName", () => {
+		it("accepts a single segment with an optional version", () => {
+			expect(isBareName("lightbox")).toBe(true);
+			expect(isBareName("lightbox@v1.0.0")).toBe(true);
+			expect(isBareName("lightbox@feature/x")).toBe(true);
+			expect(isBareName(" lightbox ")).toBe(true);
+		});
+
+		it("refuses paths, owner/repo, archives, . and ..", () => {
+			for (const input of ["owner/repo", "./ext", "ext.zip", ".", "..", "C:\\ext", "a b", ""]) {
+				expect(isBareName(input), input).toBe(false);
+			}
 		});
 	});
 });

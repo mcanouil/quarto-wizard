@@ -768,10 +768,12 @@ suite("Auth Utils Test Suite", () => {
 	suite("getAuthConfig", () => {
 		const ORIGINAL_GITHUB_TOKEN = process.env["GITHUB_TOKEN"];
 		const ORIGINAL_QUARTO_WIZARD_TOKEN = process.env["QUARTO_WIZARD_TOKEN"];
+		const ORIGINAL_GH_TOKEN = process.env["GH_TOKEN"];
 
 		setup(() => {
 			delete process.env["GITHUB_TOKEN"];
 			delete process.env["QUARTO_WIZARD_TOKEN"];
+			delete process.env["GH_TOKEN"];
 		});
 
 		teardown(() => {
@@ -784,6 +786,11 @@ suite("Auth Utils Test Suite", () => {
 				delete process.env["QUARTO_WIZARD_TOKEN"];
 			} else {
 				process.env["QUARTO_WIZARD_TOKEN"] = ORIGINAL_QUARTO_WIZARD_TOKEN;
+			}
+			if (ORIGINAL_GH_TOKEN === undefined) {
+				delete process.env["GH_TOKEN"];
+			} else {
+				process.env["GH_TOKEN"] = ORIGINAL_GH_TOKEN;
 			}
 		});
 

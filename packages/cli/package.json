@@ -1,0 +1,58 @@
+{
+	"name": "quarto-wizard",
+	"displayName": "Quarto Wizard CLI",
+	"description": "Command-line tool to install, update and remove Quarto extensions",
+	"bin": {
+		"quarto-wizard": "bin/qw.cjs",
+		"qw": "bin/qw.cjs"
+	},
+	"files": [
+		"bin",
+		"dist",
+		"README.md"
+	],
+	"scripts": {
+		"build": "webpack -c webpack.config.mjs --mode production",
+		"test": "vitest run",
+		"test:watch": "vitest",
+		"lint": "eslint --fix --cache \"src/**/*.ts\"",
+		"lint:check": "eslint --cache \"src/**/*.ts\""
+	},
+	"keywords": [
+		"quarto",
+		"extension",
+		"cli"
+	],
+	"devDependencies": {
+		"@inquirer/prompts": "^8.8.1",
+		"@quarto-wizard/core": "*",
+		"@types/node": "^26.6.11",
+		"@types/semver": "^7.8.0",
+		"commander": "^15.1.0",
+		"js-yaml": "^5.5.0",
+		"semver": "^7.8.6",
+		"typescript": "^6.0.3",
+		"vitest": "^5.1.2"
+	},
+	"engines": {
+		"node": ">=24"
+	},
+	"author": {
+		"name": "Mickaël CANOUIL",
+		"url": "https://mickael.canouil.fr"
+	},
+	"license": "MIT",
+	"bugs": {
+		"url": "https://github.com/mcanouil/quarto-wizard/issues"
+	},
+	"homepage": "https://m.canouil.dev/quarto-wizard/",
+	"version": "3.6.3",
+	"sponsor": {
+		"url": "https://github.com/sponsors/mcanouil"
+	},
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/mcanouil/quarto-wizard",
+		"directory": "packages/cli"
+	}
+}
