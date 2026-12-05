@@ -9,7 +9,7 @@ import {
 	type InstallStatus,
 	type UseStatus,
 } from "../utils/coreOperations";
-import { notifyInstallStatus, succeeded, untrackedNote } from "../utils/installStatus";
+import { alreadyAtVersionNote, notifyInstallStatus, succeeded, untrackedNote } from "../utils/installStatus";
 import { confirmTrustAuthors, confirmInstall, createTargetSubdirCallback } from "../utils/ask";
 import { createFileSelectionCallback } from "../ui/fileSelectionPicker";
 import { getExtensionsDetails } from "../utils/extensionDetails";
@@ -204,6 +204,9 @@ async function installQuartoExtensions(
 				// Track installation results for user feedback
 				if (succeeded(status)) {
 					installedExtensions.push(selectedExtension.id);
+					if (status.status === "unchanged") {
+						void vscode.window.showInformationMessage(alreadyAtVersionNote(status.id, status.version));
+					}
 					if (status.status === "installed" && status.replacedUntracked) {
 						untracked.push(status.id);
 					}

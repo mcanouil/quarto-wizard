@@ -34,9 +34,7 @@ export function notifyInstallStatus(status: InstallStatus | UseStatus, messages:
 			}
 			return;
 		case "unchanged":
-			void vscode.window.showInformationMessage(
-				`${formatExtensionId(status.id)} is already at version ${status.version}.`,
-			);
+			void vscode.window.showInformationMessage(alreadyAtVersionNote(status.id, status.version));
 			if (messages.success && status.additionalInstalled.length > 0) {
 				void vscode.window.showInformationMessage(messages.success);
 			}
@@ -57,6 +55,17 @@ export function notifyInstallStatus(status: InstallStatus | UseStatus, messages:
 			throw new Error(`Unknown install status: ${JSON.stringify(unknown)}.`);
 		}
 	}
+}
+
+/**
+ * The note for an install that found the extension already at the version it would write.
+ *
+ * @param id - The extension that was left as it was.
+ * @param version - The installed version.
+ * @returns One sentence that names the extension and its version.
+ */
+export function alreadyAtVersionNote(id: ExtensionId, version: string): string {
+	return `${formatExtensionId(id)} is already at version ${version}.`;
 }
 
 /**

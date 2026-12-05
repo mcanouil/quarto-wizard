@@ -10,7 +10,7 @@ import {
 } from "../../commands/installQuartoExtension";
 import type { UseResult } from "@quarto-wizard/core";
 import * as quarto from "../../utils/coreOperations";
-import type { UseStatus } from "../../utils/coreOperations";
+import type { InstallStatus, UseStatus } from "../../utils/coreOperations";
 import { FakeMemento } from "./projectFixtures";
 import { Stubs } from "./stubs";
 import * as extensionsQuickPick from "../../ui/extensionsQuickPick";
@@ -451,6 +451,33 @@ suite("Registry template loop", () => {
 
 	teardown(() => {
 		stubs.restore();
+	});
+
+	test("an install that is already at its version says so", async () => {
+		const infos: string[] = [];
+		stubs.replace(extensionsQuickPick, "showTypeFilterQuickPick", async () => ({ type: "filter", value: null }));
+		stubs.replace(vscode.window, "showInformationMessage", async (message: string) => {
+			infos.push(message);
+			return undefined;
+		});
+		stubs.replace(quarto, "installQuartoExtension", async (extension: string): Promise<InstallStatus> => {
+			const [owner, name] = extension.split("/");
+			return extension === "acme/one"
+				? { status: "unchanged", id: { owner, name }, version: "1.0.0", additionalInstalled: [], additionalFailed: [] }
+				: {
+						status: "installed",
+						id: { owner, name },
+						version: "2.0.0",
+						replacedUntracked: false,
+						additionalInstalled: [],
+						additionalFailed: [],
+					};
+		});
+
+		await installQuartoExtensionFolderCommand(context, "/workspace", false);
+
+		assert.ok(infos.includes("acme/one is already at version 1.0.0."), infos.join("\n"));
+		assert.deepStrictEqual(errors, []);
 	});
 
 	test("a failed template use is listed and the loop goes on", async () => {
