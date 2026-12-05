@@ -461,6 +461,31 @@ suite("Extensions Installed Commands Test Suite", () => {
 		assert.deepStrictEqual(messages, ["Failed to check updates for 2 repositories."]);
 	});
 
+	test("update all counts an unreadable manifest as an extension, not a repository", async () => {
+		const brokenRoot = vscode.Uri.file(fs.mkdtempSync(path.join(os.tmpdir(), "qw-broken-"))).fsPath;
+		try {
+			const brokenDir = path.join(brokenRoot, "_extensions", "acme", "broken");
+			fs.mkdirSync(brokenDir, { recursive: true });
+			fs.writeFileSync(path.join(brokenDir, "_extension.yml"), "title: [\n");
+			setRoots([makeRoot(makeFolder("broken", brokenRoot))]);
+			provider.cache[brokenRoot] = {
+				extensions: {},
+				updates: {},
+				updateCheckFailures: new Set(),
+				parseErrors: new Set(),
+				compatibility: {},
+			};
+			stubNetwork({ repositories: {} });
+
+			await runCommand("updateAll");
+
+			assert.deepStrictEqual(installCalls, []);
+			assert.deepStrictEqual(messages, ["Failed to check updates for 1 extension."]);
+		} finally {
+			fs.rmSync(brokenRoot, { recursive: true, force: true });
+		}
+	});
+
 	test("update all stops without a confirmation when the check is cancelled", async () => {
 		const requests: string[] = [];
 		stubNetwork({ repositories: { "acme/registry-demo": { githubTags: ["v1.3.0"] } }, requests });

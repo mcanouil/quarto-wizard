@@ -35,6 +35,11 @@ The main keys of each command are:
 
 In `update`, each project in `projects` has `updates`, `skipped`, `failed`, `unchecked`, `checkedOn`, `checkFailure` and `fallbackReason`.
 Each update has an `applied` flag, which is false in a dry run.
+Each entry of `unchecked` has a `kind`, `repository` or `extension`, and the fields `repository`, `extension`, `directory` and `message`.
+A `repository` entry names a GitHub repository as `owner/repo` that the check could not reach.
+An `extension` entry names an extension that the check could not reach before it looked up a repository.
+Its `directory` is set when the manifest of the extension cannot be read.
+A field that does not apply is `null`.
 A skipped extension with local changes has the reason `local-edits` and lists its `edits`.
 
 If a command fails, stdout stays empty and stderr holds one JSON object:
