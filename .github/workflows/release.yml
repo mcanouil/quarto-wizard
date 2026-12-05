@@ -182,6 +182,7 @@ jobs:
             CITATION.cff
             package.json
             package-lock.json
+            packages/cli/package.json
             packages/core/package.json
             packages/schema/package.json
             packages/snippets/package.json
@@ -296,6 +297,22 @@ jobs:
           npm pack
           mv quarto-wizard-snippets-*.tgz "${GITHUB_WORKSPACE}/"
 
+      # The bundle reads its version from `packages/cli/package.json`, so a
+      # bump that missed the CLI manifest fails here, before npm, which can
+      # never take back a version it has published.
+      - name: Package command-line tool
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run build:cli
+          SHOWN=$(node packages/cli/bin/qw.cjs --version)
+          SHOWN=${SHOWN%%$'\n'*}
+          if [[ "${SHOWN}" != "quarto-wizard ${VERSION} "* ]]; then
+            echo "::error::The built CLI reports \"${SHOWN}\", and the release is ${VERSION}."
+            exit 1
+          fi
+          npm pack -w packages/cli --pack-destination "${GITHUB_WORKSPACE}"
+
       - name: Generate artifact attestation
         uses: actions/attest-build-provenance@v4
         with:
@@ -304,6 +321,7 @@ jobs:
             ${{ github.workspace }}/quarto-wizard-core-${{ env.VERSION }}.tgz
             ${{ github.workspace }}/quarto-wizard-schema-${{ env.VERSION }}.tgz
             ${{ github.workspace }}/quarto-wizard-snippets-${{ env.VERSION }}.tgz
+            ${{ github.workspace }}/quarto-wizard-${{ env.VERSION }}.tgz
 
       - name: Upload release bundle
         uses: actions/upload-artifact@v7
@@ -314,6 +332,7 @@ jobs:
             quarto-wizard-core-${{ env.VERSION }}.tgz
             quarto-wizard-schema-${{ env.VERSION }}.tgz
             quarto-wizard-snippets-${{ env.VERSION }}.tgz
+            quarto-wizard-${{ env.VERSION }}.tgz
             CHANGELOG-${{ env.VERSION }}.md
           if-no-files-found: error
           retention-days: 30
@@ -345,7 +364,7 @@ jobs:
         with:
           name: release-bundle
 
-      # Drafted here, and published only once both stores have taken the
+      # Drafted here, and published only once every store has taken the
       # version. This repository publishes immutable releases: a published one
       # cannot take an asset, lose one, or give its tag back, and the tag name
       # stays reserved even after the release and the tag are deleted, so a
@@ -367,6 +386,7 @@ jobs:
             "./quarto-wizard-core-${VERSION}.tgz#Quarto Wizard Core (tgz)"
             "./quarto-wizard-schema-${VERSION}.tgz#Quarto Wizard Schema (tgz)"
             "./quarto-wizard-snippets-${VERSION}.tgz#Quarto Wizard Snippets (tgz)"
+            "./quarto-wizard-${VERSION}.tgz#Quarto Wizard CLI (tgz)"
           )
 
           # Reads the state of each asset and not the name alone, because an
@@ -374,7 +394,7 @@ jobs:
           # state that is not `uploaded`, and that is the failure this job is
           # built around. It takes the names from `ASSETS`, so the list that
           # uploads the assets is the same list that every check of them reads,
-          # and a fifth artefact cannot be added to one and forgotten in the
+          # and a new artefact cannot be added to one and forgotten in the
           # other. Reads the release JSON on standard input, and writes the
           # names it did not find.
           missing_assets() {
@@ -425,7 +445,7 @@ jobs:
             # binaries the store serves were not built from. Nothing downstream
             # detects that, so it is refused here.
             if [ "$(jq -r '.isDraft' <<< "${VIEW}")" = true ]; then
-              echo "::error::A draft release ${VERSION} is left from an earlier run. Nothing is published on GitHub, so the version is not spent there. Re-run the failed jobs of the run that left it: that reaches this same draft at the same commit and rebuilds nothing. Dispatch again only when that run is too old for its artefacts, or main has moved, and read the Marketplace and Open VSX first. If either already carries ${VERSION}, release the next patch version, because a dispatch that follows a deletion builds the tip of main and would tag a commit that the published binaries were not built from. If neither carries it, delete the draft with \`gh release delete ${VERSION}\` and dispatch again."
+              echo "::error::A draft release ${VERSION} is left from an earlier run. Nothing is published on GitHub, so the version is not spent there. Re-run the failed jobs of the run that left it: that reaches this same draft at the same commit and rebuilds nothing. Dispatch again only when that run is too old for its artefacts, or main has moved, and read the Marketplace, Open VSX and npm first. If any of them already carries ${VERSION}, release the next patch version, because a dispatch that follows a deletion builds the tip of main and would tag a commit that the published binaries were not built from. If none carries it, delete the draft with \`gh release delete ${VERSION}\` and dispatch again."
               exit 1
             fi
 
@@ -668,19 +688,89 @@ jobs:
             "quarto-wizard-${VERSION}.vsix" \
             --pat "${OPEN_VSX_REGISTRY_TOKEN}"
 
-  # The release flips from draft to published here, after both stores have
+  # Trusted publishing: npm exchanges the OIDC token of this job for a
+  # short-lived publish token, so the repository holds no `NPM_TOKEN`. npm
+  # supports it from 11.5.1. The trusted publisher on npmjs.com names this
+  # workflow file, so a rename breaks the publish.
+  publish-npm:
+    runs-on: ubuntu-latest
+
+    needs: [package, release-github]
+
+    permissions:
+      contents: read
+      id-token: write
+
+    env:
+      VERSION: ${{ needs.package.outputs.version }}
+
+    steps:
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+          registry-url: https://registry.npmjs.org
+
+      - name: Download release bundle
+        uses: actions/download-artifact@v8
+        with:
+          name: release-bundle
+
+      - name: Publish to npm
+        env:
+          TYPE: ${{ github.event.inputs.type }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${VERSION}" ]; then
+            echo "::error::The package job reported no version."
+            exit 1
+          fi
+
+          NPM_VERSION=$(npm --version)
+          if ! printf '%s\n' 11.5.1 "${NPM_VERSION}" | sort -V -C; then
+            echo "::error::Trusted publishing needs npm 11.5.1 or later, and this runner has npm ${NPM_VERSION}."
+            exit 1
+          fi
+
+          # `npm view` exits 1 with `E404` for a version that the registry does
+          # not hold, and with another code when it cannot be read. Only `E404`
+          # reads as "not published", so a network failure ends the step and a
+          # retry never skips the publish by mistake.
+          VIEW_ERROR=$(mktemp)
+          if PUBLISHED=$(npm view "quarto-wizard@${VERSION}" version 2>"${VIEW_ERROR}"); then
+            if [ -n "${PUBLISHED}" ]; then
+              echo "::notice::quarto-wizard@${VERSION} already on npm, skipping."
+              exit 0
+            fi
+          elif ! grep -qF 'code E404' "${VIEW_ERROR}"; then
+            echo "::error::Could not read quarto-wizard@${VERSION} from npm: $(tr '\n' ' ' < "${VIEW_ERROR}")"
+            exit 1
+          fi
+
+          DIST_TAG=latest
+          if [ "${TYPE}" = "pre-release" ]; then
+            DIST_TAG=next
+          fi
+          npm publish "./quarto-wizard-${VERSION}.tgz" \
+            --provenance \
+            --access public \
+            --tag "${DIST_TAG}"
+
+  # The release flips from draft to published here, after every store has
   # taken the version. Publication is what creates the tag and what makes the
-  # release immutable, so it sits after the two steps that are hard to take
+  # release immutable, so it sits after the steps that are hard to take
   # back. Nothing before this point reserves the version number.
   #
-  # Both store jobs read the vsix from the `release-bundle` artifact and not
-  # from the GitHub release, so their dependency on `release-github` orders
-  # them and carries no data. A draft does not hold either of them up.
+  # The store jobs read the vsix and the CLI tarball from the
+  # `release-bundle` artifact and not from the GitHub release, so their
+  # dependency on `release-github` orders them and carries no data. A draft
+  # does not hold any of them up.
   publish-release:
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
-    needs: [package, release-github, publish-marketplace, publish-openvsx]
+    needs: [package, release-github, publish-marketplace, publish-openvsx, publish-npm]
 
     permissions:
       contents: write
@@ -717,7 +807,7 @@ jobs:
           # unreadable release for a published one and skip the publish with a
           # notice, leaving the draft behind and the release never made.
           if ! IS_DRAFT=$(gh release view "${VERSION}" --json isDraft --jq '.isDraft'); then
-            echo "::error::Could not read release ${VERSION}, so the draft was not flipped. Both stores already carry this version. Read the state of the release before dispatching again."
+            echo "::error::Could not read release ${VERSION}, so the draft was not flipped. Every store already carries this version. Read the state of the release before dispatching again."
             exit 1
           fi
           if [ "${IS_DRAFT}" != true ]; then
@@ -733,7 +823,7 @@ jobs:
           # another run of this workflow and not a tag pushed by hand.
           TAG_ERROR=$(mktemp)
           if gh api "repos/${GH_REPO}/git/ref/tags/${VERSION}" >/dev/null 2>"${TAG_ERROR}"; then
-            echo "::error::Tag ${VERSION} appeared while this run was working, so the draft was not published. Both stores already carry this version, and the GitHub release is the only part outstanding. Work out where the tag came from before you touch the draft. A run dispatched again is refused while the tag is there."
+            echo "::error::Tag ${VERSION} appeared while this run was working, so the draft was not published. Every store already carries this version, and the GitHub release is the only part outstanding. Work out where the tag came from before you touch the draft. A run dispatched again is refused while the tag is there."
             exit 1
           elif ! grep -qiF 'Not Found' "${TAG_ERROR}"; then
             echo "::error::Could not read tag ${VERSION}: $(tr '\n' ' ' < "${TAG_ERROR}")"
