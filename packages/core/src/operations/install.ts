@@ -1042,7 +1042,7 @@ export async function planExtensionInstall(
 	projectDir: string,
 	recordData: SourceRecordData,
 	force: boolean,
-	replaceSameVersion = false,
+	replaceSameVersion: boolean,
 ): Promise<ExtensionInstallPlan> {
 	const manifestResult = readManifest(extension.path);
 
@@ -1087,32 +1087,33 @@ export async function planExtensionInstalls(
 	replaceSameVersion: boolean,
 	confirmLocalEdits?: ConfirmLocalEditsCallback,
 ): Promise<ExtensionInstallPlan[]> {
-	const plans: (ExtensionInstallPlan | undefined)[] = [];
-	const edited: { index: number; error: LocalEditsError }[] = [];
-	for (const [index, extension] of extensions.entries()) {
+	const checked: (ExtensionInstallPlan | LocalEditsError)[] = [];
+	for (const extension of extensions) {
 		try {
-			plans.push(await planExtensionInstall(extension, projectDir, recordData, force, replaceSameVersion));
+			checked.push(await planExtensionInstall(extension, projectDir, recordData, force, replaceSameVersion));
 		} catch (error) {
 			if (!(error instanceof LocalEditsError) || !confirmLocalEdits) {
 				throw error;
 			}
-			plans.push(undefined);
-			edited.push({ index, error });
+			checked.push(error);
 		}
 	}
+	const edited = checked.filter((each) => each instanceof LocalEditsError);
 	if (edited.length > 0 && confirmLocalEdits) {
-		const confirmed = await confirmLocalEdits(
-			edited.map(({ error }) => ({ id: error.extensionId, edits: error.edits })),
-		);
-		if (!confirmed) {
+		if (!(await confirmLocalEdits(edited.map((error) => ({ id: error.extensionId, edits: error.edits }))))) {
 			throw new CancellationError();
 		}
-		for (const { index } of edited) {
+	}
+	const plans: ExtensionInstallPlan[] = [];
+	for (const [index, each] of checked.entries()) {
+		if (each instanceof LocalEditsError) {
 			const plan = await planExtensionInstall(extensions[index], projectDir, recordData, true, replaceSameVersion);
-			plans[index] = { ...plan, confirmedReplacement: true };
+			plans.push({ ...plan, confirmedReplacement: true });
+		} else {
+			plans.push(each);
 		}
 	}
-	return plans as ExtensionInstallPlan[];
+	return plans;
 }
 
 /**

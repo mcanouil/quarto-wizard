@@ -1,4 +1,4 @@
-import { formatExtensionId, type ConfirmLocalEditsCallback } from "@quarto-wizard/core";
+import { formatExtensionId, formatLocalEdit, type ConfirmLocalEditsCallback } from "@quarto-wizard/core";
 import type { Decider } from "./decisions";
 import { cancelled, InputNeededError } from "./errors";
 import type { Output } from "./output";
@@ -23,7 +23,7 @@ export function confirmLocalEdits(context: LocalEditsContext, cancelMessage: str
 	return async (edited) => {
 		const described = edited.map(({ id, edits }) => ({
 			name: formatExtensionId(id),
-			files: edits.map((edit) => `${edit.path} (${edit.change})`).join(", "),
+			files: edits.map(formatLocalEdit).join(", "),
 		}));
 		if (!context.interactive) {
 			const list = described.map(({ name, files }) => `${name} (${files})`).join(", ");
