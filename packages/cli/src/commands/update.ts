@@ -74,7 +74,7 @@ interface ProjectReport {
 	checkedOn: "github" | "registry";
 	checkFailure: FailureItem | null;
 	fallbackReason: FailureItem | null;
-	unchecked: { repository: string; message: string }[];
+	unchecked: UncheckedItem[];
 	updates: UpdateItem[];
 	skipped: SkippedItem[];
 	failed: { id: string; error: string }[];
@@ -136,6 +136,39 @@ function createSourceMatcher(value: string): (extension: InstalledExtension) => 
 	};
 }
 
+/** A repository or an extension that the check could not reach. */
+interface UncheckedItem {
+	kind: "repository" | "extension";
+	repository: string | null;
+	extension: string | null;
+	directory: string | null;
+	message: string;
+}
+
+function uncheckedItems(check: UpdateCheckResult): UncheckedItem[] {
+	return [
+		...check.repositoryFailures.map(({ repository, message }): UncheckedItem => ({
+			kind: "repository",
+			repository,
+			extension: null,
+			directory: null,
+			message,
+		})),
+		...check.extensionFailures.map(({ extension, directory, message }): UncheckedItem => ({
+			kind: "extension",
+			repository: null,
+			extension,
+			directory: directory ?? null,
+			message,
+		})),
+	];
+}
+
+function uncheckedName(item: UncheckedItem): string {
+	const name = item.repository ?? item.extension ?? "";
+	return item.directory ? `${name} (${item.directory})` : name;
+}
+
 function failureItem(failure: UpdateCheckFailure | undefined): FailureItem | null {
 	if (!failure) {
 		return null;
@@ -192,7 +225,7 @@ function projectLines(run: ProjectRun, dryRun: boolean, verbose: boolean): strin
 		lines.push(`${label}: ${checkFailureText(report.checkFailure)}`);
 	}
 	for (const item of report.unchecked) {
-		lines.push(`${label}: ${item.repository} not checked: ${item.message}`);
+		lines.push(`${label}: ${uncheckedName(item)} not checked: ${item.message}`);
 	}
 	const failedIds = new Set(report.failed.map((item) => item.id));
 	const skippedIds = new Set(report.skipped.map((item) => item.id));
@@ -221,6 +254,7 @@ function mergeChecks(checks: UpdateCheckResult[]): UpdateCheckResult {
 		checkedOn: checks.some((check) => check.checkedOn === "registry") ? "registry" : "github",
 		updates: checks.flatMap((check) => check.updates),
 		repositoryFailures: checks.flatMap((check) => check.repositoryFailures),
+		extensionFailures: checks.flatMap((check) => check.extensionFailures),
 		checkFailure: checks.find((check) => check.checkFailure)?.checkFailure,
 		fallbackReason: checks.find((check) => check.fallbackReason)?.fallbackReason,
 	};
@@ -397,7 +431,7 @@ export function createUpdateCommand(overrides: Partial<UpdateDeps> = {}): Comman
 							? failureItem(check.checkFailure)
 							: { kind: "error", message: checkError, resetAt: null },
 					fallbackReason: failureItem(check.fallbackReason),
-					unchecked: check.repositoryFailures.map(({ repository, message }) => ({ repository, message })),
+					unchecked: uncheckedItems(check),
 					updates: policy.kept.map(updateItem),
 					skipped: policy.skipped.map(({ update, reason }) => ({
 						id: formatExtensionId(update.extension.id),

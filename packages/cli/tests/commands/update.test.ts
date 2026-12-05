@@ -102,6 +102,7 @@ function fakeCheck(latest: Record<string, string>, extra: Extra = {}) {
 			checkedOn: "github",
 			updates,
 			repositoryFailures: [],
+			extensionFailures: [],
 			...(typeof extra === "function" ? extra(dir) : extra),
 		};
 	});
@@ -432,6 +433,37 @@ describe("update: exit codes", () => {
 		expect(manifestVersion(project, "acme/one")).toBe("1.1.0");
 	});
 
+	it("lists repository and extension failures in unchecked, each with its kind", async () => {
+		writeExtension(project, "acme/one", "1.0.0", "acme/quarto-one@v1.0.0");
+		const broken = path.join(project, "_extensions", "acme", "broken");
+		const check = fakeCheck(
+			{},
+			{
+				repositoryFailures: [{ repository: "acme/quarto-two", message: "not found" }],
+				extensionFailures: [
+					{ extension: "demo", projectDir: project, message: "ambiguous" },
+					{ extension: "acme/broken", projectDir: project, directory: broken, message: "unreadable" },
+				],
+			},
+		);
+
+		const asJson = pipe();
+		expect(await run(["update", "--json"], asJson.io, command({ checkForUpdates: check }))).toBe(
+			ExitCode.PartialFailure,
+		);
+		expect(json(asJson.stdout()).projects[0].unchecked).toEqual([
+			{ kind: "repository", repository: "acme/quarto-two", extension: null, directory: null, message: "not found" },
+			{ kind: "extension", repository: null, extension: "demo", directory: null, message: "ambiguous" },
+			{ kind: "extension", repository: null, extension: "acme/broken", directory: broken, message: "unreadable" },
+		]);
+
+		const plain = pipe();
+		expect(await run(["update"], plain.io, command({ checkForUpdates: check }))).toBe(ExitCode.PartialFailure);
+		expect(plain.stdout()).toContain("acme/quarto-two not checked: not found");
+		expect(plain.stdout()).toContain("demo not checked: ambiguous");
+		expect(plain.stdout()).toContain(`acme/broken (${broken}) not checked: unreadable`);
+	});
+
 	it("a rate-limited check names the reset time", async () => {
 		writeExtension(project, "acme/one", "1.0.0", "acme/quarto-one@v1.0.0");
 		const resetAt = new Date("2030-01-02T03:04:05Z");
@@ -710,7 +742,7 @@ describe("update: interrupts", () => {
 		check.mockImplementationOnce(async (options) => {
 			events.push("check");
 			expect(options.signal).toBe(interrupt.signal);
-			return { checkedOn: "github", updates: [], repositoryFailures: [] };
+			return { checkedOn: "github", updates: [], repositoryFailures: [], extensionFailures: [] };
 		});
 		expect(await run(["update"], pipe(project, { interrupt }).io, command({ checkForUpdates: check }))).toBe(0);
 		expect(events).toEqual(["arm", "check"]);
