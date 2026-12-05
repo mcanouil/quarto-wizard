@@ -269,13 +269,16 @@ jobs:
           envsubst '${WIZARD_VERSION} ${REPO} ${DOCS_URL}' \
             < .github/workflows/assets/install-instructions.md \
             >> "${CHANGELOG}"
-          # Only a stable release is on npm, so a pre-release has no npm install.
-          if [ "${TYPE}" != "pre-release" ]; then
-            # shellcheck disable=SC2016
-            envsubst '${WIZARD_VERSION}' \
-              < .github/workflows/assets/install-instructions-cli.md \
-              >> "${CHANGELOG}"
+          # Only a stable release is on npm, so a pre-release installs from the tarball.
+          if [ "${TYPE}" = "pre-release" ]; then
+            CLI_NOTES=install-instructions-cli-prerelease.md
+          else
+            CLI_NOTES=install-instructions-cli.md
           fi
+          # shellcheck disable=SC2016
+          envsubst '${WIZARD_VERSION} ${REPO}' \
+            < ".github/workflows/assets/${CLI_NOTES}" \
+            >> "${CHANGELOG}"
 
       - name: Package extension
         env:
@@ -723,12 +726,14 @@ jobs:
 
     steps:
       - name: Set up Node.js
+        if: ${{ github.event.inputs.type != 'pre-release' }}
         uses: actions/setup-node@v7
         with:
           node-version: 24.x
           registry-url: https://registry.npmjs.org
 
       - name: Download release bundle
+        if: ${{ github.event.inputs.type != 'pre-release' }}
         uses: actions/download-artifact@v8
         with:
           name: release-bundle
