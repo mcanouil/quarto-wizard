@@ -2,8 +2,9 @@
 title: "Environment Variables"
 ---
 
-Quarto Wizard supports configuration through environment variables.
-These are read automatically when the extension starts.
+Quarto Wizard reads environment variables for authentication, for a proxy and, in the command-line tool, for its settings.
+The extension reads the authentication and proxy variables when it starts.
+The command-line tool reads all of them each time that it runs.
 
 ## Authentication
 
@@ -72,4 +73,28 @@ The `NO_PROXY` variable supports several pattern formats.
 
 ::: {.callout-note}
 CIDR notation (e.g., 192.168.1.0/24) is not supported.
+:::
+
+## Command-Line Tool
+
+Each variable sets one setting of the user configuration file for a single run. A flag overrides a variable, and a variable overrides the user configuration file.
+
+### Variables
+
+| Variable                          | Description                                                                           |
+| --------------------------------- | ------------------------------------------------------------------------------------- |
+| `QUARTO_WIZARD_REGISTRY_URL`      | URL of the extension registry (`registry.url`).                                       |
+| `QUARTO_WIZARD_CACHE_TTL_MINUTES` | Minutes that the registry cache stays fresh (`cache.ttlMinutes`).                     |
+| `QUARTO_WIZARD_CONFIRM_INSTALL`   | `ask` or `never`: whether to confirm an install in a terminal (`ask.confirmInstall`). |
+| `QUARTO_WIZARD_NO_PROMPT`         | Set to anything other than empty, `0` or `false` to never prompt.                     |
+
+### Examples
+
+```bash
+# Never prompt in a script
+export QUARTO_WIZARD_NO_PROMPT=1
+```
+
+::: {.callout-note}
+The command-line tool reads these variables, and the Visual Studio Code extension does not.
 :::

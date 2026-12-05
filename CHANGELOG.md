@@ -32,6 +32,7 @@
 - feat: Refuse to replace an extension with local changes unless you choose Replace anyway, and leave an extension untouched when the same version is installed again. An update still replaces an extension at the same version. (#532)
 - feat: Choose where a GitHub extension updates from, the latest version tag or the default branch. The setting `quartoWizard.install.updateSource` sets the choice for new installs, Update follows the choice saved in the install record, and Change Update Source switches an installed extension. (#533)
 - feat: Read the update policy of a project from `.quarto-wizard.yml`, and hide the updates that it skips in the Extensions Installed view and in Update All. (#560)
+- feat: Add the `quarto-wizard` command-line tool, also available as `qw`, to install, update and remove extensions from a terminal. (#566)
 - feat: Show where the update check looked, in a message at the top of the Extensions Installed view and in the tooltip and details of each extension. Update and Update All now check GitHub when you click them, and install the tag that their messages name.
 - feat: Add a Use Brand link to the welcome message of the Extensions Installed view, next to Install Extensions and Use Template.
 - feat: Add a Detected Projects view, collapsed by default, to show or hide projects, with the `quartoWizard.projectVisibility` setting to share the choice. Extensions that hold other extensions now appear as projects, and those of an installed parent are read-only.

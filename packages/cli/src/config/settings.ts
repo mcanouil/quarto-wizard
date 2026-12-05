@@ -1,3 +1,26 @@
+/**
+ * @title Command-Line Settings
+ * @description Settings of the quarto-wizard command-line tool.
+ *
+ * Each variable sets one setting of the user configuration file for a single run.
+ *
+ * @module settings
+ *
+ * @envvar QUARTO_WIZARD_REGISTRY_URL - URL of the extension registry (`registry.url`).
+ * @envvar QUARTO_WIZARD_CACHE_TTL_MINUTES - Minutes that the registry cache stays fresh (`cache.ttlMinutes`).
+ * @envvar QUARTO_WIZARD_CONFIRM_INSTALL - `ask` or `never`: whether to confirm an install in a terminal (`ask.confirmInstall`).
+ * @envvar QUARTO_WIZARD_NO_PROMPT - Set to anything other than empty, `0` or `false` to never prompt.
+ *
+ * A flag overrides a variable, and a variable overrides the user configuration file.
+ *
+ * @example Never prompt in a script
+ * ```bash
+ * export QUARTO_WIZARD_NO_PROMPT=1
+ * ```
+ *
+ * @note The command-line tool reads these variables, and the Visual Studio Code extension does not.
+ */
+
 import * as fs from "node:fs";
 import {
 	DEFAULT_UPDATE_POLICY,

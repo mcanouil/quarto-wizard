@@ -17,10 +17,14 @@ Or install it once, which gives you two commands, `quarto-wizard` and its short 
 
 ```bash
 npm install --global quarto-wizard
-qw --help
+qw install mcanouil/quarto-iconify
 ```
 
 Use `npx quarto-wizard`, not `npx qw`, because `qw` is the name of another npm package.
+
+## Learn more
+
+The [documentation](https://m.canouil.dev/quarto-wizard/cli/) lists every command, the configuration and the exit codes.
 
 ## Licence
 

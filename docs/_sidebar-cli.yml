@@ -1,0 +1,12 @@
+website:
+  sidebar:
+    - id: cli
+      align: center
+      collapse-level: 2
+      contents:
+        - section: "Command-Line Tool"
+          href: cli/index.qmd
+          contents:
+            - cli/commands.qmd
+            - cli/configuration.qmd
+            - cli/scripting.qmd
