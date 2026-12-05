@@ -17,6 +17,7 @@ import * as extensionsQuickPick from "../../ui/extensionsQuickPick";
 import * as extensionDetails from "../../utils/extensionDetails";
 import * as ask from "../../utils/ask";
 import * as network from "../../utils/network";
+import * as sourcePrompts from "../../utils/sourcePrompts";
 import { ExtensionQuickPickItem } from "../../ui/extensionsQuickPick";
 import * as logUtils from "../../utils/log";
 import * as constants from "../../constants";
@@ -507,6 +508,37 @@ suite("Registry template loop", () => {
 				"2 extensions had no install record, so Quarto Wizard could not check them for local changes: acme/one, acme/two.",
 			],
 		);
+	});
+
+	test("a failed template use from a GitHub reference is reported", async () => {
+		stubs.replace(extensionsQuickPick, "showSourcePicker", async () => ({ type: "github" }));
+		stubs.replace(sourcePrompts, "promptForGitHubReference", async () => "acme/demo");
+		stubs.replace(quarto, "useQuartoExtension", async (): Promise<UseStatus> => ({ status: "failed" }));
+
+		await installQuartoExtensionFolderCommand(context, "/workspace", true);
+
+		assert.deepStrictEqual(errors, ["Failed to use template from acme/demo."]);
+	});
+
+	test("an install from a GitHub reference that is already at its version logs no success", async () => {
+		const logged: string[] = [];
+		stubs.replace(extensionsQuickPick, "showSourcePicker", async () => ({ type: "github" }));
+		stubs.replace(sourcePrompts, "promptForGitHubReference", async () => "acme/demo");
+		stubs.replace(vscode.window, "showInformationMessage", async () => undefined);
+		stubs.replace(logUtils, "logMessage", (message: string) => {
+			logged.push(message);
+		});
+		stubs.replace(quarto, "installQuartoExtension", async (): Promise<InstallStatus> => ({
+			status: "unchanged",
+			id: { owner: "acme", name: "demo" },
+			version: "1.0.0",
+			additionalInstalled: [],
+			additionalFailed: [],
+		}));
+
+		await installQuartoExtensionFolderCommand(context, "/workspace", false);
+
+		assert.ok(!logged.includes("Extension installed successfully."), logged.join("\n"));
 	});
 
 	test("a failed template use is listed and the loop goes on", async () => {

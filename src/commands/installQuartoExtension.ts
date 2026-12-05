@@ -395,7 +395,7 @@ async function installFromSource(
 			}
 
 			const success = template ? "Template used successfully." : "Extension installed successfully.";
-			if (succeeded(status)) {
+			if (status.status === "installed" || status.status === "used") {
 				logMessage(success, "info");
 			}
 			notifyInstallStatus(status, {
