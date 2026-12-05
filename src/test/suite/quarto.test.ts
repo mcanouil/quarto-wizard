@@ -91,13 +91,6 @@ suite("Quarto Utils Test Suite", () => {
 			assert.strictEqual(result, false);
 		});
 
-		test("should refuse force without expectedExtensionId", async () => {
-			await assert.rejects(
-				installQuartoExtension("acme/demo", testWorkspaceDir, { force: true }),
-				/force option needs the expectedExtensionId option/,
-			);
-		});
-
 		test("should attempt installation with valid parameters", async () => {
 			const extensionName = "test-extension";
 
@@ -356,10 +349,12 @@ suite("Quarto Utils Test Suite", () => {
 				test("with local changes shows the warning and Replace anyway forces the replacement", async () => {
 					await installThenEdit();
 					archiveBody = await buildArchive(["demo"], "1.1.0");
+					archiveRequests = [];
 					warningChoice = "Replace anyway";
 
 					const result = await installQuartoExtension("acme/demo", testWorkspaceDir);
 
+					assert.strictEqual(archiveRequests.length, 1);
 					assert.strictEqual(result, true);
 					assert.deepStrictEqual(warnings, [
 						"acme/demo has local changes that a reinstall would remove: _extension.yml (modified).",
@@ -496,6 +491,26 @@ suite("Quarto Utils Test Suite", () => {
 					assert.match(fs.readFileSync(path.join(installedDir, MANIFEST_NAME), "utf8"), /local edit/);
 				});
 
+				test("a cancel while Replace anyway is open returns null and writes nothing", async () => {
+					await installThenEdit();
+					archiveBody = await buildArchive(["demo"], "1.1.0");
+					(vscode.window as { showWarningMessage: unknown }).showWarningMessage = async (message: string) => {
+						warnings.push(message);
+						source.cancel();
+						return "Replace anyway";
+					};
+
+					const result = await installQuartoExtension("acme/demo", testWorkspaceDir, {
+						cancellationToken: source.token,
+					});
+
+					assert.strictEqual(result, null);
+					assert.strictEqual(warnings.length, 1);
+					const manifest = fs.readFileSync(path.join(installedDir, MANIFEST_NAME), "utf8");
+					assert.match(manifest, /version: 1\.0\.0/);
+					assert.match(manifest, /local edit/);
+				});
+
 				test("with local changes in several selected extensions lists every one of them", async () => {
 					archiveBody = await buildArchive(["demo", "other"], "1.0.0");
 					const originalShowQuickPick = vscode.window.showQuickPick;
@@ -519,7 +534,7 @@ suite("Quarto Utils Test Suite", () => {
 					}
 				});
 
-				test("forced at the same version rewrites a clean copy without a warning", async () => {
+				test("reinstalled at the same version rewrites a clean copy without a warning", async () => {
 					archiveBody = await buildArchive(["demo"], "1.0.0");
 					assert.strictEqual(await installQuartoExtension("acme/demo", testWorkspaceDir), true);
 					const manifestPath = path.join(installedDir, MANIFEST_NAME);
@@ -527,7 +542,8 @@ suite("Quarto Utils Test Suite", () => {
 					fs.utimesSync(manifestPath, old, old);
 
 					const result = await installQuartoExtension("acme/demo", testWorkspaceDir, {
-						force: true,
+						replaceSameVersion: true,
+						skipOverwritePrompt: true,
 						expectedExtensionId: { owner: "acme", name: "demo" },
 					});
 
@@ -536,12 +552,13 @@ suite("Quarto Utils Test Suite", () => {
 					assert.ok(fs.statSync(manifestPath).mtime.getTime() > old.getTime());
 				});
 
-				test("forced at the same version resets an edited copy after Replace anyway", async () => {
+				test("reinstalled at the same version resets an edited copy after Replace anyway", async () => {
 					await installThenEdit();
 					warningChoice = "Replace anyway";
 
 					const result = await installQuartoExtension("acme/demo", testWorkspaceDir, {
-						force: true,
+						replaceSameVersion: true,
+						skipOverwritePrompt: true,
 						expectedExtensionId: { owner: "acme", name: "demo" },
 					});
 
@@ -552,12 +569,13 @@ suite("Quarto Utils Test Suite", () => {
 					assert.doesNotMatch(fs.readFileSync(path.join(installedDir, MANIFEST_NAME), "utf8"), /local edit/);
 				});
 
-				test("forced at the same version leaves an edited copy as it is on Cancel", async () => {
+				test("reinstalled at the same version leaves an edited copy as it is on Cancel", async () => {
 					await installThenEdit();
 					warningChoice = "Cancel";
 
 					const result = await installQuartoExtension("acme/demo", testWorkspaceDir, {
-						force: true,
+						replaceSameVersion: true,
+						skipOverwritePrompt: true,
 						expectedExtensionId: { owner: "acme", name: "demo" },
 					});
 
@@ -663,10 +681,12 @@ suite("Quarto Utils Test Suite", () => {
 					test("with local changes shows the warning and Replace anyway forces the replacement", async () => {
 						await installThenEdit();
 						archiveBody = await buildArchive(["demo"], "1.1.0");
+						archiveRequests = [];
 						warningChoice = "Replace anyway";
 
 						const result = await useTemplate();
 
+						assert.strictEqual(archiveRequests.length, 1);
 						assert.notStrictEqual(result, null);
 						assert.deepStrictEqual(warnings, [
 							'Extension "acme/demo" already exists. Overwrite?',

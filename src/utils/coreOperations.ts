@@ -11,9 +11,7 @@ import {
 	createAuthConfig,
 	CancellationError,
 	LocalEditsError,
-	getInstalledState,
 	formatLocalEdit,
-	getExtensionInstallPath,
 	isCancellationError,
 	pluralise,
 	type UseResult,
@@ -26,6 +24,8 @@ import {
 	type DiscoveredExtension,
 	type ExtensionManifest,
 	type LocalEdit,
+	type EditedExtension,
+	type ConfirmLocalEditsCallback,
 	type RemoveResult,
 	type ExtensionId,
 	type InstallTarget,
@@ -87,13 +87,8 @@ export interface InstallOptions {
 	 */
 	localEdits?: "ask" | "skip";
 	/**
-	 * Replace the installed copy even when it is at the same version.
-	 * Needs `expectedExtensionId`: before it writes, a copy with local changes is shown in the Replace anyway dialog.
-	 */
-	force?: boolean;
-	/**
-	 * Replace the installed copy even when it is at the same version, as an update does.
-	 * Unlike `force`, a copy with local changes is still refused, as `localEdits` says.
+	 * Replace the installed copy even when it is at the same version, as an update and a reinstall do.
+	 * A copy with local changes is still handled as `localEdits` says.
 	 */
 	replaceSameVersion?: boolean;
 	/** Receives what the install did, so that the caller can report it. */
@@ -276,14 +271,6 @@ function createConfirmOverwriteCallback(
 const MAX_LISTED_EDITS = 10;
 
 /**
- * An extension that has local changes, with the files that differ.
- */
-interface EditedExtension {
-	id: ExtensionId;
-	edits: LocalEdit[];
-}
-
-/**
  * Writes the files that differ from the install record, at most ten, then the number of the others.
  *
  * @param edits - Differences found in an installed extension
@@ -316,20 +303,6 @@ function formatEditedExtensions(edited: readonly EditedExtension[]): string {
 }
 
 /**
- * Finds which of the extensions have local changes in the project folder.
- */
-function findEditedExtensions(workspaceFolder: string, ids: readonly ExtensionId[]): EditedExtension[] {
-	const edited: EditedExtension[] = [];
-	for (const id of ids) {
-		const state = getInstalledState(getExtensionInstallPath(workspaceFolder, id));
-		if (state.kind === "modified") {
-			edited.push({ id, edits: state.edits });
-		}
-	}
-	return edited;
-}
-
-/**
  * Asks whether to replace extensions that have local changes.
  *
  * @param prefix - Log prefix for messages
@@ -353,70 +326,22 @@ async function confirmReplaceLocalEdits(prefix: string, edited: readonly EditedE
 }
 
 /**
- * Asks whether to replace the extensions after an install refused one of them for its local changes.
- * The dialog lists every extension of `ids` that has local changes, and the refused one.
+ * Creates the callback that core calls once with every extension of the run that has local changes.
  *
  * @param prefix - Log prefix for messages
- * @param workspaceFolder - The project folder
- * @param error - The refusal
- * @param ids - The extensions that the install writes
- * @returns True when the user chose Replace anyway
+ * @param cancellationToken - When cancelled before or during the dialog, the callback refuses
+ * @returns The callback for `confirmLocalEdits`
  */
-async function confirmReplaceAfterRefusal(
+function createConfirmLocalEditsCallback(
 	prefix: string,
-	workspaceFolder: string,
-	error: LocalEditsError,
-	ids: readonly ExtensionId[],
-): Promise<boolean> {
-	const edited = findEditedExtensions(workspaceFolder, ids);
-	if (!edited.some(({ id }) => formatExtensionId(id) === formatExtensionId(error.extensionId))) {
-		edited.unshift({ id: error.extensionId, edits: error.edits });
-	}
-	return confirmReplaceLocalEdits(prefix, edited);
-}
-
-/**
- * Wraps a dialog so that a second call gives the first answer without a new dialog.
- *
- * @param ask - The dialog to show once
- * @returns The wrapped dialog
- */
-function rememberFirstAnswer<TArgs extends unknown[], TResult>(
-	ask: (...args: TArgs) => Promise<TResult>,
-): (...args: TArgs) => Promise<TResult> {
-	let answer: { value: TResult } | undefined;
-	return async (...args: TArgs) => {
-		if (!answer) {
-			answer = { value: await ask(...args) };
-		}
-		return answer.value;
-	};
-}
-
-/**
- * Wraps the extension selection so that a second call gives the first answer without a new quick pick.
- * A retry after Replace anyway then installs the same extensions.
- *
- * @param ask - The selection to ask once
- * @returns The wrapped selection, and the extensions that the user chose
- */
-function rememberExtensionSelection(
-	ask: (candidates: DiscoveredExtension[]) => Promise<DiscoveredExtension[] | null>,
-): {
-	select: (candidates: DiscoveredExtension[]) => Promise<DiscoveredExtension[] | null>;
-	chosenIds: () => ExtensionId[] | undefined;
-} {
-	let chosenIds: ExtensionId[] | undefined;
-	const select = async (candidates: DiscoveredExtension[]) => {
-		if (chosenIds) {
-			const names = chosenIds.map(formatExtensionId);
-			return candidates.filter((candidate) => names.includes(formatExtensionId(candidate.id)));
-		}
-		const chosen = await ask(candidates);
-		chosenIds = chosen?.map((candidate) => candidate.id);
-		return chosen;
-	};
-	return { select, chosenIds: () => chosenIds };
+	cancellationToken: vscode.CancellationToken | undefined,
+): ConfirmLocalEditsCallback {
+	return wrapWithCancellation(
+		async (edited: readonly EditedExtension[]) =>
+			(await confirmReplaceLocalEdits(prefix, edited)) && !cancellationToken?.isCancellationRequested,
+		cancellationToken,
+		false,
+	);
 }
 
 /**
@@ -492,17 +417,11 @@ export async function installQuartoExtension(
 		offerSessionOnNotFound,
 		expectedExtensionId,
 		localEdits = "ask",
-		force = false,
 		replaceSameVersion = false,
 		outcome,
 	} = options;
 	const target = typeof extension === "string" ? undefined : extension;
 	const track = target?.track ?? configuredInstallTrack(workspaceFolder);
-	if (force && !expectedExtensionId) {
-		throw new Error(
-			"The force option needs the expectedExtensionId option, so that local changes are shown before they are replaced.",
-		);
-	}
 
 	const prefix = `[${sourceDisplay ?? (target ? formatInstallSource(target.source) : extension)}]`;
 	logMessage(`${prefix} Installing ...`, "info");
@@ -512,9 +431,7 @@ export async function installQuartoExtension(
 		return false;
 	}
 
-	const { select: selectExtension, chosenIds } = rememberExtensionSelection(
-		wrapWithCancellation(showExtensionSelectionQuickPick, cancellationToken, null),
-	);
+	const selectExtension = wrapWithCancellation(showExtensionSelectionQuickPick, cancellationToken, null);
 	let resolvedSource: string | ParsedInstallSource;
 	if (typeof extension !== "string") {
 		resolvedSource = extension.source;
@@ -522,61 +439,39 @@ export async function installQuartoExtension(
 		resolvedSource = sourceType === "local" ? resolveLocalSourcePath(extension, workspaceFolder) : extension;
 	}
 
-	const runInstall = (
-		source: ParsedInstallSource,
-		signal: AbortSignal,
-		authConfig: AuthConfig | undefined,
-		forceInstall: boolean,
-	) =>
-		install(source, {
-			signal,
-			projectDir: workspaceFolder,
-			auth: authConfig,
-			sourceType,
-			selectExtension,
-			expectedExtensionId,
-			recordSource: target?.recordSource,
-			track,
-			force: forceInstall,
-			replaceSameVersion,
-			confirmOverwrite: createConfirmOverwriteCallback(prefix, forceInstall || (skipOverwritePrompt ?? false)),
-			validateQuartoVersion: createValidateQuartoVersionCallback(prefix),
-			onProgress: (progress) => {
-				logMessage(`${prefix} [${progress.phase}] ${progress.message}`, "debug");
-			},
-		});
-
-	let forceConfirmed = false;
 	const doInstall = async (
 		source: ParsedInstallSource,
 		signal: AbortSignal,
 		authConfig?: AuthConfig,
 	): Promise<boolean | null> => {
-		if (force && localEdits === "ask" && !forceConfirmed) {
-			const edited = expectedExtensionId ? findEditedExtensions(workspaceFolder, [expectedExtensionId]) : [];
-			if (edited.length > 0 && !(await confirmReplaceLocalEdits(prefix, edited))) {
-				return null;
-			}
-			forceConfirmed = true;
-		}
 		let result;
 		try {
-			result = await runInstall(source, signal, authConfig, force);
+			result = await install(source, {
+				signal,
+				projectDir: workspaceFolder,
+				auth: authConfig,
+				sourceType,
+				selectExtension,
+				expectedExtensionId,
+				recordSource: target?.recordSource,
+				track,
+				replaceSameVersion,
+				confirmLocalEdits:
+					localEdits === "ask" ? createConfirmLocalEditsCallback(prefix, cancellationToken) : undefined,
+				confirmOverwrite: createConfirmOverwriteCallback(prefix, skipOverwritePrompt ?? false),
+				validateQuartoVersion: createValidateQuartoVersionCallback(prefix),
+				onProgress: (progress) => {
+					logMessage(`${prefix} [${progress.phase}] ${progress.message}`, "debug");
+				},
+			});
 		} catch (error) {
 			if (!(error instanceof LocalEditsError)) {
 				throw error;
 			}
-			if (localEdits === "skip") {
-				if (outcome) {
-					outcome.localEdits = error;
-				}
-				return null;
+			if (outcome) {
+				outcome.localEdits = error;
 			}
-			const selected = chosenIds() ?? (expectedExtensionId ? [expectedExtensionId] : []);
-			if (!(await confirmReplaceAfterRefusal(prefix, workspaceFolder, error, selected))) {
-				return null;
-			}
-			result = await runInstall(source, signal, authConfig, true);
+			return null;
 		}
 
 		if (result.cancelled) {
@@ -813,30 +708,20 @@ export async function useQuartoExtension(
 		return null;
 	}
 
-	// A retry after Replace anyway gives the same answers, so the dialogs open only once.
-	const wrappedSelectFiles = selectFiles
-		? rememberFirstAnswer(wrapWithCancellation(selectFiles, cancellationToken, null))
-		: undefined;
-	const wrappedSelectTargetSubdir = selectTargetSubdir
-		? rememberFirstAnswer(wrapWithCancellation(selectTargetSubdir, cancellationToken, undefined))
-		: undefined;
-	const { select: wrappedSelectExtension, chosenIds } = rememberExtensionSelection(
-		wrapWithCancellation(showExtensionSelectionQuickPick, cancellationToken, null),
-	);
-	const confirmExtensionOverwrite = rememberFirstAnswer(showExtensionOverwriteConfirmation);
-
-	const runUse = (source: ParsedInstallSource, authConfig: AuthConfig | undefined, force: boolean) =>
-		use(source, {
+	const doUse = async (source: ParsedInstallSource, authConfig?: AuthConfig): Promise<UseResult | null> => {
+		const result = await use(source, {
 			projectDir: workspaceFolder,
-			selectFiles: wrappedSelectFiles,
-			selectTargetSubdir: wrappedSelectTargetSubdir,
+			selectFiles: selectFiles ? wrapWithCancellation(selectFiles, cancellationToken, null) : undefined,
+			selectTargetSubdir: selectTargetSubdir
+				? wrapWithCancellation(selectTargetSubdir, cancellationToken, undefined)
+				: undefined,
 			selectFilesFirst: true,
-			selectExtension: wrappedSelectExtension,
-			confirmExtensionOverwrite,
+			selectExtension: wrapWithCancellation(showExtensionSelectionQuickPick, cancellationToken, null),
+			confirmExtensionOverwrite: showExtensionOverwriteConfirmation,
+			confirmLocalEdits: createConfirmLocalEditsCallback(prefix, cancellationToken),
 			auth: authConfig,
 			sourceType,
 			track: configuredInstallTrack(workspaceFolder),
-			force,
 			onProgress: (progress) => {
 				if (progress.file) {
 					logMessage(`${prefix} [${progress.phase}] ${progress.message} (${progress.file})`, "debug");
@@ -845,20 +730,6 @@ export async function useQuartoExtension(
 				}
 			},
 		});
-
-	const doUse = async (source: ParsedInstallSource, authConfig?: AuthConfig): Promise<UseResult | null> => {
-		let result;
-		try {
-			result = await runUse(source, authConfig, false);
-		} catch (error) {
-			if (!(error instanceof LocalEditsError)) {
-				throw error;
-			}
-			if (!(await confirmReplaceAfterRefusal(prefix, workspaceFolder, error, chosenIds() ?? []))) {
-				return null;
-			}
-			result = await runUse(source, authConfig, true);
-		}
 
 		if (result.cancelled) {
 			logMessage(`${prefix} Template usage cancelled by user.`, "info");

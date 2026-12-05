@@ -519,6 +519,9 @@ describe("use over a locally edited extension", () => {
 		await use({ type: "local", path: templateSource("2.0.0") }, { projectDir, confirmLocalEdits });
 
 		expect(confirmLocalEdits).toHaveBeenCalledTimes(1);
+		expect(confirmLocalEdits).toHaveBeenCalledWith([
+			{ id: { owner: "owner", name: "my-ext" }, edits: [{ path: "test.lua", change: "modified" }] },
+		]);
 		expect(fs.readFileSync(installedLua(), "utf-8")).toBe("-- 2.0.0\n");
 		expect(fs.existsSync(path.join(projectDir, "template.qmd"))).toBe(true);
 	});

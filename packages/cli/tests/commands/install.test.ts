@@ -187,7 +187,7 @@ describe("local edits", () => {
 	it("asks through the core callback, so core installs once", async () => {
 		const edits = [{ path: "demo.lua", change: "modified" as const }];
 		const fake = vi.fn(async (source: InstallSource, options: InstallOptions) => {
-			expect(await options.confirmLocalEdits?.({ owner: "acme", name: "demo" }, edits)).toBe(true);
+			expect(await options.confirmLocalEdits?.([{ id: { owner: "acme", name: "demo" }, edits }])).toBe(true);
 			return fakeResult(source);
 		});
 		const io = terminal();
@@ -206,7 +206,7 @@ describe("local edits", () => {
 		vi.mocked(confirm).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
 		const edits = [{ path: "demo.lua", change: "modified" as const }];
 		const fake = vi.fn(async (source: InstallSource, options: InstallOptions) => {
-			await options.confirmLocalEdits?.({ owner: "acme", name: "demo" }, edits);
+			await options.confirmLocalEdits?.([{ id: { owner: "acme", name: "demo" }, edits }]);
 			return fakeResult(source);
 		});
 		const io = terminal();
@@ -218,11 +218,47 @@ describe("local edits", () => {
 	it("without a terminal the callback stops the run with exit 3 and names --force", async () => {
 		const edits = [{ path: "demo.lua", change: "modified" as const }];
 		const fake = vi.fn(async (source: InstallSource, options: InstallOptions) => {
-			await options.confirmLocalEdits?.({ owner: "acme", name: "demo" }, edits);
+			await options.confirmLocalEdits?.([{ id: { owner: "acme", name: "demo" }, edits }]);
 			return fakeResult(source);
 		});
 		const io = pipe();
 		expect(await run(["install", "../sources/demo"], io.io, command({ install: fake }))).toBe(ExitCode.InputNeeded);
+		expect(io.stderr()).toContain("--force");
+	});
+
+	it("lists every edited extension in one warning and asks once", async () => {
+		const edited = [
+			{ id: { owner: "acme", name: "demo" }, edits: [{ path: "demo.lua", change: "modified" as const }] },
+			{ id: { owner: "acme", name: "other" }, edits: [{ path: "other.lua", change: "deleted" as const }] },
+		];
+		const fake = vi.fn(async (source: InstallSource, options: InstallOptions) => {
+			expect(await options.confirmLocalEdits?.(edited)).toBe(true);
+			return fakeResult(source);
+		});
+		vi.mocked(confirm).mockClear();
+		const io = terminal();
+		expect(await run(["install", "../sources/demo"], io.io, command({ install: fake }))).toBe(ExitCode.Success);
+		expect(io.stderr()).toContain("acme/demo has local changes: demo.lua (modified).");
+		expect(io.stderr()).toContain("acme/other has local changes: other.lua (deleted).");
+		const replaceQuestions = vi
+			.mocked(confirm)
+			.mock.calls.filter(([question]) => question.message.includes("Replace the edited"));
+		expect(replaceQuestions).toHaveLength(1);
+		expect(replaceQuestions[0][0].message).toContain("Replace the edited copies");
+	});
+
+	it("without a terminal names every edited extension and --force", async () => {
+		const edited = [
+			{ id: { owner: "acme", name: "demo" }, edits: [{ path: "demo.lua", change: "modified" as const }] },
+			{ id: { owner: "acme", name: "other" }, edits: [{ path: "other.lua", change: "deleted" as const }] },
+		];
+		const fake = vi.fn(async (source: InstallSource, options: InstallOptions) => {
+			await options.confirmLocalEdits?.(edited);
+			return fakeResult(source);
+		});
+		const io = pipe();
+		expect(await run(["install", "../sources/demo"], io.io, command({ install: fake }))).toBe(ExitCode.InputNeeded);
+		expect(io.stderr()).toContain("acme/demo (demo.lua (modified)); acme/other (other.lua (deleted))");
 		expect(io.stderr()).toContain("--force");
 	});
 

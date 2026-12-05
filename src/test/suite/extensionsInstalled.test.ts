@@ -548,11 +548,11 @@ suite("Extensions Installed Commands Test Suite", () => {
 		assert.match(messages[messages.length - 1], /^Skipped 2 extensions with local changes: /);
 	});
 
-	function recordReplaceRules(): { replaceSameVersion: boolean | undefined; force: boolean | undefined }[] {
-		const rules: { replaceSameVersion: boolean | undefined; force: boolean | undefined }[] = [];
+	function recordReplaceRules(): { replaceSameVersion: boolean | undefined }[] {
+		const rules: { replaceSameVersion: boolean | undefined }[] = [];
 		quartoModule.installQuartoExtension = async (source, workspaceFolder, options = {}) => {
 			installCalls.push({ source: sourceText(source), workspaceFolder, sourceType: options.sourceType });
-			rules.push({ replaceSameVersion: options.replaceSameVersion, force: options.force });
+			rules.push({ replaceSameVersion: options.replaceSameVersion });
 			return true;
 		};
 		return rules;
@@ -564,7 +564,7 @@ suite("Extensions Installed Commands Test Suite", () => {
 
 		await runCommand("update", createItem("acme/github-demo"));
 
-		assert.deepStrictEqual(rules, [{ replaceSameVersion: true, force: undefined }]);
+		assert.deepStrictEqual(rules, [{ replaceSameVersion: true }]);
 	});
 
 	test("update of a URL extension replaces a copy at the same version without forcing", async () => {
@@ -572,7 +572,7 @@ suite("Extensions Installed Commands Test Suite", () => {
 
 		await runCommand("update", createItem("acme/url-demo"));
 
-		assert.deepStrictEqual(rules, [{ replaceSameVersion: true, force: undefined }]);
+		assert.deepStrictEqual(rules, [{ replaceSameVersion: true }]);
 	});
 
 	test("update all replaces copies at the same version without forcing", async () => {
@@ -581,23 +581,15 @@ suite("Extensions Installed Commands Test Suite", () => {
 
 		await runCommand("updateAll");
 
-		assert.deepStrictEqual(rules, [
-			{ replaceSameVersion: true, force: undefined },
-			{ replaceSameVersion: true, force: undefined },
-		]);
+		assert.deepStrictEqual(rules, [{ replaceSameVersion: true }, { replaceSameVersion: true }]);
 	});
 
-	test("reinstall forces the install of the same version", async () => {
-		const forced: (boolean | undefined)[] = [];
-		quartoModule.installQuartoExtension = async (source, workspaceFolder, options = {}) => {
-			installCalls.push({ source: sourceText(source), workspaceFolder, sourceType: options.sourceType });
-			forced.push(options.force);
-			return true;
-		};
+	test("reinstall replaces the same version and leaves local edits to the dialog", async () => {
+		const rules = recordReplaceRules();
 
 		await runCommand("reinstall", createItem("acme/pinned-demo"));
 
-		assert.deepStrictEqual(forced, [true]);
+		assert.deepStrictEqual(rules, [{ replaceSameVersion: true }]);
 	});
 
 	test("update and reinstall of an extension without a recorded source install nothing", async () => {
@@ -799,7 +791,6 @@ suite("Extensions Installed Commands Test Suite", () => {
 			recordSource: string | undefined;
 			track: InstallTrack | undefined;
 			replaceSameVersion: boolean | undefined;
-			force: boolean | undefined;
 			localEdits: string | undefined;
 			expectedId: string | undefined;
 		}[];
@@ -823,7 +814,6 @@ suite("Extensions Installed Commands Test Suite", () => {
 				installs.push({
 					...recordedInstall(source),
 					replaceSameVersion: options.replaceSameVersion,
-					force: options.force,
 					localEdits: options.localEdits,
 					expectedId: options.expectedExtensionId && formatExtensionId(options.expectedExtensionId),
 				});
@@ -875,7 +865,6 @@ suite("Extensions Installed Commands Test Suite", () => {
 					recordSource: SWITCH_ID,
 					track: "branch",
 					replaceSameVersion: true,
-					force: undefined,
 					localEdits: undefined,
 					expectedId: SWITCH_ID,
 				},
@@ -987,7 +976,6 @@ suite("Extensions Installed Commands Test Suite", () => {
 			await runCommand("changeUpdateSource", await switchItem(SWITCH_ID, { track: "tag" }));
 
 			assert.strictEqual(installs[0].localEdits, undefined);
-			assert.strictEqual(installs[0].force, undefined);
 			assert.strictEqual(installs[0].replaceSameVersion, true);
 		});
 

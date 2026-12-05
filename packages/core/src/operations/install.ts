@@ -89,10 +89,19 @@ export type ExtensionSelectionCallback = (extensions: DiscoveredExtension[]) => 
 export type ConfirmOverwriteCallback = (extension: DiscoveredExtension) => Promise<boolean>;
 
 /**
- * Callback that asks whether an installed copy with local changes may be replaced.
- * Return true to replace it and discard the changes, false to cancel.
+ * An installed extension with local changes, and the changes.
  */
-export type ConfirmLocalEditsCallback = (id: ExtensionId, edits: LocalEdit[]) => Promise<boolean>;
+export interface EditedExtension {
+	id: ExtensionId;
+	edits: LocalEdit[];
+}
+
+/**
+ * Callback that asks whether installed copies with local changes may be replaced.
+ * It is called once with every edited extension of the run.
+ * Return true to replace them all and discard the changes, false to cancel.
+ */
+export type ConfirmLocalEditsCallback = (edited: readonly EditedExtension[]) => Promise<boolean>;
 
 /**
  * Callback for validating Quarto version requirement.
@@ -119,7 +128,8 @@ export interface InstallOptions extends RegistryOptions {
 	 */
 	force?: boolean;
 	/**
-	 * Ask before an installed copy with local changes is replaced, instead of refusing it.
+	 * Ask before installed copies with local changes are replaced, instead of refusing them.
+	 * It is called once, with every edited extension of the selection.
 	 * Without it, `install` throws `LocalEditsError`. `force` skips the question.
 	 * A refusal throws `CancellationError`, and nothing is written.
 	 */
@@ -626,19 +636,14 @@ export async function install(source: InstallSource, options: InstallOptions): P
 		}
 
 		// Every selected extension is checked before the first is written, so a refusal writes nothing.
-		const plans: ExtensionInstallPlan[] = [];
-		for (const selected of selectedExtensions) {
-			plans.push(
-				await planExtensionInstall(
-					selected,
-					projectDir,
-					recordData,
-					force,
-					replaceSameVersion,
-					options.confirmLocalEdits,
-				),
-			);
-		}
+		const plans = await planExtensionInstalls(
+			selectedExtensions,
+			projectDir,
+			recordData,
+			force,
+			replaceSameVersion,
+			options.confirmLocalEdits,
+		);
 
 		const primary = await installPlannedExtension(plans[0], recordData, onProgress, options.confirmOverwrite);
 		if (primary.cancelled) {
@@ -1015,6 +1020,8 @@ export interface ExtensionInstallPlan {
 	alreadyExists: boolean;
 	/** What the install does to the installed copy. */
 	replacement: Replacement;
+	/** Set when `confirmLocalEdits` accepted the replacement, so `confirmOverwrite` is not asked again. */
+	confirmedReplacement?: boolean;
 }
 
 /**
@@ -1027,18 +1034,15 @@ export interface ExtensionInstallPlan {
  * @param recordData - Data of the install record to write
  * @param force - Whether to replace an installed copy that has local changes or is at the same version
  * @param replaceSameVersion - Whether to replace an installed copy at the same version that has no local changes
- * @param confirmLocalEdits - Asked before a copy with local changes is replaced, instead of refusing it
  * @returns The plan to pass to `installPlannedExtension`
- * @throws LocalEditsError when the installed copy has local changes, and neither `force` nor `confirmLocalEdits` is set
- * @throws CancellationError when `confirmLocalEdits` refuses
+ * @throws LocalEditsError when the installed copy has local changes and `force` is not set
  */
 export async function planExtensionInstall(
 	extension: DiscoveredExtension,
 	projectDir: string,
 	recordData: SourceRecordData,
 	force: boolean,
-	replaceSameVersion = false,
-	confirmLocalEdits?: ConfirmLocalEditsCallback,
+	replaceSameVersion: boolean,
 ): Promise<ExtensionInstallPlan> {
 	const manifestResult = readManifest(extension.path);
 
@@ -1048,29 +1052,68 @@ export async function planExtensionInstall(
 
 	const targetDir = getExtensionInstallPath(projectDir, extension.id);
 	const alreadyExists = await pathExists(targetDir);
-	const check = (forced: boolean): Replacement =>
-		checkReplacement(
-			targetDir,
-			alreadyExists,
-			extension.id,
-			manifestResult.manifest,
-			recordData,
-			forced,
-			replaceSameVersion,
-		);
-	let replacement: Replacement;
-	try {
-		replacement = check(force);
-	} catch (error) {
-		if (!(error instanceof LocalEditsError) || !confirmLocalEdits) {
-			throw error;
+	const replacement = checkReplacement(
+		targetDir,
+		alreadyExists,
+		extension.id,
+		manifestResult.manifest,
+		recordData,
+		force,
+		replaceSameVersion,
+	);
+	return { extension, manifestResult, targetDir, alreadyExists, replacement };
+}
+
+/**
+ * Check every extension of a selection for installation without writing anything.
+ *
+ * The extensions with local changes are collected, and `confirmLocalEdits` is asked once about all of them.
+ *
+ * @param extensions - The selected extensions, in the order to install them
+ * @param projectDir - Project directory to install to
+ * @param recordData - Data of the install record to write
+ * @param force - Whether to replace installed copies that have local changes or are at the same version
+ * @param replaceSameVersion - Whether to replace installed copies at the same version that have no local changes
+ * @param confirmLocalEdits - Asked once before copies with local changes are replaced, instead of refusing them
+ * @returns The plans, in the order of `extensions`
+ * @throws LocalEditsError for the first edited copy, when neither `force` nor `confirmLocalEdits` is set
+ * @throws CancellationError when `confirmLocalEdits` refuses
+ */
+export async function planExtensionInstalls(
+	extensions: readonly DiscoveredExtension[],
+	projectDir: string,
+	recordData: SourceRecordData,
+	force: boolean,
+	replaceSameVersion: boolean,
+	confirmLocalEdits?: ConfirmLocalEditsCallback,
+): Promise<ExtensionInstallPlan[]> {
+	const checked: (ExtensionInstallPlan | LocalEditsError)[] = [];
+	for (const extension of extensions) {
+		try {
+			checked.push(await planExtensionInstall(extension, projectDir, recordData, force, replaceSameVersion));
+		} catch (error) {
+			if (!(error instanceof LocalEditsError) || !confirmLocalEdits) {
+				throw error;
+			}
+			checked.push(error);
 		}
-		if (!(await confirmLocalEdits(extension.id, error.edits))) {
+	}
+	const edited = checked.filter((each) => each instanceof LocalEditsError);
+	if (edited.length > 0 && confirmLocalEdits) {
+		if (!(await confirmLocalEdits(edited.map((error) => ({ id: error.extensionId, edits: error.edits }))))) {
 			throw new CancellationError();
 		}
-		replacement = check(true);
 	}
-	return { extension, manifestResult, targetDir, alreadyExists, replacement };
+	const plans: ExtensionInstallPlan[] = [];
+	for (const [index, each] of checked.entries()) {
+		if (each instanceof LocalEditsError) {
+			const plan = await planExtensionInstall(extensions[index], projectDir, recordData, true, replaceSameVersion);
+			plans.push({ ...plan, confirmedReplacement: true });
+		} else {
+			plans.push(each);
+		}
+	}
+	return plans;
 }
 
 /**
@@ -1106,7 +1149,7 @@ export async function installPlannedExtension(
 	onProgress?: InstallProgressCallback,
 	confirmOverwrite?: ConfirmOverwriteCallback,
 ): Promise<InstallResult> {
-	const { extension, manifestResult, targetDir, alreadyExists, replacement } = plan;
+	const { extension, manifestResult, targetDir, alreadyExists, replacement, confirmedReplacement } = plan;
 	const extensionId: ExtensionId = extension.id;
 
 	if (replacement.action === "unchanged") {
@@ -1129,7 +1172,7 @@ export async function installPlannedExtension(
 	let previousKeys: Record<string, unknown> | undefined;
 	if (alreadyExists) {
 		// If confirmOverwrite callback is provided, ask for confirmation
-		if (confirmOverwrite) {
+		if (confirmOverwrite && !confirmedReplacement) {
 			const proceed = await confirmOverwrite(extension);
 			if (!proceed) {
 				// User cancelled overwrite

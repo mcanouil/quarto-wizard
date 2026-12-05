@@ -133,7 +133,7 @@ describe("use template", () => {
 
 	it("exits 3 and names --force when a locally edited extension would be replaced", async () => {
 		const fake = vi.fn(async (_source: unknown, options: UseOptions) => {
-			await options.confirmLocalEdits?.(edited, edits);
+			await options.confirmLocalEdits?.([{ id: edited, edits }]);
 			return done;
 		});
 		const refused = pipe();
@@ -145,7 +145,7 @@ describe("use template", () => {
 
 	it("asks in a terminal through the core callback, and core runs once", async () => {
 		const fake = vi.fn(async (_source: unknown, options: UseOptions) => {
-			expect(await options.confirmLocalEdits?.(edited, edits)).toBe(true);
+			expect(await options.confirmLocalEdits?.([{ id: edited, edits }])).toBe(true);
 			return done;
 		});
 		const args = ["use", "template", "../sources/template", "--all-files"];
@@ -157,7 +157,7 @@ describe("use template", () => {
 	it("a refused replacement cancels the template copy and exits 1", async () => {
 		vi.mocked(confirm).mockResolvedValue(false);
 		const fake = vi.fn(async (_source: unknown, options: UseOptions) => {
-			await options.confirmLocalEdits?.(edited, edits);
+			await options.confirmLocalEdits?.([{ id: edited, edits }]);
 			return done;
 		});
 		const io = terminal();

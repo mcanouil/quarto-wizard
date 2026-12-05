@@ -18,13 +18,12 @@ import { isInside, pathExists } from "../filesystem/walk.js";
 import {
 	install,
 	installPlannedExtension,
-	planExtensionInstall,
+	planExtensionInstalls,
 	parseInstallSource,
 	applySourceOwner,
 	selectExtensionsFromSource,
 	type InstallSource,
 	type InstallResult,
-	type ExtensionInstallPlan,
 	type ExtensionSelectionCallback,
 	type ConfirmLocalEditsCallback,
 } from "./install.js";
@@ -242,7 +241,8 @@ export interface UseOptions {
 	 */
 	force?: boolean;
 	/**
-	 * Ask before an installed extension with local changes is replaced, instead of refusing it.
+	 * Ask before installed extensions with local changes are replaced, instead of refusing them.
+	 * It is called once, with every edited extension of the selection.
 	 * Without it, `use` throws `LocalEditsError`. `force` skips the question.
 	 * A refusal throws `CancellationError`, and nothing is written.
 	 */
@@ -528,19 +528,14 @@ async function twoPhaseUse(source: InstallSource, options: UseOptions): Promise<
 			onProgress?.({ phase: "installing", message: "Installing extension(s)..." });
 
 			// Every extension is checked before the first is written, so a refusal writes nothing.
-			const plans: ExtensionInstallPlan[] = [];
-			for (const ext of extensionsToInstall) {
-				plans.push(
-					await planExtensionInstall(
-						ext,
-						projectDir,
-						recordData,
-						options.force ?? false,
-						false,
-						options.confirmLocalEdits,
-					),
-				);
-			}
+			const plans = await planExtensionInstalls(
+				extensionsToInstall,
+				projectDir,
+				recordData,
+				options.force ?? false,
+				false,
+				options.confirmLocalEdits,
+			);
 
 			for (const plan of plans) {
 				throwIfCancelled(signal);
