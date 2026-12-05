@@ -69,7 +69,7 @@ For `update`, the first matching rule wins:
 1. `130` or `143` if a signal arrived.
 2. `2` or `1` for a usage error, or an error before any project was checked.
 3. `1` if the check failed for every project, or every write failed.
-4. `4` if some failed and others succeeded. A check failure next to a success counts as a partial failure.
+4. `4` if some failed and others succeeded, or if an update was skipped because the installed copy has local changes. A check failure next to a success counts as a partial failure.
 5. `10` for `--dry-run` when nothing failed and an update is available.
 6. `0`.
 

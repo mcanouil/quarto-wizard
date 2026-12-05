@@ -84,6 +84,8 @@ interface RunTotals {
 	pending: number;
 	updated: number;
 	failed: number;
+	/** Updates that were skipped because the installed copy has local edits. */
+	skippedForEdits: number;
 }
 
 interface ProjectRun {
@@ -255,15 +257,15 @@ function policyInvalidRun(label: string, dir: string, config: ProjectConfig): Pr
 
 /**
  * The exit code of a finished run, first match wins:
- * every check or every write failed is 1, a failure next to a success is 4,
+ * every check or every write failed is 1, a failure or an update skipped for local edits is 4,
  * a dry run with updates is 10, and anything else is 0.
  */
 function exitCodeOf(reports: ProjectReport[], dryRun: boolean, totals: RunTotals): number {
 	const checkFailures = reports.filter((report) => report.checkFailure).length;
 	const unchecked = reports.reduce((sum, report) => sum + report.unchecked.length, 0);
-	const { pending: available, updated: written, failed: writeFailures } = totals;
+	const { pending: available, updated: written, failed: writeFailures, skippedForEdits } = totals;
 
-	if (checkFailures === 0 && unchecked === 0 && writeFailures === 0) {
+	if (checkFailures === 0 && unchecked === 0 && writeFailures === 0 && skippedForEdits === 0) {
 		return dryRun && available > 0 ? ExitCode.UpdatesAvailable : ExitCode.Success;
 	}
 	if (reports.length > 0 && checkFailures === reports.length) {
@@ -471,6 +473,10 @@ export function createUpdateCommand(overrides: Partial<UpdateDeps> = {}): Comman
 			pending,
 			updated: reports.reduce((sum, report) => sum + report.updates.filter((item) => item.applied).length, 0),
 			failed: reports.reduce((sum, report) => sum + report.failed.length, 0),
+			skippedForEdits: reports.reduce(
+				(sum, report) => sum + report.skipped.filter((item) => item.reason === "local-edits").length,
+				0,
+			),
 		};
 		output.result(
 			{
