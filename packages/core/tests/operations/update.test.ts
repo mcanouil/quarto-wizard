@@ -595,7 +595,7 @@ describe("checkForUpdates", () => {
 			expect(fetchRegistry).toHaveBeenCalledTimes(1);
 		});
 
-		it("reports an extension whose manifest cannot be read as a repository failure", async () => {
+		it("reports an extension whose manifest cannot be read as an extension failure", async () => {
 			setupExtension("quarto-ext", "fontawesome", "1.0.0", "quarto-ext/fontawesome@v1.0.0");
 			const brokenDir = path.join(tempDir, "_extensions", "acme", "demo");
 			fs.mkdirSync(brokenDir, { recursive: true });
@@ -610,9 +610,11 @@ describe("checkForUpdates", () => {
 			const result = await checkForUpdates({ projectDirs: [tempDir] });
 
 			expect(result.updates.map((u) => u.extension.id.name)).toEqual(["fontawesome"]);
-			expect(result.repositoryFailures).toHaveLength(1);
-			expect(result.repositoryFailures[0].repository).toBe("acme/demo");
-			expect(result.repositoryFailures[0].message).toMatch(/manifest.*cannot be read/i);
+			expect(result.repositoryFailures).toEqual([]);
+			expect(result.extensionFailures).toHaveLength(1);
+			expect(result.extensionFailures[0].extension).toBe("acme/demo");
+			expect(result.extensionFailures[0].projectDir).toBe(tempDir);
+			expect(result.extensionFailures[0].message).toMatch(/manifest.*cannot be read/i);
 		});
 
 		it("reports a lone extension whose manifest cannot be read", async () => {
@@ -623,7 +625,7 @@ describe("checkForUpdates", () => {
 			const result = await checkForUpdates({ projectDirs: [tempDir] });
 
 			expect(result.updates).toEqual([]);
-			expect(result.repositoryFailures.map((f) => f.repository)).toEqual(["acme/demo"]);
+			expect(result.extensionFailures.map((f) => f.extension)).toEqual(["acme/demo"]);
 		});
 
 		it("names the folder of each unreadable manifest, also without an owner", async () => {
@@ -642,9 +644,10 @@ describe("checkForUpdates", () => {
 
 			try {
 				const result = await checkForUpdates({ projectDirs: [tempDir, other] });
-				const messages = result.repositoryFailures.map((f) => f.message);
+				const messages = result.extensionFailures.map((f) => f.message);
 
-				expect(result.repositoryFailures.map((f) => f.repository).sort()).toEqual(["acme/demo", "acme/demo", "loose"]);
+				expect(result.extensionFailures.map((f) => f.extension).sort()).toEqual(["acme/demo", "acme/demo", "loose"]);
+				expect(result.repositoryFailures).toEqual([]);
 				expect(messages.some((m) => m.includes(twinHere))).toBe(true);
 				expect(messages.some((m) => m.includes(twin))).toBe(true);
 				expect(messages.some((m) => m.includes(ownerless))).toBe(true);
@@ -659,16 +662,17 @@ describe("checkForUpdates", () => {
 			const result = await checkForUpdates({ projectDirs: [tempDir] });
 
 			expect(result.repositoryFailures).toEqual([]);
+			expect(result.extensionFailures).toEqual([]);
 		});
 
-		it("gives the folder of an unreadable manifest apart from the repository", async () => {
+		it("gives the folder of an unreadable manifest apart from the extension id", async () => {
 			const broken = path.join(tempDir, "_extensions", "acme", "demo");
 			fs.mkdirSync(broken, { recursive: true });
 			fs.writeFileSync(path.join(broken, "_extension.yml"), "title: [\n");
 
 			const result = await checkForUpdates({ projectDirs: [tempDir] });
 
-			expect(result.repositoryFailures[0].directory).toBe(broken);
+			expect(result.extensionFailures[0].directory).toBe(broken);
 		});
 
 		it("never looks up a subdirectory or named-branch source in the registry", async () => {
@@ -2021,9 +2025,38 @@ describe("checkForUpdates", () => {
 
 			expect(result.checkFailure).toBeUndefined();
 			expect(result.updates).toEqual([]);
-			expect(result.repositoryFailures).toEqual([
-				{ repository: "demo", message: 'Extension name "demo" is ambiguous: acme/demo, beta/demo.' },
+			expect(result.repositoryFailures).toEqual([]);
+			expect(result.extensionFailures).toEqual([
+				{
+					extension: "demo",
+					projectDir: tempDir,
+					message: 'Extension name "demo" is ambiguous: acme/demo, beta/demo.',
+				},
 			]);
+		});
+
+		it("reports the same ambiguous target in two projects as two extension failures", async () => {
+			const other = fs.mkdtempSync(path.join(os.tmpdir(), "qw-update-other-"));
+			try {
+				for (const dir of [tempDir, other]) {
+					setupExtension("acme", "demo", "1.0.0", "acme/demo@v1.0.0", "github", dir);
+					setupExtension("beta", "demo", "1.0.0", "beta/demo@v1.0.0", "github", dir);
+				}
+
+				const result = await checkForUpdates({
+					projectDirs: [tempDir, other],
+					extension: { owner: null, name: "demo" },
+					auth: TOKEN,
+				});
+
+				expect(result.repositoryFailures).toEqual([]);
+				expect(result.extensionFailures.map((f) => [f.extension, f.projectDir, f.directory])).toEqual([
+					["demo", tempDir, undefined],
+					["demo", other, undefined],
+				]);
+			} finally {
+				fs.rmSync(other, { recursive: true, force: true });
+			}
 		});
 
 		it("reports a denied 403 as a repository failure and keeps the other results", async () => {
