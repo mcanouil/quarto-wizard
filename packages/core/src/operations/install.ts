@@ -1020,6 +1020,8 @@ export interface ExtensionInstallPlan {
 	alreadyExists: boolean;
 	/** What the install does to the installed copy. */
 	replacement: Replacement;
+	/** Set when `confirmLocalEdits` accepted the replacement, so `confirmOverwrite` is not asked again. */
+	confirmedReplacement?: boolean;
 }
 
 /**
@@ -1106,7 +1108,8 @@ export async function planExtensionInstalls(
 			throw new CancellationError();
 		}
 		for (const { index } of edited) {
-			plans[index] = await planExtensionInstall(extensions[index], projectDir, recordData, true, replaceSameVersion);
+			const plan = await planExtensionInstall(extensions[index], projectDir, recordData, true, replaceSameVersion);
+			plans[index] = { ...plan, confirmedReplacement: true };
 		}
 	}
 	return plans as ExtensionInstallPlan[];
@@ -1145,7 +1148,7 @@ export async function installPlannedExtension(
 	onProgress?: InstallProgressCallback,
 	confirmOverwrite?: ConfirmOverwriteCallback,
 ): Promise<InstallResult> {
-	const { extension, manifestResult, targetDir, alreadyExists, replacement } = plan;
+	const { extension, manifestResult, targetDir, alreadyExists, replacement, confirmedReplacement } = plan;
 	const extensionId: ExtensionId = extension.id;
 
 	if (replacement.action === "unchanged") {
@@ -1168,7 +1171,7 @@ export async function installPlannedExtension(
 	let previousKeys: Record<string, unknown> | undefined;
 	if (alreadyExists) {
 		// If confirmOverwrite callback is provided, ask for confirmation
-		if (confirmOverwrite) {
+		if (confirmOverwrite && !confirmedReplacement) {
 			const proceed = await confirmOverwrite(extension);
 			if (!proceed) {
 				// User cancelled overwrite

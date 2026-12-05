@@ -525,7 +525,6 @@ export class ExtensionsInstalled {
 						sourceType: item.effectiveSourceType,
 						expectedExtensionId: extension.id,
 						replaceSameVersion: true,
-						force: true,
 					});
 				});
 				if (result === true) {

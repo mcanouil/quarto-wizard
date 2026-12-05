@@ -1671,6 +1671,20 @@ describe("install over an installed copy", () => {
 			expect(NAMES.map(luaOf)).toEqual(["-- 2.0.0\n", "-- 2.0.0\n", "-- 2.0.0\n"]);
 		});
 
+		it("does not ask confirmOverwrite again for the copies the callback accepted", async () => {
+			await installThenEditTwo();
+			const confirmOverwrite = vi.fn(async () => true);
+
+			await install(parseInstallSource(multiSource("2.0.0")), {
+				projectDir,
+				selectExtension: selectAll,
+				confirmLocalEdits: async () => true,
+				confirmOverwrite,
+			});
+
+			expect(confirmOverwrite.mock.calls.map(([extension]) => extension.id.name)).toEqual(["clean"]);
+		});
+
 		it("lets an error thrown by the callback through, and writes nothing", async () => {
 			await installThenEditTwo();
 
