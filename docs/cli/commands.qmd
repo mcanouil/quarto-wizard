@@ -16,6 +16,9 @@ Run `qw <command> --help` to see the flags of one command.
 | `-h, --help`            | Show help.                                                                          |
 | `-v, --version`         | Print the version, the Node.js version and the path of the user configuration file. |
 
+The folder that `-C` names must exist.
+If it does not, the command exits with `2`.
+
 ## Sources
 
 The commands that add files take a source.
@@ -68,6 +71,12 @@ qw use template quarto-journals/acs --file "*.qmd" --into drafts
 | `--all-files`   | Copy every template file, except the default exclusions.                             |
 | `--into <dir>`  | Copy the files into this subdirectory of the project.                                |
 | `--force`       | Replace an installed extension that has local changes, or that has the same version. |
+
+With `--file` or `--all-files`, the command installs the extension first, and then copies the files.
+If a template file already exists and you did not pass `--yes`, a run without a terminal exits with `3` after it installed the extension.
+Run it again with `--yes` to copy the files.
+Without those flags, the command asks which files to copy, or exits with `3` in a run without a terminal, before it installs anything.
+The folder for `--into` must be inside the project.
 
 ## use brand
 

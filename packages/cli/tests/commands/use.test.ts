@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { checkbox, confirm, select } from "@inquirer/prompts";
-import { CancellationError, type UseBrandOptions, type UseOptions } from "@quarto-wizard/core";
+import { CancellationError, LocalEditsError, type UseBrandOptions, type UseOptions } from "@quarto-wizard/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createUseBrandCommand, createUseTemplateCommand, type UseDeps } from "../../src/commands/use";
 import { ExitCode } from "../../src/exitCodes";
@@ -125,6 +125,58 @@ describe("use template", () => {
 		expect(await run(args, io.io, handlers({ use: fake as never }))).toBe(0);
 		expect(fake.mock.calls[0][1].force).toBe(true);
 		expect(fake.mock.calls[0][1].signal).toBe(io.io.interrupt.signal);
+	});
+
+	it("exits 3 and names --force when a locally edited extension would be replaced", async () => {
+		const edits = [{ path: "demo.lua", change: "modified" as const }];
+		const fake = vi.fn(async (_source: unknown, _options: UseOptions): Promise<never> => {
+			throw new LocalEditsError({ owner: "acme", name: "demo" }, edits);
+		});
+		const refused = pipe();
+		const args = ["use", "template", "../sources/template", "--all-files"];
+		expect(await run(args, refused.io, handlers({ use: fake as never }))).toBe(ExitCode.InputNeeded);
+		expect(refused.stderr()).toContain("--force");
+		expect(refused.stderr()).toContain("demo.lua");
+	});
+
+	it("asks in a terminal, then retries with force when the edited copy may be replaced", async () => {
+		const edits = [{ path: "demo.lua", change: "modified" as const }];
+		const result = { install: {} as never, templateFiles: [], skippedFiles: [] };
+		const fake = vi
+			.fn<(source: unknown, options: UseOptions) => Promise<unknown>>()
+			.mockRejectedValueOnce(new LocalEditsError({ owner: "acme", name: "demo" }, edits))
+			.mockResolvedValueOnce(result);
+		const args = ["use", "template", "../sources/template", "--all-files"];
+		expect(await run(args, terminal().io, handlers({ use: fake as never }))).toBe(0);
+		expect(fake).toHaveBeenCalledTimes(2);
+		expect(fake.mock.calls[1][1].force).toBe(true);
+	});
+
+	it("asks which files to copy once when the local edits retry runs again", async () => {
+		vi.mocked(checkbox).mockClear();
+		vi.mocked(checkbox).mockResolvedValue(["notes.txt"] as never);
+		const edits = [{ path: "demo.lua", change: "modified" as const }];
+		const result = { install: {} as never, templateFiles: [], skippedFiles: [] };
+		const fake = vi.fn(async (_source: unknown, options: UseOptions): Promise<unknown> => {
+			await options.selectFiles?.(["notes.txt", "template.qmd"], []);
+			if (!options.force) {
+				throw new LocalEditsError({ owner: "acme", name: "demo" }, edits);
+			}
+			return result;
+		});
+		const args = ["use", "template", "../sources/template"];
+		expect(await run(args, terminal().io, handlers({ use: fake as never }))).toBe(0);
+		expect(fake).toHaveBeenCalledTimes(2);
+		expect(fake.mock.calls[1][1].force).toBe(true);
+		expect(checkbox).toHaveBeenCalledTimes(1);
+	});
+
+	it("exits 2 when --into leaves the project, and installs nothing", async () => {
+		const fake = pipe();
+		const args = ["use", "template", "../sources/template", "--all-files", "--into", "../elsewhere"];
+		expect(await run(args, fake.io, handlers())).toBe(ExitCode.Usage);
+		expect(fake.stderr()).toContain("not inside the project");
+		expect(exists("_extensions")).toBe(false);
 	});
 
 	it("exits 1 when the file picker selects nothing", async () => {

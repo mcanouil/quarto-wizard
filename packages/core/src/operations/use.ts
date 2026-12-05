@@ -14,7 +14,7 @@ import { minimatch } from "minimatch";
 import type { AuthConfig } from "../types/auth.js";
 import type { InstallTrack, SourceType } from "../types/manifest.js";
 import { ExtensionError, throwIfCancelled } from "../errors.js";
-import { pathExists } from "../filesystem/walk.js";
+import { isInside, pathExists } from "../filesystem/walk.js";
 import {
 	install,
 	installPlannedExtension,
@@ -293,6 +293,34 @@ export interface UseResult {
 }
 
 /**
+ * The folder that receives the template files.
+ *
+ * @param projectDir - Project folder
+ * @param targetSubdir - Subfolder of the project, or nothing for the project folder
+ * @returns The absolute folder
+ * @throws ExtensionError when the subfolder is an absolute path or leaves the project
+ */
+function resolveTargetDir(projectDir: string, targetSubdir: string | undefined): string {
+	if (!targetSubdir) {
+		return projectDir;
+	}
+	if (path.isAbsolute(targetSubdir) || path.win32.isAbsolute(targetSubdir)) {
+		throw new ExtensionError(`The target folder ${targetSubdir} must be a relative subfolder of the project.`, {
+			code: "INVALID_TARGET_FOLDER",
+			suggestion: "Give a folder below the project folder, for example drafts or docs/templates",
+		});
+	}
+	const resolved = path.resolve(projectDir, targetSubdir);
+	if (!isInside(projectDir, resolved)) {
+		throw new ExtensionError(`The target folder ${targetSubdir} is not inside the project.`, {
+			code: "INVALID_TARGET_FOLDER",
+			suggestion: "Give a folder below the project folder, for example drafts or docs/templates",
+		});
+	}
+	return resolved;
+}
+
+/**
  * Two-phase use: show file selection before installing.
  *
  * New flow:
@@ -319,6 +347,7 @@ async function twoPhaseUse(source: InstallSource, options: UseOptions): Promise<
 		signal,
 	} = options;
 
+	resolveTargetDir(projectDir, staticTargetSubdir);
 	if (!selectFiles) {
 		throw new ExtensionError("selectFiles callback is required for twoPhaseUse");
 	}
@@ -380,7 +409,7 @@ async function twoPhaseUse(source: InstallSource, options: UseOptions): Promise<
 		}
 
 		// Compute effective target directory for existing file checks
-		const effectiveTargetDir = effectiveTargetSubdir ? path.join(projectDir, effectiveTargetSubdir) : projectDir;
+		const effectiveTargetDir = resolveTargetDir(projectDir, effectiveTargetSubdir);
 
 		// STEP 2: File selection
 		// Get all available files from extracted source
@@ -572,6 +601,7 @@ export async function use(source: string | InstallSource, options: UseOptions): 
 		signal,
 	} = options;
 
+	resolveTargetDir(projectDir, targetSubdir);
 	throwIfCancelled(signal);
 
 	const installSource = typeof source === "string" ? parseInstallSource(source) : source;
@@ -628,7 +658,7 @@ export async function use(source: string | InstallSource, options: UseOptions): 
 		}
 
 		// Compute effective target directory for template files
-		const effectiveTargetDir = targetSubdir ? path.join(projectDir, targetSubdir) : projectDir;
+		const effectiveTargetDir = resolveTargetDir(projectDir, targetSubdir);
 
 		let filesToCopy: string[];
 		let overwriteAll = false;
@@ -765,7 +795,7 @@ async function copyTemplateFiles(
 	}
 
 	// Compute effective target directory
-	const effectiveTargetDir = targetSubdir ? path.join(projectDir, targetSubdir) : projectDir;
+	const effectiveTargetDir = resolveTargetDir(projectDir, targetSubdir);
 
 	const templateFiles: string[] = [];
 	const skippedFiles: string[] = [];

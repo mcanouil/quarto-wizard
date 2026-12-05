@@ -37,12 +37,12 @@ trust:
     - mcanouil
 ```
 
-| Key                  | Default                    | Meaning                                                                                                 |
-| -------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `registry.url`       | The Quarto Wizard registry | The registry that resolves names and feeds the update fallback.                                         |
-| `cache.ttlMinutes`   | `30`                       | The minutes that the registry cache stays fresh.                                                        |
-| `ask.confirmInstall` | `ask`                      | `ask` confirms `install` in a terminal. `never` skips the confirmation. |
-| `trust.authors`      | none                       | The GitHub owners that you trust.                                                                       |
+| Key                  | Default                    | Meaning                                                                    |
+| -------------------- | -------------------------- | -------------------------------------------------------------------------- |
+| `registry.url`       | The Quarto Wizard registry | The registry that resolves names and feeds the update fallback.            |
+| `cache.ttlMinutes`   | `30`                       | The minutes that the registry cache stays fresh.                           |
+| `ask.confirmInstall` | `ask`                      | `ask` confirms `install` in a terminal. `never` skips the confirmation.    |
+| `trust.authors`      | none                       | The GitHub owners that you trust, and hosts written as `host:example.com`. |
 
 The tool warns about an unknown key and ignores it.
 It never rewrites this file, so your comments stay.
@@ -85,6 +85,8 @@ So `install`, `use template` and `use brand` ask you to trust the author of a so
 The author of a GitHub source is the repository owner.
 For a URL on `github.com` or `raw.githubusercontent.com`, the author is the owner in the path.
 For any other URL, the author is the host.
+Write a host in `trust.authors` with the prefix `host:`, for example `host:example.com`.
+A name without the prefix is always a GitHub owner.
 A local source needs no trust.
 
 The tool trusts an author in these cases:

@@ -612,7 +612,7 @@ describe("update: results", () => {
 			applyUpdates: fakeApply({ edited: ["acme/one"] }),
 		};
 		const asJson = pipe();
-		expect(await run(["update", "--json"], asJson.io, command(deps))).toBe(0);
+		expect(await run(["update", "--json"], asJson.io, command(deps))).toBe(ExitCode.PartialFailure);
 		const report = json(asJson.stdout()).projects[0];
 		expect(report.skipped).toEqual([
 			{ id: "acme/one", reason: "local-edits", edits: [{ path: "filter.lua", change: "modified" }] },

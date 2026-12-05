@@ -171,6 +171,55 @@ describe("use with targetSubdir", () => {
 		expect(fs.existsSync(path.join(projectDir, "_extensions", "owner", "my-ext", "_extension.yml"))).toBe(true);
 	});
 
+	it("should refuse a targetSubdir that leaves the project, and copy nothing", async () => {
+		createSourceFile(
+			"_extensions/owner/my-ext/_extension.yml",
+			"title: Test\ncontributes:\n  shortcodes:\n    - test.lua",
+		);
+		createSourceFile("_extensions/owner/my-ext/test.lua", "-- test");
+		createSourceFile("template.qmd", "---\ntitle: Template\n---");
+		const outside = path.join(path.dirname(projectDir), `${path.basename(projectDir)}-out`);
+
+		for (const targetSubdir of ["../out-of-project", path.join("a", "..", "..", "out-of-project"), outside]) {
+			await expect(use({ type: "local", path: sourceDir }, { projectDir, targetSubdir })).rejects.toThrow(
+				/inside the project|relative subfolder/i,
+			);
+		}
+		expect(fs.existsSync(path.join(path.dirname(projectDir), "out-of-project"))).toBe(false);
+		expect(fs.existsSync(outside)).toBe(false);
+	});
+
+	it("should refuse a subfolder that selectTargetSubdir returns outside the project", async () => {
+		createSourceFile(
+			"_extensions/owner/my-ext/_extension.yml",
+			"title: Test\ncontributes:\n  shortcodes:\n    - test.lua",
+		);
+		createSourceFile("_extensions/owner/my-ext/test.lua", "-- test");
+		createSourceFile("template.qmd", "---\ntitle: Template\n---");
+
+		await expect(
+			use(
+				{ type: "local", path: sourceDir },
+				{
+					projectDir,
+					selectFilesFirst: true,
+					selectFiles: async (files) => ({ selectedFiles: files, overwriteExisting: true }),
+					selectTargetSubdir: async () => "../escaped-by-callback",
+				},
+			),
+		).rejects.toThrow(/not inside the project/i);
+		expect(fs.existsSync(path.join(path.dirname(projectDir), "escaped-by-callback"))).toBe(false);
+		expect(fs.existsSync(path.join(projectDir, "_extensions"))).toBe(false);
+	});
+
+	it("should say that an absolute target folder must be relative", async () => {
+		createSourceFile("_extension.yml", "title: Test\ncontributes:\n  shortcodes:\n    - test.lua");
+		createSourceFile("test.lua", "-- test");
+		await expect(
+			use({ type: "local", path: sourceDir }, { projectDir, targetSubdir: path.join(projectDir, "drafts") }),
+		).rejects.toThrow(/must be a relative subfolder/i);
+	});
+
 	it("should auto-create subdirectory if it does not exist", async () => {
 		createSourceFile(
 			"_extensions/owner/my-ext/_extension.yml",

@@ -1,3 +1,4 @@
+import * as fs from "node:fs";
 import * as path from "node:path";
 import { Command, CommanderError, Option } from "commander";
 import packageJson from "../package.json";
@@ -142,9 +143,13 @@ export async function run(argv: string[], io: CliIO, handlers: Partial<CommandHa
 				colour: resolveColour(io, options.color),
 			});
 			const interactive = isInteractive(io, { prompt: options.prompt, json: options.json === true });
+			const cwd = options.directory ? path.resolve(io.cwd, options.directory) : io.cwd;
+			if (options.directory && !isDirectory(cwd)) {
+				throw new CliError(`Not a folder: ${cwd}.`, ExitCode.Usage, "Check the folder that -C names.", "USAGE");
+			}
 			const ctx: CommandContext = {
 				io,
-				cwd: options.directory ? path.resolve(io.cwd, options.directory) : io.cwd,
+				cwd,
 				args: command.processedArgs,
 				options,
 				output,
@@ -264,4 +269,12 @@ export async function run(argv: string[], io: CliIO, handlers: Partial<CommandHa
 	}
 
 	return io.interrupt.exitCode() ?? exitCode;
+}
+
+function isDirectory(directory: string): boolean {
+	try {
+		return fs.statSync(directory).isDirectory();
+	} catch {
+		return false;
+	}
 }

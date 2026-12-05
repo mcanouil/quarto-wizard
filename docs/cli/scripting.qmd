@@ -69,7 +69,7 @@ For `update`, the first matching rule wins:
 1. `130` or `143` if a signal arrived.
 2. `2` or `1` for a usage error, or an error before any project was checked.
 3. `1` if the check failed for every project, or every write failed.
-4. `4` if some failed and others succeeded. A check failure next to a success counts as a partial failure.
+4. `4` if some failed and others succeeded, or if an update was skipped because the installed copy has local changes. A check failure next to a success counts as a partial failure.
 5. `10` for `--dry-run` when nothing failed and an update is available.
 6. `0`.
 
@@ -96,7 +96,6 @@ Each decision has exactly one flag:
 | Trust an author                                     | `--trust`                         | Exit `3`, unless the author is trusted. |
 | Quarto does not satisfy `quarto-required`           | `--ignore-quarto-version`         | Exit `3`.                               |
 | Which template files to copy                        | `--file <glob>`, or `--all-files` | Exit `3`.                               |
-| Which subdirectory receives a template              | `--into <dir>`                    | Exit `3`.                               |
 | Delete brand files that the source no longer has    | `--prune`                         | Keep the files.                         |
 | Confirm `install`                                   | `--yes`                           | Go ahead.                               |
 | Confirm `update --recursive`                        | `--yes`                           | Exit `3`.                               |
