@@ -584,8 +584,8 @@ export async function installExtensionFromLocalCommand(context: vscode.Extension
 	const workspaceUriPrefix = workspaceFolderUri.path + "/";
 	if (absoluteUri.path.startsWith(workspaceUriPrefix)) {
 		const relativePath = absoluteUri.path.slice(workspaceUriPrefix.length);
-		// Ensure relative path starts with ./ for proper source detection
-		sourcePath = relativePath.startsWith(".") ? relativePath : `./${relativePath}`;
+		// Core reads a path as local only with a ./ prefix, and .dev/myext would be a GitHub repository.
+		sourcePath = `./${relativePath}`;
 	}
 
 	logMessage(`Installing extension from local source: ${sourcePath}.`, "info");
