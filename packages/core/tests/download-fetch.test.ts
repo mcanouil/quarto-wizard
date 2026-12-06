@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { NetworkError, RateLimitError, SecurityError } from "../src/errors.js";
+import { ExtensionError, NetworkError, RateLimitError, SecurityError } from "../src/errors.js";
 import { downloadArchive, downloadFromUrl } from "../src/github/download.js";
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -265,5 +265,76 @@ describe("downloadArchive custom headers", () => {
 		expect(sentHeaders(1)).toHaveProperty("PRIVATE-TOKEN", "secret");
 		expect(sentHeaders(2)).not.toHaveProperty("PRIVATE-TOKEN");
 		expect(sentHeaders(2)).toHaveProperty("User-Agent");
+	});
+});
+
+describe("downloadArchive size and content", () => {
+	let downloadDir: string;
+
+	beforeEach(() => {
+		vi.resetAllMocks();
+		downloadDir = fs.mkdtempSync(path.join(os.tmpdir(), "qw-download-content-"));
+	});
+
+	afterEach(() => {
+		fs.rmSync(downloadDir, { recursive: true, force: true });
+	});
+
+	it("names the file from its content, not from the URL", async () => {
+		fetchMock.mockResolvedValueOnce(new Response(new Uint8Array([0x1f, 0x8b, 8, 0, 0, 0]), { status: 200 }));
+
+		const archivePath = await downloadFromUrl("https://example.com/download.zip", { downloadDir });
+
+		expect(archivePath.endsWith(".tar.gz")).toBe(true);
+	});
+
+	it("names an uncompressed tar file .tar", async () => {
+		const tarHeader = new Uint8Array(512);
+		tarHeader.set(Buffer.from("ustar"), 257);
+		fetchMock.mockResolvedValueOnce(new Response(tarHeader, { status: 200 }));
+
+		const archivePath = await downloadFromUrl("https://example.com/ext.tar", { downloadDir });
+
+		expect(archivePath.endsWith(".tar")).toBe(true);
+	});
+
+	it("refuses an HTML page", async () => {
+		fetchMock.mockResolvedValueOnce(
+			new Response("<!doctype html><html></html>", { status: 200, headers: { "content-type": "text/html" } }),
+		);
+
+		const error = await downloadFromUrl("https://example.com/releases", { downloadDir }).catch((e: unknown) => e);
+
+		expect(error).toBeInstanceOf(ExtensionError);
+		expect((error as ExtensionError).message).toContain("HTML");
+		expect(fs.readdirSync(downloadDir)).toEqual([]);
+	});
+
+	it("refuses a declared size above the cap before reading the body", async () => {
+		fetchMock.mockResolvedValueOnce(
+			new Response(ZIP_BYTES, { status: 200, headers: { "content-length": String(1024 * 1024) } }),
+		);
+
+		const error = await downloadArchive("https://example.com/ext.zip", { downloadDir, maxSize: 1024 }).catch(
+			(e: unknown) => e,
+		);
+
+		expect(error).toBeInstanceOf(SecurityError);
+		expect(fs.readdirSync(downloadDir)).toEqual([]);
+	});
+
+	it("stops a body that grows above the cap", async () => {
+		slowBodyFetch(
+			Array.from({ length: 10 }, () => new Uint8Array(256)),
+			1,
+		);
+
+		const error = await downloadArchive("https://example.com/ext.zip", { downloadDir, maxSize: 1024 }).catch(
+			(e: unknown) => e,
+		);
+
+		expect(error).toBeInstanceOf(SecurityError);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(fs.readdirSync(downloadDir)).toEqual([]);
 	});
 });

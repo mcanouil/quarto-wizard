@@ -15,7 +15,14 @@ import type { AuthConfig } from "../types/auth.js";
 import type { VersionSpec } from "../types/extension.js";
 import { USER_AGENT } from "../constants.js";
 import { getAuthHeaders } from "../types/auth.js";
-import { CancellationError, NetworkError, connectionError, isAbortError } from "../errors.js";
+import {
+	CancellationError,
+	ExtensionError,
+	NetworkError,
+	SecurityError,
+	connectionError,
+	isAbortError,
+} from "../errors.js";
 import { detectSamlSsoError } from "../samlSso.js";
 import { formatSize, validateUrlProtocol } from "../archive/security.js";
 import { detectRateLimitError } from "../registry/http.js";
@@ -91,7 +98,6 @@ export async function downloadGitHubArchive(
 	});
 
 	const downloadUrl = format === "zip" ? resolved.zipballUrl : resolved.tarballUrl;
-	const extension = format === "zip" ? ".zip" : ".tar.gz";
 
 	onProgress?.({
 		phase: "downloading",
@@ -101,7 +107,6 @@ export async function downloadGitHubArchive(
 	const archivePath = await downloadArchive(downloadUrl, {
 		auth,
 		timeout,
-		extension,
 		downloadDir,
 		onProgress,
 		signal,
@@ -116,12 +121,42 @@ export async function downloadGitHubArchive(
 	};
 }
 
+/** Default maximum download size: 200 MB, twice the default maximum extraction size. */
+export const DEFAULT_MAX_DOWNLOAD_SIZE = 200 * 1024 * 1024;
+
+/** Number of leading bytes needed to recognise an archive: the TAR magic ends at offset 262. */
+const SIGNATURE_LENGTH = 262;
+
+/**
+ * Recognise an archive from its first bytes.
+ *
+ * @param head - First bytes of the file
+ * @returns File extension for the format, or `null` when the bytes are not a ZIP, a gzip or a TAR file
+ */
+function archiveExtensionOf(head: Buffer): ".zip" | ".tar.gz" | ".tar" | null {
+	if (head[0] === 0x50 && head[1] === 0x4b && (head[2] === 0x03 || head[2] === 0x05)) {
+		return ".zip";
+	}
+	if (head[0] === 0x1f && head[1] === 0x8b) {
+		return ".tar.gz";
+	}
+	if (head.subarray(257, 262).toString("latin1") === "ustar") {
+		return ".tar";
+	}
+	return null;
+}
+
 /**
  * Download an archive from a URL.
+ *
+ * The file is named after the format its content shows (`.zip`, `.tar.gz` or `.tar`).
+ * Content that is not an archive, such as an HTML page, is refused.
  *
  * @param url - URL to download
  * @param options - Download options
  * @returns Path to downloaded file
+ * @throws SecurityError when the archive is larger than `maxSize`
+ * @throws ExtensionError when the content is not a ZIP or TAR archive
  */
 export async function downloadArchive(
 	url: string,
@@ -129,7 +164,8 @@ export async function downloadArchive(
 		auth?: AuthConfig;
 		/** Time in milliseconds to wait for the response and for each part of the body (default 60000). */
 		timeout?: number;
-		extension?: string;
+		/** Maximum size of the archive in bytes (default 200 MB). */
+		maxSize?: number;
 		downloadDir?: string;
 		onProgress?: DownloadProgressCallback;
 		signal?: AbortSignal;
@@ -140,7 +176,7 @@ export async function downloadArchive(
 	const {
 		auth,
 		timeout = 60000,
-		extension = ".zip",
+		maxSize = DEFAULT_MAX_DOWNLOAD_SIZE,
 		downloadDir,
 		onProgress,
 		signal,
@@ -177,8 +213,9 @@ export async function downloadArchive(
 	signal?.addEventListener("abort", onExternalAbort, { once: true });
 
 	const dir = downloadDir ?? os.tmpdir();
-	const filename = `quarto-ext-${crypto.randomUUID()}${extension}`;
-	const archivePath = path.join(dir, filename);
+	const basePath = path.join(dir, `quarto-ext-${crypto.randomUUID()}`);
+	// The file gets its extension once its content shows the format.
+	const partPath = `${basePath}.part`;
 	let openedStream: fs.WriteStream | undefined;
 
 	try {
@@ -198,9 +235,12 @@ export async function downloadArchive(
 
 		const contentLength = response.headers.get("content-length");
 		const totalBytes = contentLength ? parseInt(contentLength, 10) : undefined;
+		if (totalBytes !== undefined && totalBytes > maxSize) {
+			throw new SecurityError(`Download exceeds maximum size: ${formatSize(totalBytes)} > ${formatSize(maxSize)}`);
+		}
 
 		// Owner-only mode: the archive of a private repository lands in a shared temporary folder.
-		const fileStream = fs.createWriteStream(archivePath, { flags: "wx", mode: 0o600 });
+		const fileStream = fs.createWriteStream(partPath, { flags: "wx", mode: 0o600 });
 		openedStream = fileStream;
 
 		// Capture stream errors that occur during the write loop so they
@@ -217,6 +257,7 @@ export async function downloadArchive(
 
 		const reader = response.body.getReader();
 		let bytesDownloaded = 0;
+		let head = Buffer.alloc(0);
 
 		try {
 			while (true) {
@@ -233,8 +274,15 @@ export async function downloadArchive(
 				}
 				restartTimeout();
 
-				const canContinue = fileStream.write(Buffer.from(value));
 				bytesDownloaded += value.length;
+				if (bytesDownloaded > maxSize) {
+					throw new SecurityError(`Download exceeds maximum size: more than ${formatSize(maxSize)}`);
+				}
+				if (head.length < SIGNATURE_LENGTH) {
+					head = Buffer.concat([head, value.subarray(0, SIGNATURE_LENGTH - head.length)]);
+				}
+
+				const canContinue = fileStream.write(Buffer.from(value));
 
 				// Respect backpressure: wait for drain before writing more data.
 				// Also listen for stream errors to avoid hanging if the stream
@@ -279,6 +327,16 @@ export async function downloadArchive(
 			fileStream.on("error", reject);
 		});
 
+		const extension = archiveExtensionOf(head);
+		if (!extension) {
+			const html = /\btext\/html\b/i.test(response.headers.get("content-type") ?? "");
+			throw new ExtensionError(
+				`The download from ${new URL(url).host} is not a ZIP or TAR archive${html ? ", but an HTML page" : ""}.`,
+				{ suggestion: "Use the URL of the archive file itself, not of a web page about it" },
+			);
+		}
+		const archivePath = `${basePath}${extension}`;
+		await fs.promises.rename(partPath, archivePath);
 		return archivePath;
 	} catch (error) {
 		// Clean up partial download on failure.
@@ -288,8 +346,10 @@ export async function downloadArchive(
 			stream.destroy();
 			await closing;
 		}
+		// Release the connection when the body was not read to the end.
+		controller.abort();
 		try {
-			await fs.promises.unlink(archivePath);
+			await fs.promises.unlink(partPath);
 		} catch {
 			// Best-effort cleanup.
 		}
@@ -382,28 +442,8 @@ export async function downloadFromUrl(
 		signal?: AbortSignal;
 	} = {},
 ): Promise<string> {
-	const extension = getExtensionFromUrl(url);
-
 	return downloadArchive(url, {
 		...options,
-		extension,
 		sendHttpHeaders: true,
 	});
-}
-
-/**
- * Get file extension from URL.
- */
-function getExtensionFromUrl(url: string): string {
-	const pathname = new URL(url).pathname;
-
-	if (pathname.endsWith(".tar.gz") || pathname.endsWith(".tgz")) {
-		return ".tar.gz";
-	}
-
-	if (pathname.endsWith(".zip")) {
-		return ".zip";
-	}
-
-	return ".zip";
 }

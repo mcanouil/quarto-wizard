@@ -27,6 +27,7 @@
 - feat: Require VS Code 1.109 or later.
 - feat: Keep an extension installed from a commit on that commit. Update no longer offers it a version, and Change Update Source moves it to the latest tag or the default branch.
 - feat: Record the update source and the installed commit at the top level of `.quarto-source.yml`, as proposed for Quarto 2.
+- refactor: Remove the `extension` option of `downloadArchive()` in `@quarto-wizard/core`, which now names the file from its content and takes a `maxSize` option, 200 MB by default.
 
 ### New Features
 
@@ -88,6 +89,7 @@
 - fix: Say that the GitHub rate limit was reached when the archive download of an install hits it. Before, the download failed with HTTP 403 and asked to check the connection.
 - fix: Save a downloaded archive so that only its owner can read it, and refuse a download that redirects to a URL that is not https.
 - fix: Send the custom `httpHeaders` of `@quarto-wizard/core` only to the host of a URL source, and drop them on a redirect to another host. Before, they went to GitHub, the registry and every redirect target.
+- fix: Refuse a download larger than 200 MB, and a URL source that serves an HTML page or another file that is not an archive. A URL source is now read as a ZIP or TAR archive from its content, whatever its URL ends with.
 
 ### Documentation
 
