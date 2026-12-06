@@ -1231,8 +1231,13 @@ function generateChangelog() {
 // Main Entry Point
 // =============================================================================
 
-processApiDocs();
 const pkg = readPackageJson();
+if (process.argv.includes("--check-commands")) {
+	assertEveryCommandIsGrouped(getDocumentedCommands(pkg));
+	console.log("Every contributed command is in a command group.");
+	process.exit(0);
+}
+processApiDocs();
 processReferenceDocs(pkg);
 updateVariablesYml(pkg);
 generateChangelog();

@@ -87,6 +87,7 @@ jobs:
           inputs+='|docs/assets/schema/'
           inputs+='|docs/reference/schema-specification\.qmd$'
           inputs+='|scripts/check-bundle\.mjs$'          # vsce package
+          inputs+='|scripts/process-api-docs\.mjs$|scripts/docs-config\.json$' # command groups
           inputs+='|package\.json$|package-lock\.json$'   # npm ci
           inputs+='|tsconfig\.json$'                      # test-compile
           inputs+='|webpack\.config\.js$'                 # webpack
@@ -182,6 +183,11 @@ jobs:
       - name: Check formatting
         shell: bash
         run: npm run format:check
+
+      - name: Check command groups
+        if: runner.os == 'Linux' && matrix.node-version == '26.x'
+        shell: bash
+        run: node scripts/process-api-docs.mjs --check-commands
 
       - name: Compile extension
         shell: bash
