@@ -78,21 +78,21 @@
 - fix: Refuse a link that names a local path in place of a GitHub repository, such as `repo=../x`, so a link installs or uses a template from GitHub only. (#586)
 - fix: Show the diagnostics of every open document, and check a document as soon as it opens. Before, a sweep kept the findings of the last document only, and a document showed nothing until its first edit. (#586)
 - fix: Check `quarto-required` for every extension that an install or a template use selects, and ask once for a requirement that several extensions share. Before, only the first extension was checked, and Use Template never checked. (#587)
+- fix: Keep the installed copy of an extension when an install or an update over it fails. Before, the copy was deleted first, so a failed copy left no extension. (#592)
+- fix: Remove an extension whose manifest cannot be read, and report it when an update check names it. Before, the removal failed and the check stopped with an error. (#592)
+- fix: Stop offering the installed tag again as an update when the manifest version of the extension is lower than its tag. (#592)
+- fix: Report an install source with an invalid owner or repository name, such as `owner/re po`, as an extension error with a code, instead of an untyped internal error. (#592)
+- fix: Check the shape of the extension registry when it is downloaded, and use the cached registry when it is malformed. Before, an entry without a title or an owner was cached and made every search fail until the cache expired. (#592)
+- fix: Ignore a `.DS_Store`, `Thumbs.db` or `desktop.ini` file that the operating system adds to an installed extension, so Update no longer skips the extension for local changes. (#592)
+- fix: Name an extension whose manifest is at the root of its repository or archive after the repository, or after the archive folder without its version, so each version installs into the same folder. Before, the folder took the name of the archive wrapper, such as `repo-v1.0.0`. (#592)
+- fix: Copy the logos and fonts of a brand extension from the folder of its brand file, as Quarto reads them, and report each referenced file that does not exist. Before, a brand file in a subfolder lost its assets without a message. (#592)
+- fix: Install a ref that names a branch but looks like a version, such as `owner/repo@v2-dev`, or a tag that looks like a branch, such as `owner/repo@stable`, and a tag that the first pages of the tag list do not reach. The install record states whether the ref is a tag or a branch. (#592)
+- fix: Keep checking for updates after a Reinstall of an extension that Quarto Wizard 3 installed at a commit. Before, the Reinstall recorded the commit as a pin, and the update checks stopped without a message. (#592)
 - fix: Recognise a full commit of 40 characters as a commit pin.
 - fix: Check YAML options and inline attribute values the same way as the Lua validator. The diagnostic codes `schema-enum-invalid`, `schema-range` and `schema-length` are now `schema-enum`, `schema-min` or `schema-max`, and `schema-min-length` or `schema-max-length`.
 - fix: Install and update the default branch of an extension from the archive GitHub serves for it, so the real default branch is installed and its commit recorded, even when the GitHub API is not available. Quarto Wizard no longer guesses `main`.
 - fix: Update tar to version 8, which fixes the advisories on archive extraction.
 - fix: Show an error when a template use fails, and when an install or a template use opened from a link fails. Before, both ended without a message.
-- fix: Keep the installed copy of an extension when an install or an update over it fails. Before, the copy was deleted first, so a failed copy left no extension.
-- fix: Remove an extension whose manifest cannot be read, and report it when an update check names it. Before, the removal failed and the check stopped with an error.
-- fix: Stop offering the installed tag again as an update when the manifest version of the extension is lower than its tag.
-- fix: Report an install source with an invalid owner or repository name, such as `owner/re po`, as an extension error with a code, instead of an untyped internal error.
-- fix: Check the shape of the extension registry when it is downloaded, and use the cached registry when it is malformed. Before, an entry without a title or an owner was cached and made every search fail until the cache expired.
-- fix: Ignore a `.DS_Store`, `Thumbs.db` or `desktop.ini` file that the operating system adds to an installed extension, so Update no longer skips the extension for local changes.
-- fix: Name an extension whose manifest is at the root of its repository or archive after the repository, or after the archive folder without its version, so each version installs into the same folder. Before, the folder took the name of the archive wrapper, such as `repo-v1.0.0`.
-- fix: Copy the logos and fonts of a brand extension from the folder of its brand file, as Quarto reads them, and report each referenced file that does not exist. Before, a brand file in a subfolder lost its assets without a message.
-- fix: Install a ref that names a branch but looks like a version, such as `owner/repo@v2-dev`, or a tag that looks like a branch, such as `owner/repo@stable`, and a tag that the first pages of the tag list do not reach. The install record states whether the ref is a tag or a branch.
-- fix: Keep checking for updates after a Reinstall of an extension that Quarto Wizard 3 installed at a commit. Before, the Reinstall recorded the commit as a pin, and the update checks stopped without a message.
 
 ### Documentation
 
