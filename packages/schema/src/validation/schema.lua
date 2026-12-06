@@ -1230,6 +1230,11 @@ local function _parse_quoted(text, line_number)
   return nil, _yaml_error(line_number, 'unterminated ' .. style .. ' scalar')
 end
 
+--- The spellings of infinity and of not-a-number in the YAML 1.2 core schema.
+--- Infinity may carry a sign, and not-a-number may not.
+local _YAML_INFINITY = { ['.inf'] = true, ['.Inf'] = true, ['.INF'] = true }
+local _YAML_NAN = { ['.nan'] = true, ['.NaN'] = true, ['.NAN'] = true }
+
 --- Parse a scalar, giving numbers and booleans their real Lua types.
 --- @param text string Scalar text
 --- @param line_number number Line number for errors
@@ -1273,11 +1278,11 @@ local function _parse_scalar(text, line_number)
   if text:match('^0o[0-7]+$') then
     return tonumber(text:sub(3), 8), nil
   end
-  local sign, infinity = text:match('^([%-+]?)%.([iI][nN][fF])$')
-  if infinity == 'inf' or infinity == 'Inf' or infinity == 'INF' then
+  local sign, unsigned = text:match('^([%-+]?)(.*)$')
+  if _YAML_INFINITY[unsigned] then
     return sign == '-' and -math.huge or math.huge, nil
   end
-  if text == '.nan' or text == '.NaN' or text == '.NAN' then
+  if _YAML_NAN[text] then
     return 0 / 0, nil
   end
 
@@ -1766,15 +1771,16 @@ local function _parse_map(lines, start, indent, depth)
           map[key] = value
           index = next_index
         else
-          local text = rest
+          local text, next_index = rest, index
           if _is_plain(rest) then
-            text, index = _gather_plain(lines, index, indent, rest)
+            text, next_index = _gather_plain(lines, index, indent, rest)
           end
           local value, err = _parse_flow(text, line.number, depth)
           if err then
             return nil, index, err
           end
           map[key] = value
+          index = next_index
         end
       end
     end
@@ -2310,17 +2316,30 @@ local function _check_array(value, spec, path, context)
     ))
   end
   if spec.uniqueItems == true then
-    for index = 2, length do
+    -- A scalar keys on its type and its value, so 1 and "1" differ. A table
+    -- has no such key, so it is compared by content with the earlier tables.
+    local seen = {}
+    local tables = {}
+    for index = 1, length do
+      local element = value[index]
       local repeated = false
-      for earlier = 1, index - 1 do
-        if _values_equal(value[earlier], value[index]) then
-          repeated = true
-          break
+      if type(element) == 'table' then
+        for _, earlier in ipairs(tables) do
+          if _values_equal(earlier, element) then
+            repeated = true
+            break
+          end
         end
+        tables[#tables + 1] = element
+      else
+        local text = type(element) == 'number' and string.format('%.17g', element) or tostring(element)
+        local key = type(element) .. '\0' .. text
+        repeated = seen[key] == true
+        seen[key] = true
       end
       if repeated then
         _report(context, 'error', path, 'uniqueItems', string.format(
-          'must not repeat items, but %s appears more than once.', _format_value(value[index])
+          'must not repeat items, but %s appears more than once.', _format_value(element)
         ))
         break
       end
