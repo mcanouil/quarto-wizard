@@ -7,6 +7,7 @@ import { buildDeclarationsDoc } from "../utils/schemaDocumentation";
 import type { FencedBlock } from "../utils/yamlPosition";
 import { logMessage } from "../utils/log";
 import { collectCellOptionSchemas } from "./cellOptionSchemas";
+import { getDocumentSchemas } from "../utils/workspaceSchemaIndex";
 import { attributeKeyItems, attributeValueItems } from "./elementAttributeCompletionProvider";
 import { resolveDeclarations, type ApplicableDeclarations } from "./attributeDeclarations";
 
@@ -44,7 +45,7 @@ async function findCellOptions(
 	document: vscode.TextDocument,
 	language: string,
 ): Promise<ApplicableDeclarations | undefined> {
-	const schemas = await collectCellOptionSchemas(schemaCache, document.uri);
+	const schemas = collectCellOptionSchemas(await getDocumentSchemas(document.uri, schemaCache));
 	return schemas[cellLanguageKey(language)];
 }
 

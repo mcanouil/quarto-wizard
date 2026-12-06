@@ -7,7 +7,7 @@ import { SCHEMA_DEFINITION_SELECTOR } from "../../providers/schemaDefinitionComp
 import { YAML_DOCUMENT_SELECTOR } from "../../providers/yamlCompletionProvider";
 import { invalidateInstalledExtensionsCache } from "../../utils/installedExtensionsCache";
 import { invalidateProjectRoots, setProjectRoots } from "../../utils/projectRootsRegistry";
-import { invalidateWorkspaceSchemaIndex } from "../../utils/workspaceSchemaIndex";
+import { invalidateWorkspaceSchemaIndex, onDidInvalidateWorkspaceSchemaIndex } from "../../utils/workspaceSchemaIndex";
 import { makeRoot } from "./projectFixtures";
 
 const FIXTURES = path.resolve(__dirname, "..", "..", "..", "test-fixtures", "schema-diagnostics");
@@ -182,9 +182,9 @@ suite("Register YAML Providers schema watcher", () => {
 		schemaCache.invalidate = (dir: string) => {
 			invalidated.push(dir);
 		};
-		const onDidInvalidateSchemas = registerYamlProviders(context, schemaCache);
+		registerYamlProviders(context, schemaCache);
 		const seen: string[][] = [];
-		context.subscriptions.push(onDidInvalidateSchemas(() => seen.push([...invalidated])));
+		context.subscriptions.push(onDidInvalidateWorkspaceSchemaIndex(() => seen.push([...invalidated])));
 
 		const schemaFile = vscode.Uri.file(path.join(FIXTURES, "ext", "_schema.yml"));
 		schemaCreated.fire(schemaFile);

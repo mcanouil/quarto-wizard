@@ -1,7 +1,6 @@
-import type { ExtensionSchema, SchemaCache } from "@quarto-wizard/schema";
-import type * as vscode from "vscode";
+import type { ExtensionSchema } from "@quarto-wizard/schema";
 import { formatExtensionId } from "@quarto-wizard/core";
-import { getDocumentExtensions } from "../utils/installedExtensionsCache";
+import type { SchemaEntry } from "../utils/workspaceSchemaIndex";
 import { cellLanguageKey } from "../utils/cellOptions";
 import { type ApplicableDeclarations, type ExtensionDeclarations, combineDeclarations } from "./attributeDeclarations";
 
@@ -67,19 +66,20 @@ export function mergeCellSchemas(entries: readonly CellSchemaEntry[]): CellOptio
 }
 
 /**
- * Collect the cell option schemas of the extensions installed in the project that owns a document.
+ * The cell option schemas of a set of extensions.
+ *
+ * @param entries - The schemas of the extensions, from `getDocumentSchemas`.
  */
-export async function collectCellOptionSchemas(
-	schemaCache: SchemaCache,
-	documentUri: vscode.Uri,
-): Promise<CellOptionSchemas> {
-	const entries: CellSchemaEntry[] = [];
-	for (const ext of await getDocumentExtensions(documentUri, "cell option schemas")) {
-		const schema: ExtensionSchema | null = schemaCache.get(ext.directory);
-		if (schema?.cells) {
-			entries.push({ source: ext.manifest.title || ext.id.name, schema, id: formatExtensionId(ext.id) });
+export function collectCellOptionSchemas(entries: readonly SchemaEntry[]): CellOptionSchemas {
+	const cells: CellSchemaEntry[] = [];
+	for (const { extension, schema } of entries) {
+		if (schema.cells) {
+			cells.push({
+				source: extension.manifest.title || extension.id.name,
+				schema,
+				id: formatExtensionId(extension.id),
+			});
 		}
 	}
-
-	return mergeCellSchemas(entries);
+	return mergeCellSchemas(cells);
 }

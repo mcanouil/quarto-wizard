@@ -8,6 +8,7 @@ import { getDocumentYaml } from "../utils/documentScan";
 import type { AnnotatedYaml, YamlPathSegment } from "../utils/yamlAnnotated";
 import { KeyedDebounce } from "../utils/keyedDebounce";
 import { logMessage } from "../utils/log";
+import { onDidInvalidateWorkspaceSchemaIndex } from "../utils/workspaceSchemaIndex";
 
 /**
  * Map of schema file base names to their format for validation.
@@ -72,6 +73,9 @@ export class SchemaDiagnosticsProvider implements vscode.Disposable {
 				this.diagnosticCollection.delete(document.uri);
 			}),
 		);
+
+		// Re-validate open documents when the schemas of a project may have changed.
+		this.disposables.push(onDidInvalidateWorkspaceSchemaIndex(() => this.revalidateAll()));
 
 		// Validate all open relevant documents on activation.
 		for (const document of vscode.workspace.textDocuments) {

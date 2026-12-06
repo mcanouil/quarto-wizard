@@ -34,6 +34,7 @@ import { getDocumentFencedBlocks } from "../utils/documentScan";
 import { logMessage } from "../utils/log";
 import { findFieldDescriptor, isRequiredPresent, isWrittenAs, replaceWithOf } from "../utils/fieldLookup";
 import { KeyedDebounce, ValidationVersions } from "../utils/keyedDebounce";
+import { getDocumentSchemas, onDidInvalidateWorkspaceSchemaIndex } from "../utils/workspaceSchemaIndex";
 
 // ---------------------------------------------------------------------------
 // Inline value validation (pure, no VS Code dependency)
@@ -321,12 +322,7 @@ export class InlineAttributeDiagnosticsProvider implements vscode.Disposable {
 	private schemaCache: SchemaCache;
 	private readonly versions = new ValidationVersions();
 
-	/**
-	 * @param schemaCache - Shared schema cache instance.
-	 * @param onDidInvalidateSchemas - Fires when a schema file changed, so the
-	 *   open documents are checked against the new schemas.
-	 */
-	constructor(schemaCache: SchemaCache, onDidInvalidateSchemas?: vscode.Event<void>) {
+	constructor(schemaCache: SchemaCache) {
 		this.schemaCache = schemaCache;
 		this.diagnosticCollection = vscode.languages.createDiagnosticCollection("quarto-inline-attributes");
 
@@ -379,9 +375,8 @@ export class InlineAttributeDiagnosticsProvider implements vscode.Disposable {
 			}),
 		);
 
-		if (onDidInvalidateSchemas) {
-			this.disposables.push(onDidInvalidateSchemas(() => this.revalidateOpenDocuments()));
-		}
+		// Re-validate open documents when the schemas of a project may have changed.
+		this.disposables.push(onDidInvalidateWorkspaceSchemaIndex(() => this.revalidateOpenDocuments()));
 
 		// Validate all open relevant documents on activation.
 		this.revalidateOpenDocuments();
@@ -453,11 +448,10 @@ export class InlineAttributeDiagnosticsProvider implements vscode.Disposable {
 
 		// Phase 2: schema-based validation (async).
 		try {
-			const [elementSchemas, shortcodeSchemas, cellSchemas] = await Promise.all([
-				collectElementAttributeSchemas(this.schemaCache, document.uri),
-				collectShortcodeSchemas(this.schemaCache, document.uri),
-				collectCellOptionSchemas(this.schemaCache, document.uri),
-			]);
+			const entries = await getDocumentSchemas(document.uri, this.schemaCache);
+			const elementSchemas = collectElementAttributeSchemas(entries);
+			const shortcodeSchemas = collectShortcodeSchemas(entries);
+			const cellSchemas = collectCellOptionSchemas(entries);
 
 			// A newer validation was started while we awaited; discard this result.
 			if (!this.versions.isLatest(key, version)) {
@@ -872,14 +866,9 @@ export class InlineAttributeCodeActionProvider implements vscode.CodeActionProvi
  *
  * @param context - The extension context.
  * @param schemaCache - Shared schema cache instance.
- * @param onDidInvalidateSchemas - Fires when a schema file changed.
  */
-export function registerInlineAttributeDiagnostics(
-	context: vscode.ExtensionContext,
-	schemaCache: SchemaCache,
-	onDidInvalidateSchemas: vscode.Event<void>,
-): void {
-	const provider = new InlineAttributeDiagnosticsProvider(schemaCache, onDidInvalidateSchemas);
+export function registerInlineAttributeDiagnostics(context: vscode.ExtensionContext, schemaCache: SchemaCache): void {
+	const provider = new InlineAttributeDiagnosticsProvider(schemaCache);
 	context.subscriptions.push(provider);
 
 	const selector: vscode.DocumentSelector = { language: "quarto" };

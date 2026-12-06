@@ -162,7 +162,7 @@ export function activate(context: vscode.ExtensionContext) {
 	extensionsInstalled = new ExtensionsInstalled(context, schemaCache, snippetCache);
 
 	// Register YAML completion and diagnostics providers for extension schemas
-	const onDidInvalidateSchemas = registerYamlProviders(context, schemaCache);
+	registerYamlProviders(context, schemaCache);
 
 	// Register shortcode completion provider for Quarto documents
 	registerShortcodeCompletionProvider(context, schemaCache);
@@ -174,7 +174,7 @@ export function activate(context: vscode.ExtensionContext) {
 	registerCellOptionProviders(context, schemaCache);
 
 	// Register inline attribute diagnostics for spaces around = and schema validation
-	registerInlineAttributeDiagnostics(context, schemaCache, onDidInvalidateSchemas);
+	registerInlineAttributeDiagnostics(context, schemaCache);
 
 	// Register snippet completion provider for Quarto documents
 	registerSnippetCompletionProvider(context, snippetCache);

@@ -18,10 +18,8 @@ import { invalidateMetadataFiles, isQmdFile, refreshSource } from "../utils/meta
  *
  * @param context - The VS Code extension context.
  * @param schemaCache - Shared schema cache instance.
- * @returns An event that fires after a schema file change has invalidated the
- *   schema cache, so other diagnostics can check their documents again.
  */
-export function registerYamlProviders(context: vscode.ExtensionContext, schemaCache: SchemaCache): vscode.Event<void> {
+export function registerYamlProviders(context: vscode.ExtensionContext, schemaCache: SchemaCache): void {
 	// Register completion provider with trigger characters for proactive suggestions.
 	const completionProvider = new YamlCompletionProvider(schemaCache);
 	context.subscriptions.push(
@@ -54,8 +52,6 @@ export function registerYamlProviders(context: vscode.ExtensionContext, schemaCa
 
 	// Watch for schema file changes to invalidate the cache and revalidate.
 	const schemaWatcher = vscode.workspace.createFileSystemWatcher("**/_schema.{yml,yaml,json}");
-	const schemasInvalidated = new vscode.EventEmitter<void>();
-	context.subscriptions.push(schemasInvalidated);
 	const invalidateAndRevalidate = (uri: vscode.Uri) => {
 		const dir = path.normalize(vscode.Uri.joinPath(uri, "..").fsPath);
 		schemaCache.invalidate(dir);
@@ -65,9 +61,6 @@ export function registerYamlProviders(context: vscode.ExtensionContext, schemaCa
 		} else {
 			invalidateWorkspaceSchemaIndex();
 		}
-		diagnosticsProvider.revalidateAll();
-		schemaDiagnosticsProvider.revalidateAll();
-		schemasInvalidated.fire();
 		logMessage(`Schema cache invalidated for ${dir}.`, "debug");
 	};
 
@@ -78,7 +71,6 @@ export function registerYamlProviders(context: vscode.ExtensionContext, schemaCa
 
 	const applyMetadataChange = (owningRoot: string) => {
 		invalidateWorkspaceSchemaIndex(owningRoot);
-		diagnosticsProvider.revalidateAll();
 	};
 
 	// Watch Quarto config sources for changes in `metadata-files:` entries.
@@ -142,9 +134,6 @@ export function registerYamlProviders(context: vscode.ExtensionContext, schemaCa
 		for (const root of changedRoots) {
 			invalidateWorkspaceSchemaIndex(root);
 		}
-		if (changedRoots.size > 0) {
-			diagnosticsProvider.revalidateAll();
-		}
 	};
 	primeOpenQmdDocuments().catch((error) =>
 		logMessage(`Failed to prime metadata-files registry: ${String(error)}.`, "warn"),
@@ -158,5 +147,4 @@ export function registerYamlProviders(context: vscode.ExtensionContext, schemaCa
 	);
 
 	logMessage("YAML completion, hover, and diagnostics providers registered.", "debug");
-	return schemasInvalidated.event;
 }

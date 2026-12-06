@@ -15,10 +15,9 @@ export function invalidateInstalledExtensionsCache(workspacePath?: string): void
 }
 
 /**
- * The extensions installed in the project that owns a document, as the YAML
- * providers read them.
+ * The extensions installed in the project that owns a document.
  *
- * @param documentUri - The document the schemas are for.
+ * @param documentUri - The document the extensions are for.
  * @param purpose - What the extensions are read for, named in the warning
  *   when the discovery fails.
  * @returns The extensions, or none when no known project owns the document or

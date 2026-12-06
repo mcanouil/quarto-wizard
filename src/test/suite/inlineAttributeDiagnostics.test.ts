@@ -27,6 +27,7 @@ import {
 import { type CellOptionSchemas, mergeCellSchemas } from "../../providers/cellOptionSchemas";
 import { type ExtensionDeclarations, combineDeclarations } from "../../providers/attributeDeclarations";
 import { getDocumentFencedBlocks } from "../../utils/documentScan";
+import { invalidateWorkspaceSchemaIndex } from "../../utils/workspaceSchemaIndex";
 import type { ExtensionAttributeSchema } from "../../providers/elementAttributeCompletionProvider";
 import { SchemaCache as RealSchemaCache } from "@quarto-wizard/schema";
 import type { FieldDescriptor, SchemaCache, ShortcodeSchema } from "@quarto-wizard/schema";
@@ -1864,17 +1865,14 @@ suite("Inline Attribute Diagnostics Provider schema changes", () => {
 
 	const file = path.join(PROVIDER_FIXTURES, "schema-change.qmd");
 	let provider: InlineAttributeDiagnosticsProvider | undefined;
-	let schemasChanged: vscode.EventEmitter<void>;
 
 	setup(() => {
 		useProviderProject();
-		schemasChanged = new vscode.EventEmitter<void>();
 		provider = undefined;
 	});
 
 	teardown(() => {
 		provider?.dispose();
-		schemasChanged.dispose();
 		releaseProviderProject();
 		fs.rmSync(file, { force: true });
 	});
@@ -1907,7 +1905,7 @@ suite("Inline Attribute Diagnostics Provider schema changes", () => {
 			});
 		};
 		try {
-			provider = new InlineAttributeDiagnosticsProvider(schemaCache, schemasChanged.event);
+			provider = new InlineAttributeDiagnosticsProvider(schemaCache);
 		} finally {
 			languages.createDiagnosticCollection = original;
 		}
@@ -1936,7 +1934,7 @@ suite("Inline Attribute Diagnostics Provider schema changes", () => {
 		assert.strictEqual(sets.some(fromSchema), false);
 
 		schemaCache.ready = true;
-		schemasChanged.fire();
+		invalidateWorkspaceSchemaIndex();
 		await until(() => sets.some(fromSchema));
 	});
 });

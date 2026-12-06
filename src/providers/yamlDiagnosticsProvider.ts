@@ -8,7 +8,7 @@ import type { TextRange } from "../utils/yamlPosition";
 import { logMessage } from "../utils/log";
 import { findFieldDescriptor, isRequiredPresent } from "../utils/fieldLookup";
 import { KeyedDebounce, ValidationVersions } from "../utils/keyedDebounce";
-import { getWorkspaceSchemaIndex } from "../utils/workspaceSchemaIndex";
+import { getWorkspaceSchemaIndex, onDidInvalidateWorkspaceSchemaIndex } from "../utils/workspaceSchemaIndex";
 import { findOwningProjectRoot } from "../utils/projectRootsRegistry";
 import { isRelevantYaml } from "../utils/metadataFilesRegistry";
 import { readYamlValueForType } from "../utils/quartoYamlScalar";
@@ -186,6 +186,9 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 				this.diagnosticCollection.delete(document.uri);
 			}),
 		);
+
+		// Re-validate open documents when the schemas of a project may have changed.
+		this.disposables.push(onDidInvalidateWorkspaceSchemaIndex(() => this.revalidateAll()));
 
 		// Validate all open relevant documents on activation.
 		for (const document of vscode.workspace.textDocuments) {

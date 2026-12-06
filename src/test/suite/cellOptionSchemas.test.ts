@@ -13,6 +13,7 @@ import {
 	collectElementAttributeSchemas,
 } from "../../providers/elementAttributeCompletionProvider";
 import { setProjectRoots } from "../../utils/projectRootsRegistry";
+import { getDocumentSchemas } from "../../utils/workspaceSchemaIndex";
 import { makeRoot } from "./projectFixtures";
 
 function cells(language: string, options: Record<string, FieldDescriptor>): ExtensionSchema {
@@ -160,9 +161,8 @@ suite("cellOptionSchemas Test Suite", () => {
 		});
 
 		test("returns one declaration per option of the installed extension", async () => {
-			const schemas = await collectCellOptionSchemas(
-				new SchemaCache(),
-				vscode.Uri.file(path.join(PROVIDER_FIXTURES, "cells.qmd")),
+			const schemas = collectCellOptionSchemas(
+				await getDocumentSchemas(vscode.Uri.file(path.join(PROVIDER_FIXTURES, "cells.qmd")), new SchemaCache()),
 			);
 			assert.ok(schemas.typst, JSON.stringify(Object.keys(schemas)));
 			for (const declarations of Object.values(schemas.typst.byName)) {
@@ -188,24 +188,27 @@ suite("Schemas of the project that owns a document", () => {
 	});
 
 	test("reads the cell options of the owning project only", async () => {
-		assert.ok((await collectCellOptionSchemas(new SchemaCache(), inProvider())).typst);
-		assert.deepStrictEqual(Object.keys(await collectCellOptionSchemas(new SchemaCache(), inOther())), []);
+		assert.ok(collectCellOptionSchemas(await getDocumentSchemas(inProvider(), new SchemaCache())).typst);
+		assert.deepStrictEqual(
+			Object.keys(collectCellOptionSchemas(await getDocumentSchemas(inOther(), new SchemaCache()))),
+			[],
+		);
 	});
 
 	test("reads the shortcodes of the owning project only", async () => {
-		assert.ok((await collectShortcodeSchemas(new SchemaCache(), inProvider())).has("demo"));
-		assert.strictEqual((await collectShortcodeSchemas(new SchemaCache(), inOther())).size, 0);
+		assert.ok(collectShortcodeSchemas(await getDocumentSchemas(inProvider(), new SchemaCache())).has("demo"));
+		assert.strictEqual(collectShortcodeSchemas(await getDocumentSchemas(inOther(), new SchemaCache())).size, 0);
 	});
 
 	test("reads the element attributes and classes of the owning project only", async () => {
-		assert.ok((await collectElementAttributeSchemas(new SchemaCache(), inProvider())).length > 0);
-		assert.deepStrictEqual(await collectElementAttributeSchemas(new SchemaCache(), inOther()), []);
-		assert.ok("demo-box" in (await collectClassDefinitions(new SchemaCache(), inProvider())));
-		assert.deepStrictEqual(await collectClassDefinitions(new SchemaCache(), inOther()), {});
+		assert.ok(collectElementAttributeSchemas(await getDocumentSchemas(inProvider(), new SchemaCache())).length > 0);
+		assert.deepStrictEqual(collectElementAttributeSchemas(await getDocumentSchemas(inOther(), new SchemaCache())), []);
+		assert.ok("demo-box" in collectClassDefinitions(await getDocumentSchemas(inProvider(), new SchemaCache())));
+		assert.deepStrictEqual(collectClassDefinitions(await getDocumentSchemas(inOther(), new SchemaCache())), {});
 	});
 
 	test("reads nothing for a document outside every project", async () => {
 		const outside = vscode.Uri.file(path.join(PROVIDER_FIXTURES, "..", "..", "outside.qmd"));
-		assert.strictEqual((await collectShortcodeSchemas(new SchemaCache(), outside)).size, 0);
+		assert.strictEqual(collectShortcodeSchemas(await getDocumentSchemas(outside, new SchemaCache())).size, 0);
 	});
 });
