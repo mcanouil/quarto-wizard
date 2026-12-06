@@ -23,7 +23,7 @@ export function replaceWithOf(descriptor: FieldDescriptor): string | undefined {
  * either hyphen or underscore spelling, or when a deprecated field that
  * names it exactly in `replaceWith` is written, because the value moves to it.
  * A required field that is itself deprecated with `replaceWith` and written
- * is not present, because the validator clears it, defaults included.
+ * is present: the validator forwards the value and does not report the field.
  * Otherwise a default fills the field before the check.
  *
  * @param name - The declared name of the required field.
@@ -38,8 +38,7 @@ export function isRequiredPresent(
 	descriptors: Record<string, FieldDescriptor>,
 ): boolean {
 	const ownWritten = [name, ...(descriptor.aliases ?? [])].some((n) => isWrittenAs(written, n));
-	const cleared = replaceWithOf(descriptor) !== undefined && ownWritten;
-	if (!cleared && (ownWritten || descriptor.default !== undefined)) {
+	if (ownWritten || descriptor.default !== undefined) {
 		return true;
 	}
 	return Object.entries(descriptors).some(
