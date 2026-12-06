@@ -7,6 +7,7 @@
  * @module operations
  */
 
+import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { AuthConfig } from "../types/auth.js";
@@ -1056,7 +1057,9 @@ async function writeExtensionToDisk(
 	const parentDir = path.dirname(targetDir);
 	await fs.promises.mkdir(parentDir, { recursive: true });
 	// A sibling of the target, so that the final rename stays on one file system.
-	const stagingDir = await fs.promises.mkdtemp(path.join(parentDir, `.${path.basename(targetDir)}.qw-`));
+	// `mkdir` applies the umask, where `mkdtemp` would leave the installed folder readable by its owner only.
+	const stagingDir = path.join(parentDir, `.${path.basename(targetDir)}.qw-${crypto.randomBytes(6).toString("hex")}`);
+	await fs.promises.mkdir(stagingDir);
 	const backupDir = `${stagingDir}.old`;
 	let movedAside = false;
 	try {

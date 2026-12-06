@@ -1714,6 +1714,7 @@ describe("install over an installed copy", () => {
 	});
 
 	afterEach(() => {
+		vi.mocked(fs.promises.copyFile).mockRestore?.();
 		vi.mocked(downloadGitHubArchive).mockReset();
 		fs.rmSync(tempDir, { recursive: true, force: true });
 	});
@@ -1859,19 +1860,25 @@ describe("install over an installed copy", () => {
 		expect(installedLua()).toBe("-- one\n");
 	});
 
+	/** Make the copy of files named `secret.lua` fail, as a full disk or a locked file would. */
+	function failCopyOfSecret(): void {
+		const copyFile = fs.promises.copyFile.bind(fs.promises);
+		vi.spyOn(fs.promises, "copyFile").mockImplementation(async (source, destination, mode) => {
+			if (String(source).endsWith("secret.lua")) {
+				throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" });
+			}
+			return copyFile(source, destination, mode);
+		});
+	}
+
 	it("keeps the installed copy as it was when the copy of the new one fails", async () => {
 		await installTracked("1.0.0", "-- one\n");
 		const recordBefore = fs.readFileSync(path.join(installedDir(), SOURCE_RECORD_FILENAME), "utf-8");
 		const source = sourceAt("2.0.0", "-- two\n");
-		const unreadable = path.join(source, "_extensions", "demo", "secret.lua");
-		fs.writeFileSync(unreadable, "-- secret\n");
-		fs.chmodSync(unreadable, 0o000);
+		fs.writeFileSync(path.join(source, "_extensions", "demo", "secret.lua"), "-- secret\n");
+		failCopyOfSecret();
 
-		try {
-			await expect(install(parseInstallSource(source), { projectDir })).rejects.toThrow();
-		} finally {
-			fs.chmodSync(unreadable, 0o644);
-		}
+		await expect(install(parseInstallSource(source), { projectDir })).rejects.toThrow(/ENOSPC/);
 
 		expect(installedLua()).toBe("-- one\n");
 		expect(fs.readFileSync(path.join(installedDir(), SOURCE_RECORD_FILENAME), "utf-8")).toBe(recordBefore);
@@ -1880,18 +1887,24 @@ describe("install over an installed copy", () => {
 
 	it("leaves no folder behind when the copy of a new extension fails", async () => {
 		const source = sourceAt("1.0.0", "-- one\n");
-		const unreadable = path.join(source, "_extensions", "demo", "secret.lua");
-		fs.writeFileSync(unreadable, "-- secret\n");
-		fs.chmodSync(unreadable, 0o000);
+		fs.writeFileSync(path.join(source, "_extensions", "demo", "secret.lua"), "-- secret\n");
+		failCopyOfSecret();
 
-		try {
-			await expect(install(parseInstallSource(source), { projectDir })).rejects.toThrow();
-		} finally {
-			fs.chmodSync(unreadable, 0o644);
-		}
+		await expect(install(parseInstallSource(source), { projectDir })).rejects.toThrow(/ENOSPC/);
 
 		expect(fs.readdirSync(path.join(projectDir, "_extensions"))).toEqual([]);
 	});
+
+	it.skipIf(process.platform === "win32")(
+		"gives the installed folder the mode of a folder created in its place",
+		async () => {
+			await installTracked("1.0.0", "-- one\n");
+			const reference = path.join(projectDir, "_extensions", "reference");
+			fs.mkdirSync(reference);
+
+			expect(fs.statSync(installedDir()).mode & 0o777).toBe(fs.statSync(reference).mode & 0o777);
+		},
+	);
 
 	it("refuses to replace a locally edited extension and lists the edits", async () => {
 		await installTracked("1.0.0", "-- one\n");
