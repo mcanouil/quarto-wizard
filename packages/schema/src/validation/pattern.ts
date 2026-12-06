@@ -63,8 +63,15 @@ const DOT = "[^\n\r]";
 
 const UTF8_CONTINUATION = "\x80-\xbf";
 
+const LONE_SURROGATE = "\ud800";
+
 type Step =
-	| { readonly kind: "character"; readonly matches: RegExp; readonly optional: boolean; readonly repeats: boolean }
+	| {
+			readonly kind: "character";
+			readonly matches: (char: string) => boolean;
+			readonly optional: boolean;
+			readonly repeats: boolean;
+	  }
 	| { readonly kind: "boundary"; readonly wordAfter: boolean };
 
 interface Branch {
@@ -130,15 +137,24 @@ function utf8Length(char: string): number {
 	return point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
 }
 
-/** A step that matches one character of a JavaScript character set. */
+/**
+ * A step that matches one character of a JavaScript character set.
+ *
+ * The set is compiled without the `u` flag, so a character outside the Basic
+ * Multilingual Plane is two code units to it. A set holds only ASCII members,
+ * so such a character matches a negated set, `.` and the negated shorthands, as
+ * one lone surrogate does, unless the step is that character written literally.
+ */
 function character(source: string, optional = false, repeats = false): Step {
-	let matches: RegExp;
+	let set: RegExp;
 	try {
-		matches = new RegExp(`^(?:${source})$`);
+		set = new RegExp(`^(?:${source})$`);
 	} catch {
 		// The Lua validator compiles a range such as `[z-a]`, and it matches nothing.
-		matches = /(?!)/;
+		set = /(?!)/;
 	}
+	const matchesAstral = set.test(LONE_SURROGATE);
+	const matches = (char: string): boolean => set.test(char) || (char.length > 1 && matchesAstral);
 	return { kind: "character", matches, optional, repeats };
 }
 
@@ -576,7 +592,7 @@ function branchMatches(branch: Branch, chars: readonly string[], anchorStart: bo
 		const next = new Set<number>();
 		for (const index of states) {
 			const step = steps[index];
-			if (step?.kind === "character" && step.matches.test(chars[offset])) {
+			if (step?.kind === "character" && step.matches(chars[offset])) {
 				if (step.repeats) {
 					addClosure(steps, index, chars, offset + 1, next);
 				}

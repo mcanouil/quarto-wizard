@@ -166,6 +166,23 @@ describe("compileSchemaPattern", () => {
 		]);
 	});
 
+	it("matches a character outside the Basic Multilingual Plane as one character", () => {
+		expectMatches([
+			["^.$", "😀", true],
+			["^.{2}$", "😀", false],
+			["^[^a]$", "😀", true],
+			["^[^\\d]$", "😀", true],
+			["^\\D$", "😀", true],
+			["^\\W$", "😀", true],
+			["^\\S$", "😀", true],
+			["^\\w$", "😀", false],
+			["^.{1,3}$", "a😀b", true],
+			["^.*$", "x😀y", true],
+			["^.+$", "😀😀", true],
+			["^a.b$", "a😀b", true],
+		]);
+	});
+
 	it("anchors both ends for an exact pattern", () => {
 		expect(matches("[a-z]+", "abc", true)).toBe(true);
 		expect(matches("[a-z]+", "abc1", true)).toBe(false);
