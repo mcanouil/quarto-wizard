@@ -333,8 +333,11 @@ suite("Extension Tree Data Provider Test Suite", () => {
 	test("a refresh fires the tree event after the reload reads the new extensions", async () => {
 		const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), "qw-refresh-"));
 		try {
+			// The provider keys its data by the path of the root, and on Windows `Uri.fsPath`
+			// writes the drive letter in lower case, unlike `os.tmpdir()`.
+			const root = makeRoot(makeFolder("project", projectDir));
 			const provider = new QuartoExtensionTreeDataProvider(
-				[makeRoot(makeFolder("project", projectDir))],
+				[root],
 				new SchemaCache(),
 				new SnippetCache(),
 				createVisibility(),
@@ -347,7 +350,7 @@ suite("Extension Tree Data Provider Test Suite", () => {
 			const seen = new Promise<string[]>((resolve) => {
 				const listener = provider.onDidChangeTreeData(() => {
 					listener.dispose();
-					resolve(provider.getInstalledExtensions(projectDir));
+					resolve(provider.getInstalledExtensions(root.fsPath));
 				});
 			});
 			provider.forceRefresh();
