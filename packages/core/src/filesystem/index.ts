@@ -36,6 +36,8 @@ export {
 	isInside,
 } from "./walk.js";
 
+export { isHomePath, expandHomePath } from "./home.js";
+
 export { QUARTOIGNORE_FILENAME, readQuartoIgnore, isQuartoIgnored, quartoIgnoreGlobs } from "./quartoignore.js";
 
 export {

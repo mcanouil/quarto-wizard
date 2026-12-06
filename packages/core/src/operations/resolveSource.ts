@@ -5,10 +5,9 @@
  * @module operations
  */
 
-import * as os from "node:os";
-import * as path from "node:path";
 import { ExtensionError } from "../errors.js";
 import { pathExists } from "../filesystem/walk.js";
+import { expandHomePath } from "../filesystem/home.js";
 import { fetchRegistry, type RegistryOptions } from "../registry/fetcher.js";
 import { splitSourceRef } from "../types/manifest.js";
 import { isBareName, parseInstallSource, type InstallSource } from "./install.js";
@@ -36,7 +35,7 @@ export async function resolveInstallSource(input: string, options: RegistryOptio
 	if (source.type !== "local") {
 		return source;
 	}
-	const localPath = expandHome(source.path);
+	const localPath = expandHomePath(source.path);
 	if (!(await pathExists(localPath))) {
 		throw new ExtensionError(`Path not found: ${source.path}`);
 	}
@@ -65,8 +64,4 @@ async function resolveBareName(input: string, options: RegistryOptions): Promise
 		});
 	}
 	return parseInstallSource(`${matches[0]}${versionSuffix}`);
-}
-
-function expandHome(sourcePath: string): string {
-	return sourcePath.startsWith("~/") ? path.join(os.homedir(), sourcePath.slice(2)) : sourcePath;
 }

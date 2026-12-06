@@ -17,6 +17,8 @@ qw list --json | jq '.extensions[].id'
 The object has a `schemaVersion` key, currently `1`, and a `warnings` array.
 Under `--json`, warnings go into that array and the tool prints no progress.
 A change in core never changes this shape without a new `schemaVersion`.
+A path relative to the project, such as the `path` of an installed extension, uses forward slashes on every platform.
+An absolute path, such as the `dir` of a project, uses the separators of the platform.
 
 The main keys of each command are:
 
