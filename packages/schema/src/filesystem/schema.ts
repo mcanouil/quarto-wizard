@@ -9,10 +9,10 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import * as yaml from "js-yaml";
 import type { ExtensionSchema, RawSchema } from "../types/schema.js";
 import { normaliseSchema, SUPPORTED_SCHEMA_VERSIONS } from "../types/schema.js";
 import { SchemaError, getErrorMessage } from "../errors.js";
+import { loadSchemaYaml } from "../validation/schema-yaml.js";
 
 /** Supported schema file names, ordered by precedence (JSON first). */
 export const SCHEMA_FILENAMES = ["_schema.json", "_schema.yml", "_schema.yaml"] as const;
@@ -120,10 +120,10 @@ export function parseSchemaContent(
 
 /**
  * Load the one YAML document of a schema file. Content with no document, such
- * as comments only, gives null, which js-yaml v5 `load` refuses with an error.
+ * as comments only, gives null.
  */
 function loadSingleDocument(content: string, sourcePath: string | undefined): unknown {
-	const documents = yaml.loadAll(content);
+	const documents = loadSchemaYaml(content);
 	if (documents.length > 1) {
 		throw new SchemaError("Schema file holds more than one YAML document", { schemaPath: sourcePath });
 	}

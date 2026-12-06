@@ -10,6 +10,7 @@
 
 import * as yaml from "js-yaml";
 import { normaliseCellLanguage } from "./cell-language.js";
+import { loadSchemaYaml } from "./schema-yaml.js";
 import { allowedSetsFor, ALLOWED_TYPES, isValidOptionsKey, OPTIONS_KEY_RESERVED } from "./schema-derived.js";
 import {
 	BOOLEAN_KEYWORDS,
@@ -97,8 +98,7 @@ export function validateSchemaDefinitionSyntax(
 			return { error: null, parsed: JSON.parse(content) };
 		}
 
-		// loadAll tolerates comment-only content, which js-yaml v5 load throws on.
-		const documents = yaml.loadAll(content);
+		const documents = loadSchemaYaml(content);
 		if (documents.length > 1) {
 			return {
 				error: [

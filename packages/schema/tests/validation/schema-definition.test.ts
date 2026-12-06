@@ -987,3 +987,20 @@ describe("keyword value types", () => {
 		]);
 	});
 });
+
+describe("YAML aliases", () => {
+	const chained = ["a: &a [x, x]", "b: &b [*a, *a]", "c: &c [*b, *b]", "options: {}", ""].join("\n");
+	const selfReference = "options:\n  x: &x\n    type: object\n    properties:\n      y: *x\n";
+
+	it("are refused, as the Lua validator refuses them", () => {
+		for (const content of [chained, selfReference]) {
+			const findings = validateSchemaDefinition(content, "yaml");
+			expect(findings).toHaveLength(1);
+			expect(findings[0]).toMatchObject({
+				code: "syntax-error",
+				message: "aliases are not supported in a schema file",
+			});
+			expect(findings[0].line).toBeTypeOf("number");
+		}
+	});
+});

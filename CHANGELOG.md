@@ -84,6 +84,7 @@
 - fix: Report a missing shortcode attribute that the shortcode-level `required` list of a schema names, as the Lua validator does at render.
 - fix: Report a schema keyword whose value has the wrong type, such as `enum: light` or `minLength: 2.5`, and ignore it when checking values. Before, `enum: light` stopped the diagnostics of every document that used the option.
 - fix: Ignore a v1 spelling such as `min`, `pattern-exact` or `max-length` in a v2 schema, as the Lua validator does. Before, the editor enforced a constraint that a render did not.
+- fix: Refuse a YAML alias in a schema file, as the Lua validator does. A small schema file with chained aliases ran the extension host out of memory, and an alias that refers to itself stopped the schema diagnostics.
 - fix: Install and update the default branch of an extension from the archive GitHub serves for it, so the real default branch is installed and its commit recorded, even when the GitHub API is not available. Quarto Wizard no longer guesses `main`.
 - fix: Update tar to version 8, which fixes the advisories on archive extraction.
 - fix: Show an error when a template use fails, and when an install or a template use opened from a link fails. Before, both ended without a message.

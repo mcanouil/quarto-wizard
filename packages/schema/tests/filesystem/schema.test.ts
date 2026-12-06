@@ -1263,3 +1263,11 @@ describe("v1 spellings in a v2 schema", () => {
 		expect(result.options!["x"]).toEqual({ type: "string", min: 3, patternExact: true, maxLength: 2 });
 	});
 });
+
+describe("YAML aliases in a schema file", () => {
+	it("are refused before the schema is read", () => {
+		const selfReference = "options:\n  x: &x\n    type: object\n    properties:\n      y: *x\n";
+		expect(() => parseSchemaContent(selfReference)).toThrow(SchemaError);
+		expect(() => parseSchemaContent(selfReference)).toThrow(/aliases are not supported in a schema file/);
+	});
+});
