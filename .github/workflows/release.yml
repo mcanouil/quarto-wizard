@@ -241,6 +241,7 @@ jobs:
       # built from.
       sha: ${{ steps.set-version.outputs.sha }}
       vsce: ${{ steps.set-version.outputs.vsce }}
+      ovsx: ${{ steps.set-version.outputs.ovsx }}
 
     steps:
       # The commit the bump made, or the commit the dispatch resolved when
@@ -274,7 +275,17 @@ jobs:
           # expression that chose it. The tag is meant to name the commit these
           # assets were built from, so take it from the build.
           echo "sha=$(git rev-parse HEAD)" >> "${GITHUB_OUTPUT}"
-          echo "vsce=$(jq -r '.packages["node_modules/@vscode/vsce"].version // empty' package-lock.json)" >> "${GITHUB_OUTPUT}"
+
+          # The publish jobs run these exact versions. Refuse here, before the
+          # attestation and the draft release, rather than in a publish job.
+          for tool in @vscode/vsce ovsx; do
+            tool_version=$(jq -r --arg key "node_modules/${tool}" '.packages[$key].version // empty' package-lock.json)
+            if [ -z "${tool_version}" ]; then
+              echo "::error file=package-lock.json::The lock file holds no top-level ${tool}."
+              exit 1
+            fi
+            echo "${tool#@vscode/}=${tool_version}" >> "${GITHUB_OUTPUT}"
+          done
 
       - name: Set changelog
         env:
@@ -724,6 +735,7 @@ jobs:
         env:
           OPEN_VSX_REGISTRY_TOKEN: ${{ secrets.OPEN_VSX_REGISTRY_TOKEN }}
           TYPE: ${{ github.event.inputs.type }}
+          OVSX_VERSION: ${{ needs.package.outputs.ovsx }}
         shell: bash
         run: |
           # An empty version would ask the registry about the extension rather
@@ -757,9 +769,9 @@ jobs:
           if [ "${TYPE}" = "pre-release" ]; then
             PRERELEASE_FLAG="--pre-release"
           fi
-          # An exact version, so the token never reaches a release that is
-          # fetched at run time.
-          npx --yes ovsx@1.4.0 publish ${PRERELEASE_FLAG} \
+          # The version of the lock file, so the token never reaches a release
+          # that is resolved at run time.
+          npx --yes "ovsx@${OVSX_VERSION}" publish ${PRERELEASE_FLAG} \
             "quarto-wizard-${VERSION}.vsix" \
             --pat "${OPEN_VSX_REGISTRY_TOKEN}"
 
