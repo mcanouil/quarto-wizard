@@ -3339,6 +3339,49 @@ options:
 end)
 
 -- ============================================================================
+-- REVIEW FOLLOW-UPS
+-- ============================================================================
+
+test('a trailing hyphen in a negated class stays a literal', function()
+  assert_true(pattern_matches('^[^,-]$', 'a'))
+  assert_true(pattern_matches('^[^,-]$', 'é'))
+  assert_false(pattern_matches('^[^,-]$', ','))
+  assert_false(pattern_matches('^[^,-]$', '-'))
+  assert_true(pattern_matches('^[^ -]+$', 'abc'))
+  assert_false(pattern_matches('^[^ -]+$', 'a b'))
+end)
+
+test('an items descriptor that is not a mapping is reported', function()
+  local loaded = load_schema([[
+options:
+  list:
+    type: array
+    items: 3
+]])
+  local valid, errors = schema.validate({ list = { 'a' } }, loaded.options)
+  assert_false(valid, 'the malformed items descriptor is a schema error')
+  assert_contains(errors, 'list.items: schema declares this field as "3"')
+end)
+
+test('multipleOf 1 still refuses a value just off a whole number', function()
+  local loaded = load_schema([[
+options:
+  count:
+    type: number
+    multipleOf: 1
+]])
+  assert_false(schema.validate({ count = 1.0000000001 }, loaded.options))
+  assert_true(schema.validate({ count = 3 }, loaded.options))
+end)
+
+test('a UTF-16 surrogate pair escape decodes to one character', function()
+  local value = yaml_value('a: "\\uD83D\\uDE00"\n')
+  assert_eq(value.a, '\240\159\152\128')
+  assert_contains(yaml_error('a: "\\uD83D"\n'), 'invalid escape')
+  assert_contains(yaml_error('a: "\\uDE00x"\n'), 'invalid escape')
+end)
+
+-- ============================================================================
 -- REPORT
 -- ============================================================================
 

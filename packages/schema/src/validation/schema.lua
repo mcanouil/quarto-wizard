@@ -13,6 +13,7 @@
 --- The module is standalone: it requires no sibling module, and it reaches
 --- `pandoc` and `quarto` only through the `M._env` table, so it can be
 --- exercised outside a Quarto render with stubs in place.
+--- It needs Lua 5.3 or newer, for the `utf8` library; Pandoc ships Lua 5.4.
 
 local M = {}
 
@@ -636,13 +637,15 @@ local function _compile_pattern(regex)
       out[#out + 1] = '%]'
       position = position + 1
     end
-    -- JS reads a hyphen beside a shorthand class, as in `[\w-.]`, as a
-    -- literal. Lua would read `%w_-.` as a range from `_` to `.`.
+    -- JS reads a hyphen beside a shorthand class, as in `[\w-.]`, or last in
+    -- the class, as a literal. Lua would read `A-Za-z0-9_-.` as a range from `_` to
+    -- `.`, and the bytes that `one_character` appends after a last hyphen as
+    -- the end of a range.
     local after_shorthand = false
     while position <= length do
       local char = regex:sub(position, position)
       local next_char = regex:sub(position + 1, position + 1)
-      local literal_hyphen = char == '-' and (after_shorthand
+      local literal_hyphen = char == '-' and (after_shorthand or next_char == ']'
         or (next_char == '\\' and ESCAPE_INSIDE[regex:sub(position + 2, position + 2)] ~= nil))
       after_shorthand = false
       if char == ']' then
@@ -1199,11 +1202,22 @@ local function _parse_quoted(text, line_number)
       if digits then
         local hex = text:sub(index + 2, index + 1 + digits)
         local code = #hex == digits and hex:match('^%x+$') and tonumber(hex, 16)
-        if not code or code > 0x10FFFF then
+        index = index + 2 + digits
+        -- A UTF-16 surrogate pair, `\uD83D\uDE00`, is one character, as in js-yaml.
+        if code and code >= 0xD800 and code <= 0xDBFF then
+          local low = text:match('^\\u(%x%x%x%x)', index)
+          low = low and tonumber(low, 16)
+          if low and low >= 0xDC00 and low <= 0xDFFF then
+            code = 0x10000 + (code - 0xD800) * 0x400 + (low - 0xDC00)
+            index = index + 6
+          else
+            code = nil
+          end
+        end
+        if not code or code > 0x10FFFF or (code >= 0xD800 and code <= 0xDFFF) then
           return nil, _yaml_error(line_number, 'invalid escape "\\' .. escaped .. hex .. '"')
         end
         out[#out + 1] = utf8.char(code)
-        index = index + 2 + digits
       elseif _DOUBLE_QUOTED_ESCAPES[escaped] then
         out[#out + 1] = _DOUBLE_QUOTED_ESCAPES[escaped]
         index = index + 2
@@ -2085,7 +2099,7 @@ _compile = function(spec)
     out._property_names, out._property_names_error = _compile_pattern(out.propertyNames)
   end
 
-  if type(out.items) == 'table' then
+  if out.items ~= nil then
     out.items = _compile(out.items)
   end
   if type(out.properties) == 'table' then
@@ -2280,7 +2294,7 @@ local function _check_numeric(value, spec, path, context)
     -- relative tolerance of the nearest integer.
     local quotient = value / spec.multipleOf
     local distance = math.abs(quotient - math.floor(quotient + 0.5))
-    if distance > 1e-9 * math.max(1, math.abs(quotient)) then
+    if distance > 1e-12 * math.max(1, math.abs(quotient)) then
       _report(context, 'error', path, 'multipleOf', string.format(
         'must be a multiple of %s, got %s.', _format_value(spec.multipleOf), _format_value(value)
       ))
@@ -2294,10 +2308,7 @@ local function _check_string_length(value, spec, path, context)
     return
   end
   -- Count characters rather than bytes, so a multi-byte glyph counts as one.
-  local length = utf8 and utf8.len(value) or nil
-  if length == nil then
-    length = #value
-  end
+  local length = utf8.len(value) or #value
   if type(spec.minLength) == 'number' and length < spec.minLength then
     _report(context, 'error', path, 'minLength', string.format(
       'must be at least %s characters, got %d.', _format_value(spec.minLength), length
