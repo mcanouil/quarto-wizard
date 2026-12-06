@@ -135,10 +135,47 @@ async function detectRateLimitError(response: Response): Promise<RateLimitError 
 		status === 429 ||
 		headers.get("x-ratelimit-remaining") === "0" ||
 		headers.has("retry-after") ||
-		/rate limit/i.test(await response.text().catch(() => ""));
+		/rate limit/i.test(await readBodyStart(response, RATE_LIMIT_SNIFF_BYTES));
 	return rateLimited
 		? new RateLimitError(`HTTP ${status}: rate limit exceeded`, { statusCode: status, resetAt: readResetAt(headers) })
 		: undefined;
+}
+
+/** Bytes of an error body read to look for a rate limit message. */
+const RATE_LIMIT_SNIFF_BYTES = 4096;
+
+/**
+ * Read the start of a response body as text, and release the rest.
+ *
+ * An error body can come from any host, so only its first bytes are read.
+ *
+ * @param response - Response whose body is read
+ * @param limit - Maximum number of bytes to read
+ * @returns The text of the first bytes, or an empty string when the body cannot be read
+ */
+async function readBodyStart(response: Response, limit: number): Promise<string> {
+	const reader = response.body?.getReader();
+	if (!reader) {
+		return "";
+	}
+	const chunks: Uint8Array[] = [];
+	let length = 0;
+	try {
+		while (length < limit) {
+			const { done, value } = await reader.read();
+			if (done) {
+				break;
+			}
+			chunks.push(value);
+			length += value.length;
+		}
+	} catch {
+		// A body that fails to read holds no message to match.
+	} finally {
+		// eslint-disable-next-line @typescript-eslint/no-empty-function -- releasing the rest is best effort
+		await reader.cancel().catch(() => {});
+	}
+	return new TextDecoder().decode(Buffer.concat(chunks).subarray(0, limit));
 }
 
 /**

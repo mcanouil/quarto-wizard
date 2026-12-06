@@ -127,6 +127,7 @@ describe("downloadArchive write faults", () => {
 
 		expect(error).toBeInstanceOf(NetworkError);
 		expect((error as NetworkError).message).toContain("Write error");
+		expect((error as NetworkError).suggestion).toContain("temporary folder");
 		expect(fs.existsSync(missingDir)).toBe(false);
 	});
 });

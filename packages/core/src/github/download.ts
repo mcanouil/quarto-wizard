@@ -124,6 +124,9 @@ export async function downloadGitHubArchive(
 /** Default maximum download size: 200 MB, twice the default maximum extraction size. */
 export const DEFAULT_MAX_DOWNLOAD_SIZE = 200 * 1024 * 1024;
 
+/** Suggestion for a download that cannot be saved, which is a disk fault and not a network one. */
+const WRITE_ERROR_SUGGESTION = "Check the free space and the permissions of the temporary folder";
+
 /** Number of leading bytes needed to recognise an archive: the TAR magic ends at offset 262. */
 const SIGNATURE_LENGTH = 262;
 
@@ -303,14 +306,20 @@ export async function downloadArchive(
 		}
 
 		if (streamError) {
-			throw new NetworkError(`Write error during download: ${streamError.message}`, { cause: streamError });
+			throw new NetworkError(`Write error during download: ${streamError.message}`, {
+				cause: streamError,
+				suggestion: WRITE_ERROR_SUGGESTION,
+			});
 		}
 
 		await new Promise<void>((resolve, reject) => {
 			fileStream.on("finish", resolve);
 			fileStream.on("error", reject);
 		}).catch((error: Error) => {
-			throw new NetworkError(`Write error during download: ${error.message}`, { cause: error });
+			throw new NetworkError(`Write error during download: ${error.message}`, {
+				cause: error,
+				suggestion: WRITE_ERROR_SUGGESTION,
+			});
 		});
 
 		const extension = archiveExtensionOf(head);

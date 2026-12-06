@@ -581,3 +581,38 @@ describe("body that stalls after the headers", () => {
 		await expect(request).rejects.toBeInstanceOf(CancellationError);
 	}, 2000);
 });
+
+describe("rate limit check of a large error body", () => {
+	beforeEach(() => {
+		vi.resetAllMocks();
+	});
+
+	/** A 403 whose body never ends, and starts with `first`. */
+	function endless403(first: string): Response {
+		let sentFirst = false;
+		const body = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				controller.enqueue(sentFirst ? new Uint8Array(64 * 1024) : new TextEncoder().encode(first));
+				sentFirst = true;
+			},
+		});
+		return new Response(body, { status: 403 });
+	}
+
+	it("reads only the start of the body", async () => {
+		fetchMock.mockResolvedValueOnce(endless403("Forbidden"));
+
+		const error = await fetchJson("https://example.com/api", { retries: 0 }).catch((e: unknown) => e);
+
+		expect(error).toBeInstanceOf(NetworkError);
+		expect(error).not.toBeInstanceOf(RateLimitError);
+	}, 2000);
+
+	it("still finds a rate limit named at the start of the body", async () => {
+		fetchMock.mockResolvedValueOnce(endless403("You have exceeded a secondary rate limit."));
+
+		const error = await fetchJson("https://example.com/api", { retries: 0 }).catch((e: unknown) => e);
+
+		expect(error).toBeInstanceOf(RateLimitError);
+	}, 2000);
+});
