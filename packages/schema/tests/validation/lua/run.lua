@@ -319,6 +319,13 @@ test('a counted quantifier repeats the atom before it', function()
   assert_true(pattern_matches('^x{0}y$', 'y'))
 end)
 
+test('a wide counted range stays fast on a value that does not match', function()
+  local started = os.clock()
+  assert_false(pattern_matches('^[a-z]{1,60}$', string.rep('a', 61)))
+  assert_true(pattern_matches('^[a-z]{1,60}$', string.rep('a', 60)))
+  assert_true(os.clock() - started < 1, 'the match took longer than one second')
+end)
+
 test('a brace that does not form a counted quantifier is a literal', function()
   assert_true(pattern_matches('^a{b}$', 'a{b}'))
   assert_true(pattern_matches('^{x}$', '{x}'))

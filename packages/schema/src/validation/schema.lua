@@ -121,8 +121,8 @@ local MAX_DEPTH = 16
 --- Maximum number of Lua patterns one regex may expand into.
 local MAX_PATTERN_BRANCHES = 64
 
---- Largest count a counted quantifier may hold. Each optional repetition is a
---- level of recursion in the Lua matcher, which stops at about 200.
+--- Largest count a counted quantifier may hold, which bounds the length of
+--- the Lua pattern it expands into.
 local MAX_PATTERN_REPEAT = 100
 
 --- Descriptor keywords holding a numeric bound.
@@ -745,7 +745,19 @@ local function _compile_pattern(regex)
         end
         return { string.rep(item, min - 1) .. item .. '+' }
       end
-      return { string.rep(item, min) .. string.rep(item .. '?', max - min) }
+      if min == 0 and max == 1 then
+        return { item .. '?' }
+      end
+      -- One branch per count. A run of optional items, such as `a?a?a?`,
+      -- backtracks through every subset of them when the value does not match.
+      local out = {}
+      for count = min, max do
+        if #out >= MAX_PATTERN_BRANCHES then
+          return nil, 'alternation expands past ' .. MAX_PATTERN_BRANCHES .. ' branches'
+        end
+        out[#out + 1] = string.rep(item, count)
+      end
+      return out
     end
     if max == nil then
       if atom.run then
