@@ -122,6 +122,14 @@ describe("registry http retry behavior", () => {
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 
+	it.each(["not a url", "ftp://example.com/registry.json"])(
+		"refuses %s at once, as no retry can fetch it",
+		async (url) => {
+			await expect(fetchJson(url, { retries: 2, retryDelay: 1 })).rejects.toBeInstanceOf(TypeError);
+			expect(fetchMock).not.toHaveBeenCalled();
+		},
+	);
+
 	it("throws SamlSsoError when response has X-GitHub-SSO header with url", async () => {
 		const samlUrl = "https://github.com/orgs/myorg/sso?authorization_request=abc";
 		fetchMock.mockResolvedValueOnce(

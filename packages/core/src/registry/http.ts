@@ -194,6 +194,11 @@ async function fetchWithRetry<T>(
 		signal,
 	} = options;
 
+	const { protocol } = new URL(url);
+	if (protocol !== "https:" && protocol !== "http:") {
+		throw new TypeError(`Unsupported URL protocol "${protocol}" in "${url}"`);
+	}
+
 	let lastError: Error | undefined;
 
 	for (let attempt = 0; attempt <= retries; attempt++) {
