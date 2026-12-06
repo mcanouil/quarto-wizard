@@ -155,8 +155,8 @@ jobs:
 
       # `npm ci` and not `npm install`, so this job, the matrix that gated the
       # release and the job that packages it all resolve the same dependency
-      # tree. `npm version` below updates the version in the lock file, which
-      # is the only change this job makes to it.
+      # tree. The bump below updates the versions in the lock file, which is
+      # the only change this job makes to it.
       - name: Install dependencies
         if: ${{ steps.check_unreleased.outputs.UNRELEASED_FOUND == 'true' }}
         shell: bash
@@ -184,6 +184,9 @@ jobs:
 
           npm version "${BUMP_VERSION}" --no-git-tag-version
           npm run sync-metadata
+          # `npm version` writes the lock file before the sync changes the
+          # workspace manifests, so their entries in it keep the old version.
+          npm install --package-lock-only --ignore-scripts
 
           VERSION=$(jq -r .version package.json)
           echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
