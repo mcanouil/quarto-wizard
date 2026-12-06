@@ -70,7 +70,7 @@ For other installation methods, see the [Installation Guide](https://m.canouil.d
 [![npm version](https://img.shields.io/npm/v/quarto-wizard?logo=npm&label=npm)](https://www.npmjs.com/package/quarto-wizard)
 
 The same features are available in a terminal and in continuous integration, through the `quarto-wizard` package on npm.
-It needs Node 24 or newer.
+It needs Node 24.14 or newer.
 
 ```bash
 npx quarto-wizard --help

@@ -3,7 +3,8 @@ title: "Environment Variables"
 ---
 
 Quarto Wizard reads environment variables for authentication, for a proxy and, in the command-line tool, for its settings.
-The extension reads the authentication and proxy variables when it starts.
+The extension reads the authentication variables when it starts.
+For a proxy, the extension follows the proxy configuration of the editor and does not read the proxy variables.
 The command-line tool reads all of them each time that it runs.
 
 ## Authentication
@@ -34,45 +35,33 @@ Tokens can also be set via VS Code settings or the extension's authentication UI
 
 ## Proxy
 
-Quarto Wizard respects standard proxy environment variables for network requests. This is useful when working behind a corporate proxy.
+The command-line tool sends its requests through the proxy that these variables name, with the proxy support of Node.js. The extension follows the proxy configuration of the editor (`http.proxy` and `http.proxySupport`) instead.
 
 ### Variables
 
-| Variable                       | Description                                                 |
-| ------------------------------ | ----------------------------------------------------------- |
-| `HTTP_PROXY` or `http_proxy`   | Proxy URL for HTTP requests.                                |
-| `HTTPS_PROXY` or `https_proxy` | Proxy URL for HTTPS requests.                               |
-| `NO_PROXY` or `no_proxy`       | Comma or space-separated list of hosts to bypass the proxy. |
+| Variable                       | Description                                                                     |
+| ------------------------------ | ------------------------------------------------------------------------------- |
+| `HTTP_PROXY` or `http_proxy`   | Proxy URL for HTTP requests, and for HTTPS requests when no HTTPS proxy is set. |
+| `HTTPS_PROXY` or `https_proxy` | Proxy URL for HTTPS requests.                                                   |
+| `NO_PROXY` or `no_proxy`       | Comma-separated list of hosts that the requests reach without the proxy.        |
 
-The uppercase variants take precedence over lowercase if both are set.
+The lowercase variants take precedence over the uppercase ones if both are set.
 
 ### Examples
 
 ```bash
-# Setting proxy for HTTPS requests
+# Setting a proxy for HTTPS requests
 export HTTPS_PROXY=http://proxy.example.com:8080
 
-# Setting proxy with authentication
+# Setting a proxy with authentication
 export HTTPS_PROXY=http://user:password@proxy.example.com:8080
 
-# Bypassing proxy for specific hosts
+# Reaching some hosts without the proxy
 export NO_PROXY=localhost,127.0.0.1,.internal.corp
 ```
 
-### NO_PROXY Patterns
-
-The `NO_PROXY` variable supports several pattern formats.
-
-| Pattern        | Matches                                                          |
-| -------------- | ---------------------------------------------------------------- |
-| `*`            | Matches all hosts (disables proxy).                              |
-| `example.com`  | Matches exactly example.com and subdomains like api.example.com. |
-| `.example.com` | Matches domain example.com and all subdomains.                   |
-| `localhost`    | Matches the literal hostname localhost.                          |
-| `127.0.0.1`    | Matches the literal IP address.                                  |
-
 ::: {.callout-note}
-CIDR notation (e.g., 192.168.1.0/24) is not supported.
+A proxy URL must start with its scheme, `http://` or `https://`. If the command-line tool cannot use a value, it stops with exit code 2 and names the variable.
 :::
 
 ## Command-Line Tool

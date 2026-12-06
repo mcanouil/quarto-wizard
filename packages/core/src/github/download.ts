@@ -18,7 +18,6 @@ import { getAuthHeaders } from "../types/auth.js";
 import { CancellationError, NetworkError } from "../errors.js";
 import { detectSamlSsoError } from "../samlSso.js";
 import { formatSize, validateUrlProtocol } from "../archive/security.js";
-import { proxyFetch } from "../proxy/index.js";
 import { resolveVersion, type ResolveVersionOptions } from "./resolve.js";
 
 /**
@@ -167,7 +166,7 @@ export async function downloadArchive(
 	const archivePath = path.join(dir, filename);
 
 	try {
-		const response = await proxyFetch(url, {
+		const response = await fetch(url, {
 			headers,
 			redirect: "follow",
 			signal: controller.signal,

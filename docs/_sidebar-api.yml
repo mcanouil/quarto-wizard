@@ -18,7 +18,6 @@ website:
                 - api/core/github.qmd
                 - api/core/operations.qmd
                 - api/core/pluralise.qmd
-                - api/core/proxy.qmd
                 - api/core/registry.qmd
                 - api/core/samlSso.qmd
                 - api/core/types.qmd

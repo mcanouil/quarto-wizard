@@ -1,7 +1,7 @@
 
 ## Install the command-line tool
 
-The command-line tool needs Node.js 24 or later.
+The command-line tool needs Node.js 24.14 or later.
 It installs the `quarto-wizard` and `qw` commands.
 
 ```bash

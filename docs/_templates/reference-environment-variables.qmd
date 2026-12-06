@@ -3,7 +3,8 @@ title: "Environment Variables"
 ---
 
 Quarto Wizard reads environment variables for authentication, for a proxy and, in the command-line tool, for its settings.
-The extension reads the authentication and proxy variables when it starts.
+The extension reads the authentication variables when it starts.
+For a proxy, the extension follows the proxy configuration of the editor and does not read the proxy variables.
 The command-line tool reads all of them each time that it runs.
 
 {{ENV_VAR_SECTIONS}}

@@ -8,11 +8,16 @@
 "use strict";
 
 var REQUIRED_MAJOR = 24;
+var REQUIRED_MINOR = 14;
+var REQUIRED = REQUIRED_MAJOR + "." + REQUIRED_MINOR;
 var nodeVersion = process.versions.node;
-var major = parseInt(nodeVersion.split(".")[0], 10);
+var parts = nodeVersion.split(".");
+var major = parseInt(parts[0], 10);
+var minor = parseInt(parts[1], 10);
+var supported = major > REQUIRED_MAJOR || (major === REQUIRED_MAJOR && minor >= REQUIRED_MINOR);
 
-if (!(major >= REQUIRED_MAJOR)) {
-	process.stderr.write("quarto-wizard needs Node " + REQUIRED_MAJOR + " or newer; this is Node " + nodeVersion + ".\n");
+if (!supported) {
+	process.stderr.write("quarto-wizard needs Node " + REQUIRED + " or newer; this is Node " + nodeVersion + ".\n");
 	process.exitCode = 1;
 } else {
 	require("../dist/main.cjs")

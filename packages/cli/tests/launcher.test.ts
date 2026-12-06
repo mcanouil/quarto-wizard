@@ -38,13 +38,22 @@ describe("launcher", () => {
 		const proc = runLauncher("22.12.0", async () => {
 			throw new Error("the bundle must not load");
 		});
-		expect(proc.stderr.text).toBe("quarto-wizard needs Node 24 or newer; this is Node 22.12.0.\n");
+		expect(proc.stderr.text).toBe("quarto-wizard needs Node 24.14 or newer; this is Node 22.12.0.\n");
+		expect(proc.exitCode).toBe(1);
+		expect((proc as unknown as { loaded: string[] }).loaded).toEqual([]);
+	});
+
+	it("the launcher refuses Node 24.13", () => {
+		const proc = runLauncher("24.13.0", async () => {
+			throw new Error("the bundle must not load");
+		});
+		expect(proc.stderr.text).toBe("quarto-wizard needs Node 24.14 or newer; this is Node 24.13.0.\n");
 		expect(proc.exitCode).toBe(1);
 		expect((proc as unknown as { loaded: string[] }).loaded).toEqual([]);
 	});
 
 	it("loads the bundle and sets the exit code that main returns", async () => {
-		const proc = runLauncher("24.0.0", async () => 10);
+		const proc = runLauncher("24.14.0", async () => 10);
 		await new Promise((resolve) => setImmediate(resolve));
 		expect((proc as unknown as { loaded: string[] }).loaded).toEqual(["../dist/main.cjs"]);
 		expect(proc.exitCode).toBe(10);
