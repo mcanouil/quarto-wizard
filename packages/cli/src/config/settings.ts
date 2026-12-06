@@ -112,7 +112,7 @@ function readUserConfig(file: string, warnings: string[]): Record<string, unknow
 		return {};
 	}
 	for (const [key, value] of Object.entries(raw)) {
-		const known = KNOWN_USER_KEYS[key];
+		const known = Object.hasOwn(KNOWN_USER_KEYS, key) ? KNOWN_USER_KEYS[key] : undefined;
 		if (!known) {
 			warnings.push(`${file}: ignored unknown key ${key}.`);
 			continue;
