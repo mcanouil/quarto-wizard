@@ -92,6 +92,7 @@
 - fix: Name an extension whose manifest is at the root of its repository or archive after the repository, or after the archive folder without its version, so each version installs into the same folder. Before, the folder took the name of the archive wrapper, such as `repo-v1.0.0`.
 - fix: Copy the logos and fonts of a brand extension from the folder of its brand file, as Quarto reads them, and report each referenced file that does not exist. Before, a brand file in a subfolder lost its assets without a message.
 - fix: Install a ref that names a branch but looks like a version, such as `owner/repo@v2-dev`, or a tag that looks like a branch, such as `owner/repo@stable`, and a tag that the first pages of the tag list do not reach. The install record states whether the ref is a tag or a branch.
+- fix: Keep checking for updates after a Reinstall of an extension that Quarto Wizard 3 installed at a commit. Before, the Reinstall recorded the commit as a pin, and the update checks stopped without a message.
 
 ### Documentation
 
