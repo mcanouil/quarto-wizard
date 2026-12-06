@@ -82,10 +82,18 @@ describe("findExecutable", () => {
 		expect(findExecutable("gh", { PATH }, process.platform)).toBe(path.join(bin, "gh"));
 	});
 
-	it("looks for gh.exe on win32", () => {
+	it.runIf(process.platform === "win32")("looks for gh.exe on win32", () => {
 		const bin = path.join(dir, "bin");
 		fs.mkdirSync(bin);
 		fs.writeFileSync(path.join(bin, "gh.exe"), "");
 		expect(findExecutable("gh", { PATH: bin }, "win32")).toBe(path.join(bin, "gh.exe"));
+	});
+
+	it("skips a win32 entry without a drive letter or a UNC root", () => {
+		const bin = path.join(dir, "bin");
+		fs.mkdirSync(bin);
+		fs.writeFileSync(path.join(bin, "gh.exe"), "");
+		const driveRelative = process.platform === "win32" ? bin.slice(path.parse(bin).root.length - 1) : bin;
+		expect(findExecutable("gh", { PATH: driveRelative }, "win32")).toBeNull();
 	});
 });
