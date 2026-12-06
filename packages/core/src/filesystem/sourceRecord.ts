@@ -16,6 +16,7 @@ import * as path from "node:path";
 import * as yaml from "js-yaml";
 import * as semver from "semver";
 import { ExtensionError } from "../errors.js";
+import { isPlainObject } from "../types/guards.js";
 import { formatLocalEdit, type LocalEdit } from "../types/localEdit.js";
 import { isInstallTrack, type InstallTrack } from "../types/manifest.js";
 
@@ -151,10 +152,6 @@ export function hashExtensionFiles(dir: string): Record<string, string> {
 		sorted[key] = files[key];
 	}
 	return sorted;
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isSourceRecordKind(value: unknown): value is SourceRecordKind {

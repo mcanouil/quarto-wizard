@@ -8,6 +8,7 @@
  */
 
 import { QuartoWizardError } from "../errors.js";
+import { isPlainObject } from "./guards.js";
 
 /**
  * Entry for an extension in the registry.
@@ -156,10 +157,6 @@ const OPTIONAL_STRING_FIELDS = [
 ] as const;
 /** Fields of a raw registry entry that may be absent, and otherwise hold a list of strings. */
 const OPTIONAL_STRING_LIST_FIELDS = ["repositoryTopics", "contributes"] as const;
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function invalidRegistry(message: string): QuartoWizardError {
 	return new QuartoWizardError(`Invalid extension registry: ${message}`, "INVALID_REGISTRY", {
