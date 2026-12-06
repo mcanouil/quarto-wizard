@@ -1242,10 +1242,30 @@ suite("Extensions Installed Commands Test Suite", () => {
 		assert.ok(messages[0].includes("The update check failed."), messages[0]);
 	});
 
-	test("remove passes the extension id and workspace folder", async () => {
+	function answerWarnings(answer: string | undefined): void {
+		vscode.window.showWarningMessage = (async (message: string, ...rest: unknown[]) => {
+			messages.push(message);
+			warningActions.push(rest.filter((item): item is string => typeof item === "string"));
+			return answer;
+		}) as unknown as typeof vscode.window.showWarningMessage;
+	}
+
+	test("remove asks for confirmation, then passes the extension id and workspace folder", async () => {
+		answerWarnings("Remove");
+
 		await runCommand("remove", createItem("acme/github-demo"));
 
+		assert.deepStrictEqual(messages[0], 'Remove extension "acme/github-demo"? This cannot be undone.');
+		assert.deepStrictEqual(warningActions, [["Remove"]]);
 		assert.deepStrictEqual(removeCalls, [{ extension: "acme/github-demo", workspaceFolder: FIXTURE_ROOT }]);
+	});
+
+	test("remove does nothing when the confirmation is dismissed", async () => {
+		answerWarnings(undefined);
+
+		await runCommand("remove", createItem("acme/github-demo"));
+
+		assert.deepStrictEqual(removeCalls, []);
 	});
 
 	async function installFromLocalSource(target: unknown): Promise<string> {

@@ -643,6 +643,14 @@ export class ExtensionsInstalled {
 		 */
 		context.subscriptions.push(
 			vscode.commands.registerCommand("quartoWizard.extensionsInstalled.remove", async (item: ExtensionTreeItem) => {
+				const confirm = await vscode.window.showWarningMessage(
+					`Remove extension "${item.label}"? This cannot be undone.`,
+					{ modal: true },
+					"Remove",
+				);
+				if (confirm !== "Remove") {
+					return;
+				}
 				const success = await withProgressNotification(`Removing "${item.label}" ...`, async () => {
 					return removeQuartoExtension(item.label, item.workspaceFolder);
 				});
