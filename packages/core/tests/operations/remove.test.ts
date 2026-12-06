@@ -7,6 +7,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
 import { remove, removeMultiple } from "../../src/operations/remove.js";
+import { discoverInstalledExtensions } from "../../src/filesystem/discovery.js";
 
 describe("remove", () => {
 	let tempDir: string;
@@ -39,6 +40,17 @@ describe("remove", () => {
 
 		const extDir = path.join(tempDir, "_extensions", "quarto-ext", "fontawesome");
 		expect(fs.existsSync(extDir)).toBe(false);
+	});
+
+	it("removes an installed extension that a lookup already found", async () => {
+		const extDir = setupExtension("quarto-ext", "fontawesome");
+		const [found] = await discoverInstalledExtensions(tempDir);
+
+		const result = await remove(found, { projectDir: tempDir });
+
+		expect(result.extension).toBe(found);
+		expect(fs.existsSync(extDir)).toBe(false);
+		expect(fs.existsSync(path.join(tempDir, "_extensions"))).toBe(false);
 	});
 
 	it("removes an extension whose manifest cannot be parsed", async () => {
