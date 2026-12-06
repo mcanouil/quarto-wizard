@@ -143,3 +143,52 @@ suite("Register YAML Providers", () => {
 		assert.ok(!items);
 	});
 });
+
+suite("Register YAML Providers schema watcher", () => {
+	const workspace = vscode.workspace as unknown as Record<string, unknown>;
+	const originalCreateWatcher = workspace.createFileSystemWatcher;
+	const schemaCreated = new vscode.EventEmitter<vscode.Uri>();
+	let context: vscode.ExtensionContext;
+
+	setup(() => {
+		workspace.createFileSystemWatcher = (globPattern: vscode.GlobPattern) => {
+			if (globPattern !== "**/_schema.{yml,yaml,json}") {
+				return (originalCreateWatcher as typeof vscode.workspace.createFileSystemWatcher)(globPattern);
+			}
+			const never = new vscode.EventEmitter<vscode.Uri>().event;
+			return {
+				ignoreCreateEvents: false,
+				ignoreChangeEvents: false,
+				ignoreDeleteEvents: false,
+				onDidCreate: schemaCreated.event,
+				onDidChange: never,
+				onDidDelete: never,
+				dispose: () => undefined,
+			} satisfies vscode.FileSystemWatcher;
+		};
+		context = { subscriptions: [] as vscode.Disposable[] } as vscode.ExtensionContext;
+	});
+
+	teardown(() => {
+		workspace.createFileSystemWatcher = originalCreateWatcher;
+		for (const disposable of context.subscriptions) {
+			disposable.dispose();
+		}
+	});
+
+	test("Reports a schema file change after the schema cache is invalidated", () => {
+		const schemaCache = new SchemaCache();
+		const invalidated: string[] = [];
+		schemaCache.invalidate = (dir: string) => {
+			invalidated.push(dir);
+		};
+		const onDidInvalidateSchemas = registerYamlProviders(context, schemaCache);
+		const seen: string[][] = [];
+		context.subscriptions.push(onDidInvalidateSchemas(() => seen.push([...invalidated])));
+
+		const schemaFile = vscode.Uri.file(path.join(FIXTURES, "ext", "_schema.yml"));
+		schemaCreated.fire(schemaFile);
+
+		assert.deepStrictEqual(seen, [[path.normalize(path.join(FIXTURES, "ext"))]]);
+	});
+});

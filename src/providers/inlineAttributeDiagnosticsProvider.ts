@@ -321,7 +321,12 @@ export class InlineAttributeDiagnosticsProvider implements vscode.Disposable {
 	private schemaCache: SchemaCache;
 	private readonly versions = new ValidationVersions();
 
-	constructor(schemaCache: SchemaCache) {
+	/**
+	 * @param schemaCache - Shared schema cache instance.
+	 * @param onDidInvalidateSchemas - Fires when a schema file changed, so the
+	 *   open documents are checked against the new schemas.
+	 */
+	constructor(schemaCache: SchemaCache, onDidInvalidateSchemas?: vscode.Event<void>) {
 		this.schemaCache = schemaCache;
 		this.diagnosticCollection = vscode.languages.createDiagnosticCollection("quarto-inline-attributes");
 
@@ -373,6 +378,10 @@ export class InlineAttributeDiagnosticsProvider implements vscode.Disposable {
 				}
 			}),
 		);
+
+		if (onDidInvalidateSchemas) {
+			this.disposables.push(onDidInvalidateSchemas(() => this.revalidateOpenDocuments()));
+		}
 
 		// Validate all open relevant documents on activation.
 		this.revalidateOpenDocuments();
@@ -863,9 +872,14 @@ export class InlineAttributeCodeActionProvider implements vscode.CodeActionProvi
  *
  * @param context - The extension context.
  * @param schemaCache - Shared schema cache instance.
+ * @param onDidInvalidateSchemas - Fires when a schema file changed.
  */
-export function registerInlineAttributeDiagnostics(context: vscode.ExtensionContext, schemaCache: SchemaCache): void {
-	const provider = new InlineAttributeDiagnosticsProvider(schemaCache);
+export function registerInlineAttributeDiagnostics(
+	context: vscode.ExtensionContext,
+	schemaCache: SchemaCache,
+	onDidInvalidateSchemas: vscode.Event<void>,
+): void {
+	const provider = new InlineAttributeDiagnosticsProvider(schemaCache, onDidInvalidateSchemas);
 	context.subscriptions.push(provider);
 
 	const selector: vscode.DocumentSelector = { language: "quarto" };

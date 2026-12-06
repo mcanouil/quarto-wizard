@@ -11,7 +11,13 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { diagnosticsSettle, replaceText } from "./providerFixtures";
+import {
+	diagnosticsSettle,
+	PROVIDER_FIXTURES,
+	releaseProviderProject,
+	replaceText,
+	useProviderProject,
+} from "./providerFixtures";
 import { isRequiredPresent } from "../../utils/fieldLookup";
 import {
 	InlineAttributeDiagnosticsProvider,
@@ -1834,5 +1840,100 @@ suite("Inline Attribute Diagnostics Provider many documents", () => {
 		await replaceText(first, invalid);
 		await replaceText(second, invalid);
 		await diagnosticsSettle([first.uri, second.uri]);
+	});
+});
+
+suite("Inline Attribute Diagnostics Provider schema changes", () => {
+	/**
+	 * A schema cache that has no schema until `ready` is set, then gives every
+	 * extension a shortcode that no fixture declares, so the extension under
+	 * test, which validates the same file, reports nothing for it.
+	 */
+	class DelayedSchemaCache extends RealSchemaCache {
+		ready = false;
+
+		override get(): ReturnType<RealSchemaCache["get"]> {
+			if (!this.ready) {
+				return null;
+			}
+			return {
+				shortcodes: { "schema-change": { attributes: { size: { type: "number" } } } },
+			} as unknown as ReturnType<RealSchemaCache["get"]>;
+		}
+	}
+
+	const file = path.join(PROVIDER_FIXTURES, "schema-change.qmd");
+	let provider: InlineAttributeDiagnosticsProvider | undefined;
+	let schemasChanged: vscode.EventEmitter<void>;
+
+	setup(() => {
+		useProviderProject();
+		schemasChanged = new vscode.EventEmitter<void>();
+		provider = undefined;
+	});
+
+	teardown(() => {
+		provider?.dispose();
+		schemasChanged.dispose();
+		releaseProviderProject();
+		fs.rmSync(file, { force: true });
+	});
+
+	const fromSchema = (diagnostics: readonly vscode.Diagnostic[]) =>
+		diagnostics.some((diagnostic) => String(diagnostic.code).startsWith("schema-"));
+
+	/**
+	 * Build the provider and record what it sets on its own collection, apart
+	 * from the findings of the extension under test on the same file.
+	 */
+	function createRecordedProvider(schemaCache: SchemaCache): vscode.Diagnostic[][] {
+		const languages = vscode.languages as unknown as Record<string, unknown>;
+		const original = languages.createDiagnosticCollection as typeof vscode.languages.createDiagnosticCollection;
+		const sets: vscode.Diagnostic[][] = [];
+		languages.createDiagnosticCollection = (name?: string) => {
+			const collection = original(name);
+			const set = collection.set.bind(collection) as (uri: vscode.Uri, diagnostics: vscode.Diagnostic[]) => void;
+			return new Proxy(collection, {
+				get(target, property) {
+					if (property !== "set") {
+						const value: unknown = Reflect.get(target, property, target);
+						return typeof value === "function" ? value.bind(target) : value;
+					}
+					return (uri: vscode.Uri, diagnostics: vscode.Diagnostic[]) => {
+						sets.push([...diagnostics]);
+						set(uri, diagnostics);
+					};
+				},
+			});
+		};
+		try {
+			provider = new InlineAttributeDiagnosticsProvider(schemaCache, schemasChanged.event);
+		} finally {
+			languages.createDiagnosticCollection = original;
+		}
+		return sets;
+	}
+
+	async function until(check: () => boolean): Promise<void> {
+		const deadline = Date.now() + 5000;
+		while (!check()) {
+			if (Date.now() > deadline) {
+				throw new Error("The provider did not set the expected diagnostics in 5000 ms.");
+			}
+			await new Promise((resolve) => setTimeout(resolve, 20));
+		}
+	}
+
+	test("Validates the open documents again when the schemas change", async () => {
+		fs.writeFileSync(file, "{{< schema-change size=large >}}\n");
+		await vscode.workspace.openTextDocument(vscode.Uri.file(file));
+		const schemaCache = new DelayedSchemaCache();
+		const sets = createRecordedProvider(schemaCache);
+		await until(() => sets.length === 1);
+		assert.strictEqual(fromSchema(sets[0]), false);
+
+		schemaCache.ready = true;
+		schemasChanged.fire();
+		await until(() => sets.some(fromSchema));
 	});
 });
