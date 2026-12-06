@@ -1169,10 +1169,10 @@ describe("SchemaCache error caching for JSON", () => {
 });
 
 describe("a key named __proto__", () => {
-	it("is kept as an own option and leaves the prototype of the map alone", () => {
+	it("is kept as an own option in a map with no prototype", () => {
 		const schema = parseSchemaContent("options:\n  __proto__:\n    type: string\n  size:\n    type: number\n");
 		const options = schema.options!;
-		expect(Object.getPrototypeOf(options)).toBe(Object.prototype);
+		expect(Object.getPrototypeOf(options)).toBeNull();
 		expect(Object.keys(options)).toEqual(["__proto__", "size"]);
 		expect(Object.getOwnPropertyDescriptor(options, "__proto__")?.value).toEqual({ type: "string" });
 	});
@@ -1198,9 +1198,9 @@ describe("a key named __proto__", () => {
 			].join("\n"),
 		);
 		expect(schema.options!["size"].type).toBe("number");
-		expect(Object.getPrototypeOf(schema.options!["size"])).toBe(Object.prototype);
+		expect(Object.getPrototypeOf(schema.options!["size"])).toBeNull();
 		for (const map of [schema.formats, schema.attributes, schema.classes, schema.cells, schema.shortcodes]) {
-			expect(Object.getPrototypeOf(map)).toBe(Object.prototype);
+			expect(Object.getPrototypeOf(map)).toBeNull();
 			expect(Object.keys(map!)).toEqual(["__proto__"]);
 		}
 	});

@@ -279,24 +279,16 @@ export const FIELD_ALIAS_PAIRS: readonly (readonly [string, string])[] = Object.
 	.map(([from, to]) => [to, from] as const);
 
 /**
- * Set an own property, so that a key named `__proto__` from a schema file is
- * kept as data and does not replace the prototype of the target.
- */
-function setEntry<T>(target: Record<string, T>, key: string, value: T): void {
-	Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
-}
-
-/**
  * Normalise a raw deprecated spec object from YAML, converting kebab-case keys to camelCase.
  *
  * @param raw - Raw deprecated spec object from YAML
  * @returns Normalised DeprecatedSpec
  */
 function normaliseDeprecatedSpec(raw: Record<string, unknown>, version: SchemaVersion): DeprecatedSpec {
-	const result: Record<string, unknown> = {};
+	const result: Record<string, unknown> = Object.create(null);
 	for (const [key, value] of Object.entries(raw)) {
 		const camelKey = version === "v1" ? (KEY_ALIASES[key] ?? key) : key;
-		setEntry(result, camelKey, value);
+		result[camelKey] = value;
 	}
 	return result as DeprecatedSpec;
 }
@@ -406,7 +398,7 @@ const V1_ONLY_FIELD_PROPERTIES: ReadonlySet<string> = new Set(
  * @returns Normalised FieldDescriptor
  */
 export function normaliseFieldDescriptor(raw: Record<string, unknown>, version: SchemaVersion = "v1"): FieldDescriptor {
-	const result: Record<string, unknown> = {};
+	const result: Record<string, unknown> = Object.create(null);
 
 	for (const [key, value] of Object.entries(raw)) {
 		if (version === "v2" && V1_ONLY_FIELD_PROPERTIES.has(key)) {
@@ -415,22 +407,22 @@ export function normaliseFieldDescriptor(raw: Record<string, unknown>, version: 
 		const camelKey = KEY_ALIASES[key] ?? key;
 
 		if (camelKey === "items" && value && typeof value === "object" && !Array.isArray(value)) {
-			setEntry(result, camelKey, normaliseFieldDescriptor(value as Record<string, unknown>, version));
+			result[camelKey] = normaliseFieldDescriptor(value as Record<string, unknown>, version);
 		} else if (camelKey === "properties" && value && typeof value === "object" && !Array.isArray(value)) {
-			setEntry(result, camelKey, normaliseFieldDescriptorMap(value as Record<string, unknown>, version));
+			result[camelKey] = normaliseFieldDescriptorMap(value as Record<string, unknown>, version);
 		} else if (camelKey === "deprecated" && value && typeof value === "object" && !Array.isArray(value)) {
-			setEntry(result, camelKey, normaliseDeprecatedSpec(value as Record<string, unknown>, version));
+			result[camelKey] = normaliseDeprecatedSpec(value as Record<string, unknown>, version);
 		} else if (camelKey === "additionalProperties" && value && typeof value === "object" && !Array.isArray(value)) {
-			setEntry(result, camelKey, normaliseFieldDescriptor(value as Record<string, unknown>, version));
+			result[camelKey] = normaliseFieldDescriptor(value as Record<string, unknown>, version);
 		} else if (BOOLEAN_KEYWORDS.has(camelKey)) {
 			const flag = readBooleanKeyword(value);
 			if (flag !== undefined) {
-				setEntry(result, camelKey, flag);
+				result[camelKey] = flag;
 			}
 		} else {
 			const kept = readTypedKeyword(camelKey, value);
 			if (kept !== undefined) {
-				setEntry(result, camelKey, kept);
+				result[camelKey] = kept;
 			}
 		}
 	}
@@ -448,11 +440,11 @@ export function normaliseFieldDescriptorMap(
 	raw: Record<string, unknown>,
 	version: SchemaVersion = "v1",
 ): Record<string, FieldDescriptor> {
-	const result: Record<string, FieldDescriptor> = {};
+	const result: Record<string, FieldDescriptor> = Object.create(null);
 
 	for (const [key, value] of Object.entries(raw)) {
 		if (value && typeof value === "object" && !Array.isArray(value)) {
-			setEntry(result, key, normaliseFieldDescriptor(value as Record<string, unknown>, version));
+			result[key] = normaliseFieldDescriptor(value as Record<string, unknown>, version);
 		}
 	}
 
@@ -488,14 +480,14 @@ export function normaliseShortcodeSchema(raw: Record<string, unknown>, version: 
 	}
 
 	if (Array.isArray(raw["required"])) {
-		const attributes = result.attributes ?? {};
+		const attributes: Record<string, FieldDescriptor> = result.attributes ?? Object.create(null);
 		for (const name of raw["required"]) {
 			if (typeof name !== "string") {
 				continue;
 			}
 			const declared = findDeclaredField(attributes, name);
 			if (declared === undefined) {
-				setEntry(attributes, name, { required: true });
+				attributes[name] = { required: true };
 			} else {
 				attributes[declared].required = true;
 			}
@@ -562,20 +554,20 @@ export function normaliseSchema(raw: RawSchema): ExtensionSchema {
 	}
 
 	if (raw.shortcodes && typeof raw.shortcodes === "object") {
-		const shortcodes: Record<string, ShortcodeSchema> = {};
+		const shortcodes: Record<string, ShortcodeSchema> = Object.create(null);
 		for (const [key, value] of Object.entries(raw.shortcodes)) {
 			if (value && typeof value === "object" && !Array.isArray(value)) {
-				setEntry(shortcodes, key, normaliseShortcodeSchema(value as Record<string, unknown>, version));
+				shortcodes[key] = normaliseShortcodeSchema(value as Record<string, unknown>, version);
 			}
 		}
 		result.shortcodes = shortcodes;
 	}
 
 	if (raw.formats && typeof raw.formats === "object") {
-		const formats: Record<string, Record<string, FieldDescriptor>> = {};
+		const formats: Record<string, Record<string, FieldDescriptor>> = Object.create(null);
 		for (const [formatName, formatValue] of Object.entries(raw.formats)) {
 			if (formatValue && typeof formatValue === "object" && !Array.isArray(formatValue)) {
-				setEntry(formats, formatName, normaliseFieldDescriptorMap(formatValue as Record<string, unknown>, version));
+				formats[formatName] = normaliseFieldDescriptorMap(formatValue as Record<string, unknown>, version);
 			}
 		}
 		result.formats = formats;
@@ -586,17 +578,17 @@ export function normaliseSchema(raw: RawSchema): ExtensionSchema {
 	}
 
 	if (raw.attributes && typeof raw.attributes === "object" && !Array.isArray(raw.attributes)) {
-		const groups: Record<string, Record<string, FieldDescriptor>> = {};
+		const groups: Record<string, Record<string, FieldDescriptor>> = Object.create(null);
 		for (const [groupKey, groupValue] of Object.entries(raw.attributes as Record<string, unknown>)) {
 			if (groupValue && typeof groupValue === "object" && !Array.isArray(groupValue)) {
-				setEntry(groups, groupKey, normaliseFieldDescriptorMap(groupValue as Record<string, unknown>, version));
+				groups[groupKey] = normaliseFieldDescriptorMap(groupValue as Record<string, unknown>, version);
 			}
 		}
 		result.attributes = groups;
 	}
 
 	if (raw.classes && typeof raw.classes === "object" && !Array.isArray(raw.classes)) {
-		const classes: Record<string, ClassDefinition> = {};
+		const classes: Record<string, ClassDefinition> = Object.create(null);
 		for (const [className, classDef] of Object.entries(raw.classes as Record<string, unknown>)) {
 			if (classDef && typeof classDef === "object" && !Array.isArray(classDef)) {
 				const rawDef = classDef as Record<string, unknown>;
@@ -604,14 +596,14 @@ export function normaliseSchema(raw: RawSchema): ExtensionSchema {
 				if (typeof rawDef["description"] === "string") {
 					definition.description = rawDef["description"];
 				}
-				setEntry(classes, className, definition);
+				classes[className] = definition;
 			}
 		}
 		result.classes = classes;
 	}
 
 	if (raw.cells && typeof raw.cells === "object" && !Array.isArray(raw.cells)) {
-		const cells: Record<string, CellSchema> = {};
+		const cells: Record<string, CellSchema> = Object.create(null);
 		for (const [language, cellDef] of Object.entries(raw.cells)) {
 			if (cellDef && typeof cellDef === "object" && !Array.isArray(cellDef)) {
 				const rawCell = cellDef as Record<string, unknown>;
@@ -623,7 +615,7 @@ export function normaliseSchema(raw: RawSchema): ExtensionSchema {
 				if (rawOptions && typeof rawOptions === "object" && !Array.isArray(rawOptions)) {
 					cell.options = normaliseFieldDescriptorMap(rawOptions as Record<string, unknown>, version);
 				}
-				setEntry(cells, language, cell);
+				cells[language] = cell;
 			}
 		}
 		result.cells = cells;

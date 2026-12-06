@@ -90,11 +90,10 @@ export function parseSnippetContent(content: string, sourcePath?: string): Snipp
 		throw new SnippetError("Snippet file must contain a JSON object", { snippetPath: sourcePath });
 	}
 
-	const result: SnippetCollection = {};
+	const result: SnippetCollection = Object.create(null);
 	for (const [name, value] of Object.entries(raw as Record<string, unknown>)) {
 		if (isValidSnippetEntry(value)) {
-			// An own property, so that a snippet named `__proto__` stays data.
-			Object.defineProperty(result, name, { value, enumerable: true, writable: true, configurable: true });
+			result[name] = value;
 		}
 	}
 
