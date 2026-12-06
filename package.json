@@ -470,7 +470,7 @@
 				},
 				{
 					"command": "quartoWizard.previewTypstBlock",
-					"when": "editorLangId == quarto",
+					"when": "editorLangId == quarto && isWorkspaceTrusted",
 					"group": "quartoWizard@7"
 				}
 			],
@@ -606,7 +606,7 @@
 			"commandPalette": [
 				{
 					"command": "quartoWizard.previewTypstBlock",
-					"when": "editorLangId == quarto"
+					"when": "editorLangId == quarto && isWorkspaceTrusted"
 				},
 				{
 					"command": "quartoWizard.extensionsInstalled.openSource",

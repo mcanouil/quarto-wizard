@@ -8,6 +8,7 @@ import { getDocumentYaml } from "../utils/documentScan";
 import type { AnnotatedYaml, YamlPathSegment } from "../utils/yamlAnnotated";
 import { KeyedDebounce } from "../utils/keyedDebounce";
 import { logMessage } from "../utils/log";
+import { onDidInvalidateWorkspaceSchemaIndex } from "../utils/workspaceSchemaIndex";
 
 /**
  * Map of schema file base names to their format for validation.
@@ -73,6 +74,9 @@ export class SchemaDiagnosticsProvider implements vscode.Disposable {
 			}),
 		);
 
+		// Re-validate open documents when the schemas of a project may have changed.
+		this.disposables.push(onDidInvalidateWorkspaceSchemaIndex(() => this.scheduleOpenDocuments()));
+
 		// Validate all open relevant documents on activation.
 		for (const document of vscode.workspace.textDocuments) {
 			if (this.isRelevantDocument(document)) {
@@ -97,6 +101,18 @@ export class SchemaDiagnosticsProvider implements vscode.Disposable {
 		for (const document of vscode.workspace.textDocuments) {
 			if (this.isRelevantDocument(document)) {
 				this.validateDocument(document);
+			}
+		}
+	}
+
+	/**
+	 * Validate every open relevant document after the debounce delay, so the
+	 * schema changes of one save, which several watchers report, cost one pass.
+	 */
+	private scheduleOpenDocuments(): void {
+		for (const document of vscode.workspace.textDocuments) {
+			if (this.isRelevantDocument(document)) {
+				this.debouncedValidate.call(document.uri.toString(), document);
 			}
 		}
 	}

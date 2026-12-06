@@ -1,10 +1,20 @@
 import * as assert from "assert";
+import * as path from "node:path";
+import * as vscode from "vscode";
 import type { ExtensionSchema, FieldDescriptor } from "@quarto-wizard/schema";
 import { collectCellOptionSchemas, mergeCellSchemas } from "../../providers/cellOptionSchemas";
 import { cellLanguageKey } from "../../utils/cellOptions";
 import { SchemaCache } from "@quarto-wizard/schema";
-import { releaseProviderProject, useProviderProject } from "./providerFixtures";
+import { PROVIDER_FIXTURES, releaseProviderProject, useProviderProject } from "./providerFixtures";
 import { resolveDeclarations } from "../../providers/attributeDeclarations";
+import { collectShortcodeSchemas } from "../../providers/shortcodeCompletionProvider";
+import {
+	collectClassDefinitions,
+	collectElementAttributeSchemas,
+} from "../../providers/elementAttributeCompletionProvider";
+import { setProjectRoots } from "../../utils/projectRootsRegistry";
+import { getDocumentSchemas } from "../../utils/workspaceSchemaIndex";
+import { makeRoot } from "./projectFixtures";
 
 function cells(language: string, options: Record<string, FieldDescriptor>): ExtensionSchema {
 	return { cells: { [language]: { options } } };
@@ -151,11 +161,57 @@ suite("cellOptionSchemas Test Suite", () => {
 		});
 
 		test("returns one declaration per option of the installed extension", async () => {
-			const schemas = await collectCellOptionSchemas(new SchemaCache());
+			const schemas = collectCellOptionSchemas(
+				await getDocumentSchemas(vscode.Uri.file(path.join(PROVIDER_FIXTURES, "cells.qmd")), new SchemaCache()),
+			);
 			assert.ok(schemas.typst, JSON.stringify(Object.keys(schemas)));
 			for (const declarations of Object.values(schemas.typst.byName)) {
 				assert.strictEqual(declarations.length, 1);
 			}
 		});
+	});
+});
+
+suite("Schemas of the project that owns a document", () => {
+	const inProvider = () => vscode.Uri.file(path.join(PROVIDER_FIXTURES, "cells.qmd"));
+	const inOther = () => vscode.Uri.file(path.join(PROVIDER_FIXTURES, "..", "schema-diagnostics", "doc.qmd"));
+
+	setup(() => {
+		const folder = vscode.workspace.workspaceFolders?.[0];
+		assert.ok(folder, "The test workspace folder is missing.");
+		useProviderProject();
+		setProjectRoots([makeRoot(folder, "providers"), makeRoot(folder, "schema-diagnostics")]);
+	});
+
+	teardown(() => {
+		releaseProviderProject();
+	});
+
+	test("reads the cell options of the owning project only", async () => {
+		assert.ok(collectCellOptionSchemas(await getDocumentSchemas(inProvider(), new SchemaCache())).typst);
+		assert.deepStrictEqual(
+			Object.keys(collectCellOptionSchemas(await getDocumentSchemas(inOther(), new SchemaCache()))),
+			[],
+		);
+	});
+
+	test("reads the shortcodes of the owning project only", async () => {
+		assert.ok(collectShortcodeSchemas(await getDocumentSchemas(inProvider(), new SchemaCache())).has("demo"));
+		assert.strictEqual(collectShortcodeSchemas(await getDocumentSchemas(inOther(), new SchemaCache())).size, 0);
+	});
+
+	test("reads the element attributes and classes of the owning project only", async () => {
+		assert.ok(collectElementAttributeSchemas(await getDocumentSchemas(inProvider(), new SchemaCache())).length > 0);
+		assert.deepStrictEqual(collectElementAttributeSchemas(await getDocumentSchemas(inOther(), new SchemaCache())), []);
+		assert.ok("demo-box" in collectClassDefinitions(await getDocumentSchemas(inProvider(), new SchemaCache())));
+		assert.deepStrictEqual(collectClassDefinitions(await getDocumentSchemas(inOther(), new SchemaCache())), {});
+	});
+
+	test("reads every project for a document that no project owns", async () => {
+		// An untitled buffer, such as a new reprex, belongs to no project.
+		const untitled = vscode.Uri.parse("untitled:Untitled-1");
+		assert.ok(collectShortcodeSchemas(await getDocumentSchemas(untitled, new SchemaCache())).has("demo"));
+		const outside = vscode.Uri.file(path.join(PROVIDER_FIXTURES, "..", "..", "outside.qmd"));
+		assert.ok(collectShortcodeSchemas(await getDocumentSchemas(outside, new SchemaCache())).has("demo"));
 	});
 });

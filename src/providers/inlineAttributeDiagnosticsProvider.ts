@@ -34,6 +34,7 @@ import { getDocumentFencedBlocks } from "../utils/documentScan";
 import { logMessage } from "../utils/log";
 import { findFieldDescriptor, isRequiredPresent, isWrittenAs, replaceWithOf } from "../utils/fieldLookup";
 import { KeyedDebounce, ValidationVersions } from "../utils/keyedDebounce";
+import { getDocumentSchemas, onDidInvalidateWorkspaceSchemaIndex } from "../utils/workspaceSchemaIndex";
 
 // ---------------------------------------------------------------------------
 // Inline value validation (pure, no VS Code dependency)
@@ -374,8 +375,23 @@ export class InlineAttributeDiagnosticsProvider implements vscode.Disposable {
 			}),
 		);
 
+		// Re-validate open documents when the schemas of a project may have changed.
+		this.disposables.push(onDidInvalidateWorkspaceSchemaIndex(() => this.scheduleOpenDocuments()));
+
 		// Validate all open relevant documents on activation.
 		this.revalidateOpenDocuments();
+	}
+
+	/**
+	 * Validate every open relevant document after the debounce delay, so the
+	 * schema changes of one save, which several watchers report, cost one pass.
+	 */
+	private scheduleOpenDocuments(): void {
+		for (const document of vscode.workspace.textDocuments) {
+			if (this.isRelevantDocument(document)) {
+				this.debouncedValidate.call(document.uri.toString(), document);
+			}
+		}
 	}
 
 	private revalidateOpenDocuments(): void {
@@ -444,11 +460,10 @@ export class InlineAttributeDiagnosticsProvider implements vscode.Disposable {
 
 		// Phase 2: schema-based validation (async).
 		try {
-			const [elementSchemas, shortcodeSchemas, cellSchemas] = await Promise.all([
-				collectElementAttributeSchemas(this.schemaCache),
-				collectShortcodeSchemas(this.schemaCache),
-				collectCellOptionSchemas(this.schemaCache),
-			]);
+			const entries = await getDocumentSchemas(document.uri, this.schemaCache);
+			const elementSchemas = collectElementAttributeSchemas(entries);
+			const shortcodeSchemas = collectShortcodeSchemas(entries);
+			const cellSchemas = collectCellOptionSchemas(entries);
 
 			// A newer validation was started while we awaited; discard this result.
 			if (!this.versions.isLatest(key, version)) {

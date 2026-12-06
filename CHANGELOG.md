@@ -88,6 +88,15 @@
 - fix: Count the real size of each ZIP entry as it is extracted, and stop it at the size and compression limits. Before, an entry that declared a false size was inflated whole in memory, so a small archive could use gigabytes of memory. (#590)
 - fix: Report a download that cannot be saved to disk as a write error, with the reason. (#590)
 - fix: Stop an install or an update that is cancelled after its download, before the extension is extracted or replaced. Before, the extension was still replaced. (#590)
+- fix: End an inline code span at its paragraph, as Pandoc does. A lone backtick, as in "Press the ` key", no longer turns the next paragraphs into code, so their attributes are checked again. (#595)
+- fix: Accept a line of three dots as the end of the front matter, as Pandoc and Quarto do. Before, completion, hover and checks of the YAML read past it, or found no front matter at all. (#595)
+- fix: Skip an escaped shortcode such as `{{{< var name >}}}` in the checks of a document. Quarto shows it as text, so it no longer gets a missing attribute or a type error. (#595)
+- fix: Scan a document for attributes, shortcodes and code spans in one pass. A document with many unclosed braces, shortcode openings or code blocks no longer stalls the editor on each edit. (#595)
+- fix: Check the attributes, shortcodes and cell options of open documents again when an extension schema changes, as after an install, an update or a removal. Before, their findings stayed as they were until the next edit. (#595)
+- fix: Read the shortcode, attribute, cell option and snippet completions of a document, and its checks, from the project that owns it, as YAML completion does. Before, a document in one project got completion and errors from an extension that only another project installs. (#595)
+- fix: Compile the Typst preview again after an edit of an imported `.typ` file, and once a missing file such as an image appears. Before, the preview kept the old image or the old error. (#595)
+- fix: Give the Typst preview hover a compiler of its own. Before, a hover during a panel compile stopped it, and the panel kept the image from before the edit. (#595)
+- fix: Hide the Typst preview code lens and command in an untrusted workspace, and say why the preview cannot run each time you ask for it. Before, a second click did nothing visible. (#595)
 - fix: Recognise a full commit of 40 characters as a commit pin.
 - fix: Check YAML options and inline attribute values the same way as the Lua validator. The diagnostic codes `schema-enum-invalid`, `schema-range` and `schema-length` are now `schema-enum`, `schema-min` or `schema-max`, and `schema-min-length` or `schema-max-length`.
 - fix: Install and update the default branch of an extension from the archive GitHub serves for it, so the real default branch is installed and its commit recorded, even when the GitHub API is not available. Quarto Wizard no longer guesses `main`.

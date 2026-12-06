@@ -1,8 +1,6 @@
-import type { ExtensionSchema, SchemaCache } from "@quarto-wizard/schema";
-import { formatExtensionId, getErrorMessage } from "@quarto-wizard/core";
-import { getInstalledExtensionsCached } from "../utils/installedExtensionsCache";
-import { ensureProjectRoots } from "../utils/projectRootsRegistry";
-import { logMessage } from "../utils/log";
+import type { ExtensionSchema } from "@quarto-wizard/schema";
+import { formatExtensionId } from "@quarto-wizard/core";
+import type { SchemaEntry } from "../utils/workspaceSchemaIndex";
 import { cellLanguageKey } from "../utils/cellOptions";
 import { type ApplicableDeclarations, type ExtensionDeclarations, combineDeclarations } from "./attributeDeclarations";
 
@@ -68,30 +66,20 @@ export function mergeCellSchemas(entries: readonly CellSchemaEntry[]): CellOptio
 }
 
 /**
- * Collect cell option schemas from all installed extensions in the workspace.
+ * The cell option schemas of a set of extensions.
+ *
+ * @param entries - The schemas of the extensions, from `getDocumentSchemas`.
  */
-export async function collectCellOptionSchemas(schemaCache: SchemaCache): Promise<CellOptionSchemas> {
-	const roots = await ensureProjectRoots();
-	const perRoot = await Promise.all(
-		roots.map(async (root) => {
-			try {
-				return await getInstalledExtensionsCached(root.fsPath);
-			} catch (error) {
-				logMessage(`Failed to discover cell option schemas in ${root.fsPath}: ${getErrorMessage(error)}.`, "warn");
-				return [];
-			}
-		}),
-	);
-
-	const entries: CellSchemaEntry[] = [];
-	for (const extensions of perRoot) {
-		for (const ext of extensions) {
-			const schema: ExtensionSchema | null = schemaCache.get(ext.directory);
-			if (schema?.cells) {
-				entries.push({ source: ext.manifest.title || ext.id.name, schema, id: formatExtensionId(ext.id) });
-			}
+export function collectCellOptionSchemas(entries: readonly SchemaEntry[]): CellOptionSchemas {
+	const cells: CellSchemaEntry[] = [];
+	for (const { extension, schema } of entries) {
+		if (schema.cells) {
+			cells.push({
+				source: extension.manifest.title || extension.id.name,
+				schema,
+				id: formatExtensionId(extension.id),
+			});
 		}
 	}
-
-	return mergeCellSchemas(entries);
+	return mergeCellSchemas(cells);
 }
