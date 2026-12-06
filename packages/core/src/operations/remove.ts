@@ -58,7 +58,8 @@ export interface RemoveResult {
 export async function remove(extensionId: ExtensionId, options: RemoveOptions): Promise<RemoveResult> {
 	const { projectDir, cleanupEmpty = true } = options;
 
-	const extension = await findInstalledExtension(projectDir, extensionId);
+	// A folder whose manifest cannot be read is still removed, since it may be the reason to remove it.
+	const extension = await findInstalledExtension(projectDir, extensionId, { includeInvalid: true });
 
 	if (!extension) {
 		throw new ExtensionError(`Extension not found: ${formatExtensionId(extensionId)}`, {

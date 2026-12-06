@@ -656,6 +656,18 @@ describe("checkForUpdates", () => {
 			}
 		});
 
+		it("reports a targeted extension whose manifest cannot be read, without rejecting", async () => {
+			const brokenDir = path.join(tempDir, "_extensions", "acme", "demo");
+			fs.mkdirSync(brokenDir, { recursive: true });
+			fs.writeFileSync(path.join(brokenDir, "_extension.yml"), "title: [\n");
+
+			const result = await checkForUpdates({ projectDirs: [tempDir], extension: { owner: "acme", name: "demo" } });
+
+			expect(result.updates).toEqual([]);
+			expect(result.extensionFailures.map((f) => f.extension)).toEqual(["acme/demo"]);
+			expect(result.extensionFailures[0].message).toMatch(/manifest.*cannot be read/i);
+		});
+
 		it("does not report a folder that has no manifest", async () => {
 			fs.mkdirSync(path.join(tempDir, "_extensions", "shared", "lua"), { recursive: true });
 

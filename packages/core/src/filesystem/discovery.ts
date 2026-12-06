@@ -316,18 +316,24 @@ export function discoverInstalledExtensionsSync(
  * A name without an owner matches the ownerless `_extensions/<name>` first,
  * then the single owned extension of that name.
  *
+ * With `includeInvalid`, an extension folder whose manifest is missing or cannot be parsed is
+ * found too, marked with `invalid`, so it can be removed or reported.
+ *
  * @param projectDir - Project root directory
  * @param extensionId - Extension ID to find
+ * @param options - Discovery options
  * @returns InstalledExtension or null if not found, including a bare name that is not a folder name
  * @throws ExtensionError when a name without an owner matches several owners,
  *   or when an owner is given and the owner or the name does not name exactly one folder
+ * @throws ManifestError when the manifest cannot be parsed and `includeInvalid` is not set
  */
 export async function findInstalledExtension(
 	projectDir: string,
 	extensionId: ExtensionId,
+	options: DiscoveryOptions = {},
 ): Promise<InstalledExtension | null> {
 	if (!extensionId.owner) {
-		const extensions = await discoverInstalledExtensions(projectDir);
+		const extensions = await discoverInstalledExtensions(projectDir, options);
 		const matches = extensions.filter((ext) => ext.id.name === extensionId.name);
 		const ownerless = matches.find((ext) => ext.id.owner === null);
 		if (ownerless) {
@@ -348,10 +354,18 @@ export async function findInstalledExtension(
 		return null;
 	}
 
-	const manifestResult = readManifest(extPath);
+	let manifestResult: ReturnType<typeof readManifest>;
+	try {
+		manifestResult = readManifest(extPath);
+	} catch (error) {
+		if (options.includeInvalid) {
+			return toInvalidExtension(extensionId, extPath, "unparseable");
+		}
+		throw error;
+	}
 
 	if (!manifestResult) {
-		return null;
+		return options.includeInvalid ? toInvalidExtension(extensionId, extPath, "missing") : null;
 	}
 
 	return toInstalledExtension(extensionId, manifestResult.manifest, manifestResult.manifestPath, extPath);

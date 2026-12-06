@@ -381,7 +381,7 @@ async function collectCandidates(
 			let extensions: InstalledExtension[];
 			if (target) {
 				try {
-					const ext = await findInstalledExtension(projectDir, target);
+					const ext = await findInstalledExtension(projectDir, target, { includeInvalid: true });
 					extensions = ext ? [ext] : [];
 				} catch (error) {
 					if (!(error instanceof ExtensionError)) {

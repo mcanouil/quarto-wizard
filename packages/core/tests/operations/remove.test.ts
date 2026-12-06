@@ -41,6 +41,27 @@ describe("remove", () => {
 		expect(fs.existsSync(extDir)).toBe(false);
 	});
 
+	it("removes an extension whose manifest cannot be parsed", async () => {
+		const extDir = setupExtension("acme", "broken");
+		fs.writeFileSync(path.join(extDir, "_extension.yml"), "title: [\n");
+
+		const result = await remove({ owner: "acme", name: "broken" }, { projectDir: tempDir });
+
+		expect(result.success).toBe(true);
+		expect(fs.existsSync(extDir)).toBe(false);
+	});
+
+	it("removes an extension without an owner whose manifest cannot be parsed", async () => {
+		const extDir = path.join(tempDir, "_extensions", "loose");
+		fs.mkdirSync(extDir, { recursive: true });
+		fs.writeFileSync(path.join(extDir, "_extension.yml"), "title: [\n");
+
+		const result = await remove({ owner: null, name: "loose" }, { projectDir: tempDir });
+
+		expect(result.success).toBe(true);
+		expect(fs.existsSync(extDir)).toBe(false);
+	});
+
 	it("throws and deletes nothing for an id that resolves outside _extensions", async () => {
 		setupExtension("quarto-ext", "fontawesome");
 		const outside = path.join(tempDir, "foo");
