@@ -2976,6 +2976,73 @@ test('Markdown emphasis in a metadata string is still flattened', function()
 end)
 
 -- ============================================================================
+-- YAML READER
+-- ============================================================================
+
+--- Parse YAML text, failing when the text is refused.
+local function yaml_value(text)
+  local value, err = schema._parse_yaml_text(text)
+  if err ~= nil then
+    fail('the YAML was refused: ' .. tostring(err))
+  end
+  return value
+end
+
+test('a file with CRLF line ends and a blank line under a key is read', function()
+  local value = yaml_value('options:\r\n\r\n  size:\r\n    type: string\r\n    default: big\r\n')
+  assert_eq(value.options.size.type, 'string', 'no carriage return is left in the value')
+  assert_eq(value.options.size.default, 'big')
+end)
+
+test('a CRLF block scalar keeps no carriage return', function()
+  local value = yaml_value('a: |\r\n  one\r\n  two\r\n')
+  assert_eq(value.a, 'one\ntwo')
+end)
+
+test('a UTF-8 byte order mark does not change the first key', function()
+  local value = yaml_value('\239\187\191options:\n  size:\n    type: string\n')
+  assert_eq(type(value.options), 'table', 'the first key is options')
+end)
+
+test('a tab after the indentation is accepted', function()
+  local value = yaml_value('a:\tone\nb: two\t# note\nc: |\n  \tcode\n')
+  assert_eq(value.a, 'one')
+  assert_eq(value.b, 'two')
+  assert_eq(value.c, '\tcode', 'a tab inside a block scalar is content')
+end)
+
+test('a tab in the indentation is still refused', function()
+  assert_contains(yaml_error('a:\n\tb: 1\n'), 'tabs are not valid YAML indentation')
+end)
+
+test('a line of only whitespace is blank', function()
+  local value = yaml_value('a: 1\n  \t\nb: 2\n')
+  assert_eq(value.b, 2)
+end)
+
+test('a plain scalar continued on the next lines is folded', function()
+  local value = yaml_value('options:\n  size:\n    description: a long\n      text that wraps\n    type: string\n')
+  assert_eq(value.options.size.description, 'a long text that wraps')
+  assert_eq(value.options.size.type, 'string')
+end)
+
+test('a plain sequence item continued on the next line is folded', function()
+  local value = yaml_value('a:\n  - one\n    more\n  - two\n')
+  assert_eq(value.a[1], 'one more')
+  assert_eq(value.a[2], 'two')
+end)
+
+test('a blank line inside a folded plain scalar is a line break', function()
+  local value = yaml_value('a: one\n\n  two\nb: 3\n')
+  assert_eq(value.a, 'one\ntwo')
+  assert_eq(value.b, 3)
+end)
+
+test('a deeper mapping line under a plain value is still refused', function()
+  assert_contains(yaml_error('a: 1\n  b: 2\n'), 'unexpected indentation')
+end)
+
+-- ============================================================================
 -- MALFORMED INPUT
 -- ============================================================================
 

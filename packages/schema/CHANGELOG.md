@@ -17,6 +17,8 @@ This is not the changelog of the `@quarto-wizard/schema` npm package, whose vers
   `^#[0-9a-fA-F]{6}$` no longer gives a "cannot compile" error at render.
 - fix: Match `.`, a negated class and `\D`, `\W` and `\S` against one character rather than one byte, so `^.$` accepts `é`, and let a quantifier repeat a whole non-ASCII character.
   `.` no longer matches a line break, as in JavaScript.
+- fix: Read a schema file with CRLF line ends, a UTF-8 byte order mark, a tab after the indentation, or a plain value that runs over several lines.
+  Such a file was refused before, and the extension then got none of its defaults.
 
 ## 2.6.0
 

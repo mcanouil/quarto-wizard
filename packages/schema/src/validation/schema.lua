@@ -1330,7 +1330,7 @@ local function _split_key(text)
       quote = char
     elseif char == ':' then
       local following = text:sub(index + 1, index + 1)
-      if following == '' or following == ' ' then
+      if following == '' or following == ' ' or following == '\t' then
         return text:sub(1, index - 1), _trim(text:sub(index + 2))
       end
     end
@@ -1341,27 +1341,39 @@ end
 
 --- Break the source into classified lines.
 --- @param source string YAML text
---- @return table|nil lines Array of {raw, indent, number, blank, comment}
---- @return string|nil err
+--- A line whose indentation holds a tab is marked `tab` rather than refused
+--- here, because the same line is valid content inside a block scalar.
+--- @return table lines Array of {raw, indent, number, blank, comment, tab}
 local function _scan_lines(source)
   local lines = {}
   local number = 0
+  source = source:gsub('^\239\187\191', '')
   for raw in (source .. '\n'):gmatch('([^\n]*)\n') do
     number = number + 1
-    if raw:find('\t') then
-      return nil, _yaml_error(number, 'tabs are not valid YAML indentation')
-    end
+    raw = raw:gsub('\r$', '')
     local indent = #(raw:match('^ *') or '')
     local body = raw:sub(indent + 1)
+    local blank = body:match('^%s*$') ~= nil
     lines[#lines + 1] = {
       raw = raw,
       indent = indent,
       number = number,
-      blank = body == '',
+      blank = blank,
       comment = body:sub(1, 1) == '#',
+      tab = not blank and body:sub(1, 1) == '\t',
     }
   end
-  return lines, nil
+  return lines
+end
+
+--- Report a line whose indentation holds a tab.
+--- @param line table Scanned line
+--- @return string|nil err
+local function _tab_error(line)
+  if line.tab then
+    return _yaml_error(line.number, 'tabs are not valid YAML indentation')
+  end
+  return nil
 end
 
 --- Advance past blank and comment lines.
@@ -1434,6 +1446,50 @@ local function _gather_flow(lines, start, initial, line_number)
   end
 
   return table.concat(pieces, ' '), index + 1, nil
+end
+
+--- Fold the continuation lines of a plain scalar into its first line.
+--- A continuation line is deeper than the owner of the scalar. A single line
+--- break folds to a space, and each blank line between two lines is kept as
+--- a line break. A line that reads as a key or a sequence item ends the
+--- scalar, so the caller reports it as before.
+--- @param lines table Scanned lines
+--- @param start number Index of the first line after the scalar's first line
+--- @param parent_indent number Indentation of the key or the sequence dash
+--- @param text string Text of the scalar's first line
+--- @return string text The folded text
+--- @return number next_index Index of the first line not consumed
+local function _gather_plain(lines, start, parent_indent, text)
+  local pieces = { text }
+  local breaks = 0
+  local index = start
+  local next_index = start
+  while index <= #lines do
+    local line = lines[index]
+    if line.blank then
+      breaks = breaks + 1
+    elseif line.comment or line.tab or line.indent <= parent_indent then
+      break
+    else
+      local content = _content(line)
+      if content == '-' or content:sub(1, 2) == '- ' or _split_key(content) ~= nil then
+        break
+      end
+      pieces[#pieces + 1] = breaks > 0 and string.rep('\n', breaks) or ' '
+      pieces[#pieces + 1] = content
+      breaks = 0
+      next_index = index + 1
+    end
+    index = index + 1
+  end
+  return table.concat(pieces), next_index
+end
+
+--- Report whether a value text starts a plain scalar, which may fold.
+--- @param text string Value text
+--- @return boolean
+local function _is_plain(text)
+  return text ~= '' and not text:sub(1, 1):match('[\'"%[{|>&*!]')
 end
 
 --- Read a folded or literal block scalar.
@@ -1526,6 +1582,10 @@ local function _parse_map(lines, start, indent, depth)
     elseif line.indent < indent then
       break
     else
+      local tab_err = _tab_error(line)
+      if tab_err then
+        return nil, index, tab_err
+      end
       if line.indent > indent then
         return nil, index, _yaml_error(line.number, 'unexpected indentation inside a mapping')
       end
@@ -1609,7 +1669,11 @@ local function _parse_map(lines, start, indent, depth)
           map[key] = value
           index = next_index
         else
-          local value, err = _parse_flow(rest, line.number, depth)
+          local text = rest
+          if _is_plain(rest) then
+            text, index = _gather_plain(lines, index, indent, rest)
+          end
+          local value, err = _parse_flow(text, line.number, depth)
           if err then
             return nil, index, err
           end
@@ -1638,6 +1702,10 @@ _parse_sequence = function(lines, start, indent, depth)
     elseif line.indent < indent then
       break
     else
+      local tab_err = _tab_error(line)
+      if tab_err then
+        return nil, index, tab_err
+      end
       if line.indent > indent then
         return nil, index, _yaml_error(line.number, 'unexpected indentation inside a sequence')
       end
@@ -1676,12 +1744,16 @@ _parse_sequence = function(lines, start, indent, depth)
           sequence[#sequence + 1] = value
           index = next_index
         else
-          local value, err = _parse_flow(rest, line.number, depth)
+          local text, next_index = rest, index + 1
+          if _is_plain(rest) then
+            text, next_index = _gather_plain(lines, index + 1, indent, rest)
+          end
+          local value, err = _parse_flow(text, line.number, depth)
           if err then
             return nil, index, err
           end
           sequence[#sequence + 1] = value
-          index = index + 1
+          index = next_index
         end
       else
         -- The remainder of the dash line is the first line of the item, and it
@@ -1760,10 +1832,7 @@ end
 --- @return table|nil tree
 --- @return string|nil err
 local function _parse_yaml_text(source)
-  local lines, scan_err = _scan_lines(source)
-  if scan_err then
-    return nil, scan_err
-  end
+  local lines = _scan_lines(source)
 
   -- A single leading `---` opens one document, which is valid and common.
   -- A later one opens a second document, which `_parse_map` reports. Testing
