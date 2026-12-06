@@ -280,8 +280,8 @@ jobs:
             $0 ~ version {flag=1; next}
             /^## / && flag {flag=0}
             flag
-          ' CHANGELOG.md >"CHANGELOG-${VERSION}.md"
-          echo "CHANGELOG=CHANGELOG-${VERSION}.md" >> "${GITHUB_ENV}"
+          ' CHANGELOG.md >"${RUNNER_TEMP}/CHANGELOG-${VERSION}.md"
+          echo "CHANGELOG=${RUNNER_TEMP}/CHANGELOG-${VERSION}.md" >> "${GITHUB_ENV}"
 
       - name: Append installation instructions to changelog
         env:
@@ -377,7 +377,16 @@ jobs:
             quarto-wizard-schema-${{ env.VERSION }}.tgz
             quarto-wizard-snippets-${{ env.VERSION }}.tgz
             quarto-wizard-${{ env.VERSION }}.tgz
-            CHANGELOG-${{ env.VERSION }}.md
+          if-no-files-found: error
+          retention-days: 30
+
+      # Kept apart from the bundle and written outside the checkout, so the
+      # Marketplace package never carries it.
+      - name: Upload release notes
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/CHANGELOG-${{ env.VERSION }}.md
           if-no-files-found: error
           retention-days: 30
 
@@ -408,6 +417,12 @@ jobs:
         with:
           name: release-bundle
 
+      - name: Download release notes
+        uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}
+
       # Drafted here, and published only once every store has taken the
       # version. This repository publishes immutable releases: a published one
       # cannot take an asset, lose one, or give its tag back, and the tag name
@@ -421,7 +436,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           TYPE: ${{ github.event.inputs.type }}
-          CHANGELOG: CHANGELOG-${{ env.VERSION }}.md
+          CHANGELOG: ${{ runner.temp }}/CHANGELOG-${{ env.VERSION }}.md
         shell: bash
         run: |
           set -euo pipefail

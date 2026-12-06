@@ -37,3 +37,15 @@ TESTING.md
 test-fixtures
 scripts
 docs
+
+# Local tools and generated files
+.prettierignore
+.worktrees
+.superpowers
+.roborev
+.kata.toml
+.ruff_cache
+CHANGELOG-*.md
+*.log
+*.tgz
+*.vsix
