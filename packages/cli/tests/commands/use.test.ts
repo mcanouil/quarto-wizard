@@ -69,6 +69,14 @@ describe("use template", () => {
 		expect(fake.stdout()).toContain("template.qmd");
 	});
 
+	it("exits 1 and names the patterns when --file matches no template file", async () => {
+		const fake = pipe();
+		const code = await run(["use", "template", "../sources/template", "--file", "nomatch*"], fake.io, handlers());
+		expect(code).toBe(ExitCode.Error);
+		expect(fake.stderr()).toContain("nomatch*");
+		expect(exists("template.qmd")).toBe(false);
+	});
+
 	it("installs every extension of a template that holds several", async () => {
 		const extra = path.join(root, "sources", "template", "_extensions", "acme", "extra");
 		fs.cpSync(path.join(root, "sources", "multi", "_extensions", "acme", "two"), extra, { recursive: true });
