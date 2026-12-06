@@ -1074,9 +1074,13 @@ async function writeExtensionToDisk(
 	try {
 		const staged = await copyDirectory(sourceDir, stagingDir);
 		const record = writeSourceRecord(stagingDir, recordData, previousKeys);
-		if (await pathExists(targetDir)) {
+		try {
 			await fs.promises.rename(targetDir, backupDir);
 			movedAside = true;
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+				throw error;
+			}
 		}
 		await fs.promises.rename(stagingDir, targetDir);
 		if (movedAside) {

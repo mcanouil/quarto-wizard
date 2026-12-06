@@ -87,8 +87,9 @@ function parseGitHubSource(extension: InstalledExtension): GitHubSource | null {
  * Compute the target of a reinstall, which keeps the update mode and the files.
  *
  * In tag mode it installs the recorded ref, or the latest tag when the record
- * names none; a commit ref is installed at that commit and recorded without it. In branch mode and for a pinned install it installs the recorded
- * commit.
+ * names none. A commit ref in tag mode is installed at that commit and
+ * recorded without it. In branch mode and for a pinned install it installs
+ * the recorded commit.
  *
  * @param extension - Installed extension
  * @returns Target to install, or null when the source is not on GitHub
