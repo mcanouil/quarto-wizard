@@ -53,9 +53,12 @@ describe("fetchRegistry with allowStale", () => {
 		void settled.then(() => {
 			pending = false;
 		});
-		while (pending) {
+		for (let step = 0; pending && step < 100; step++) {
 			await vi.advanceTimersToNextTimerAsync();
 			await new Promise((resolve) => setImmediate(resolve));
+		}
+		if (pending) {
+			throw new Error("The request did not settle after 100 timer steps.");
 		}
 		const result = await settled;
 		if (!result.ok) {

@@ -183,6 +183,7 @@ function resolveExtensionBrandFile(extensionsDir: string, extensionDir: string):
  *
  * @param stagedDir - Extracted/staged directory to search
  * @returns Brand file info or null if not found
+ * @throws SecurityError when a brand extension declares a brand file outside its own folder
  */
 export function findBrandFile(stagedDir: string): BrandFileInfo | null {
 	// 1. Check root for plain brand file.

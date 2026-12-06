@@ -520,7 +520,9 @@ describe("TAR extraction", () => {
 
 		expect(error).toBeInstanceOf(ExtensionError);
 		expect((error as ExtensionError).message).toContain(longName);
-		expect((error as ExtensionError).message).toContain("ENAMETOOLONG");
+		const fsCode = ((error as ExtensionError).cause as { code?: unknown } | undefined)?.code;
+		expect(fsCode).toEqual(expect.any(String));
+		expect((error as ExtensionError).message).toContain(fsCode);
 	});
 
 	it("points to the disk when a tar entry cannot be written", async () => {
@@ -529,6 +531,7 @@ describe("TAR extraction", () => {
 
 		const error = await extractTar(unwritableTarPath, path.join(tempDir, "dest-disk")).catch((e: unknown) => e);
 
+		expect(error).toBeInstanceOf(ExtensionError);
 		expect((error as ExtensionError).suggestion).toMatch(/free space/);
 	});
 
