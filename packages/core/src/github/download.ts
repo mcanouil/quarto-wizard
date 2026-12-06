@@ -14,7 +14,7 @@ import * as os from "node:os";
 import type { AuthConfig } from "../types/auth.js";
 import type { VersionSpec } from "../types/extension.js";
 import { USER_AGENT } from "../constants.js";
-import { getAuthHeaders } from "../types/auth.js";
+import { getAuthHeaders, getCustomHttpHeaders } from "../types/auth.js";
 import {
 	CancellationError,
 	ExtensionError,
@@ -22,10 +22,10 @@ import {
 	SecurityError,
 	connectionError,
 	isAbortError,
+	throwIfCancelled,
 } from "../errors.js";
-import { detectSamlSsoError } from "../samlSso.js";
 import { formatSize, validateUrlProtocol } from "../archive/security.js";
-import { detectRateLimitError } from "../registry/http.js";
+import { fetchOrConnectionError, responseError } from "../registry/http.js";
 import { resolveVersion, type ResolveVersionOptions } from "./resolve.js";
 
 /**
@@ -169,8 +169,8 @@ export async function downloadArchive(
 		downloadDir?: string;
 		onProgress?: DownloadProgressCallback;
 		signal?: AbortSignal;
-		/** Send the custom `auth.httpHeaders` to the origin of `url`, as for a URL source. */
-		sendHttpHeaders?: boolean;
+		/** Extra headers for the origin of `url` only, such as the custom headers of a URL source. */
+		originHeaders?: Record<string, string>;
 	} = {},
 ): Promise<string> {
 	const {
@@ -180,35 +180,27 @@ export async function downloadArchive(
 		downloadDir,
 		onProgress,
 		signal,
-		sendHttpHeaders = false,
+		originHeaders = {},
 	} = options;
 
-	if (signal?.aborted) {
-		throw new CancellationError();
-	}
-
+	throwIfCancelled(signal);
 	validateUrlProtocol(url);
 
-	let githubLikeHost: boolean;
-	try {
-		const parsedUrl = new URL(url);
-		const hostname = parsedUrl.hostname.toLowerCase();
-		githubLikeHost = hostname === "github.com" || hostname === "api.github.com";
-	} catch {
-		// If the URL is invalid, fall back to treating it as a non-GitHub host.
-		githubLikeHost = false;
-	}
-
-	const originHeaders = getAuthHeaders(auth, githubLikeHost, sendHttpHeaders);
+	const parsedUrl = new URL(url);
+	const hostname = parsedUrl.hostname.toLowerCase();
+	const tokenHeaders = getAuthHeaders(auth, hostname === "github.com" || hostname === "api.github.com");
+	// The Authorization header from the GitHub token wins over one in the extra headers.
+	const credentials = {
+		...(tokenHeaders.Authorization
+			? Object.fromEntries(Object.entries(originHeaders).filter(([name]) => name.toLowerCase() !== "authorization"))
+			: originHeaders),
+		...tokenHeaders,
+	};
 
 	// The timeout is an idle timeout: it starts again each time data arrives,
 	// so a large archive on a slow link is not cut off while it still flows.
 	const controller = new AbortController();
-	let timeoutId = setTimeout(() => controller.abort(), timeout);
-	const restartTimeout = () => {
-		clearTimeout(timeoutId);
-		timeoutId = setTimeout(() => controller.abort(), timeout);
-	};
+	const timeoutId = setTimeout(() => controller.abort(), timeout);
 	const onExternalAbort = () => controller.abort();
 	signal?.addEventListener("abort", onExternalAbort, { once: true });
 
@@ -219,18 +211,10 @@ export async function downloadArchive(
 	let openedStream: fs.WriteStream | undefined;
 
 	try {
-		const response = await fetchFollowingRedirects(url, originHeaders, controller.signal);
+		const response = await fetchFollowingRedirects(url, credentials, controller.signal);
 
 		if (!response.ok) {
-			const samlError = detectSamlSsoError(response, `Failed to download: HTTP ${response.status}`);
-			if (samlError) {
-				throw samlError;
-			}
-			const rateLimitError = await detectRateLimitError(response);
-			if (rateLimitError) {
-				throw rateLimitError;
-			}
-			throw new NetworkError(`Failed to download: HTTP ${response.status}`, { statusCode: response.status });
+			throw await responseError(response, `Failed to download: HTTP ${response.status}`);
 		}
 
 		const contentLength = response.headers.get("content-length");
@@ -272,7 +256,7 @@ export async function downloadArchive(
 				if (done) {
 					break;
 				}
-				restartTimeout();
+				timeoutId.refresh();
 
 				bytesDownloaded += value.length;
 				if (bytesDownloaded > maxSize) {
@@ -282,7 +266,7 @@ export async function downloadArchive(
 					head = Buffer.concat([head, value.subarray(0, SIGNATURE_LENGTH - head.length)]);
 				}
 
-				const canContinue = fileStream.write(Buffer.from(value));
+				const canContinue = fileStream.write(value);
 
 				// Respect backpressure: wait for drain before writing more data.
 				// Also listen for stream errors to avoid hanging if the stream
@@ -333,7 +317,7 @@ export async function downloadArchive(
 		if (!extension) {
 			const html = /\btext\/html\b/i.test(response.headers.get("content-type") ?? "");
 			throw new ExtensionError(
-				`The download from ${new URL(url).host} is not a ZIP or TAR archive${html ? ", but an HTML page" : ""}.`,
+				`The download from ${parsedUrl.host} is not a ZIP or TAR archive${html ? ", but an HTML page" : ""}.`,
 				{ suggestion: "Use the URL of the archive file itself, not of a web page about it" },
 			);
 		}
@@ -396,12 +380,10 @@ async function fetchFollowingRedirects(
 	let currentUrl = url;
 	let credentials = originHeaders;
 	for (let redirects = 0; ; redirects++) {
-		const response = await fetch(currentUrl, {
+		const response = await fetchOrConnectionError(currentUrl, {
 			headers: { "User-Agent": USER_AGENT, ...credentials },
 			redirect: "manual",
 			signal,
-		}).catch((error: unknown) => {
-			throw isAbortError(error) ? error : connectionError(error, currentUrl);
 		});
 
 		if (!REDIRECT_STATUSES.has(response.status)) {
@@ -446,6 +428,6 @@ export async function downloadFromUrl(
 ): Promise<string> {
 	return downloadArchive(url, {
 		...options,
-		sendHttpHeaders: true,
+		originHeaders: getCustomHttpHeaders(options.auth),
 	});
 }

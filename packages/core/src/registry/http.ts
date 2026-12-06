@@ -63,12 +63,7 @@ async function fetchWithTimeout<T>(
 	externalSignal?.addEventListener("abort", onExternalAbort, { once: true });
 
 	try {
-		const response = await fetch(url, {
-			...options,
-			signal: controller.signal,
-		}).catch((error: unknown) => {
-			throw isAbortError(error) ? error : connectionError(error, url);
-		});
+		const response = await fetchOrConnectionError(url, { ...options, signal: controller.signal });
 		return await use(response);
 	} catch (error) {
 		if (isAbortError(error)) {
@@ -86,6 +81,41 @@ async function fetchWithTimeout<T>(
 }
 
 /**
+ * Fetch a URL, and convert a connection fault into a NetworkError.
+ *
+ * An abort is rethrown as it is, so the caller can tell a timeout from a cancel.
+ *
+ * @param url - URL to fetch
+ * @param init - Fetch options
+ * @returns Response
+ */
+export async function fetchOrConnectionError(url: string, init: RequestInit): Promise<Response> {
+	return fetch(url, init).catch((error: unknown) => {
+		throw isAbortError(error) ? error : connectionError(error, url);
+	});
+}
+
+/**
+ * Build the error for a response that is not ok.
+ *
+ * A SAML SSO refusal gives a SamlSsoError, a rate limit a RateLimitError, and any other status a NetworkError
+ * whose message is the prefix and the status text.
+ *
+ * @param response - The failing HTTP response
+ * @param prefix - Start of the message, such as `HTTP 404`
+ * @returns The error to throw
+ */
+export async function responseError(response: Response, prefix: string): Promise<NetworkError> {
+	return (
+		detectSamlSsoError(response, prefix) ??
+		(await detectRateLimitError(response)) ??
+		new NetworkError(response.statusText ? `${prefix}: ${response.statusText}` : prefix, {
+			statusCode: response.status,
+		})
+	);
+}
+
+/**
  * Detect a GitHub rate limit from a non-ok HTTP response.
  *
  * A 429 is always a rate limit. A 403 is a rate limit when no request is
@@ -96,7 +126,7 @@ async function fetchWithTimeout<T>(
  * @param response - The failing HTTP response
  * @returns RateLimitError, or undefined when the response is not a rate limit
  */
-export async function detectRateLimitError(response: Response): Promise<RateLimitError | undefined> {
+async function detectRateLimitError(response: Response): Promise<RateLimitError | undefined> {
 	const { status, headers } = response;
 	if (status !== 403 && status !== 429) {
 		return undefined;
@@ -225,17 +255,7 @@ async function fetchWithRetry<T>(
 				signal,
 				async (response) => {
 					if (!response.ok && !(redirect === "manual" && isRedirect(response.status))) {
-						const samlError = detectSamlSsoError(response, `HTTP ${response.status}`);
-						if (samlError) {
-							throw samlError;
-						}
-						const rateLimitError = await detectRateLimitError(response);
-						if (rateLimitError) {
-							throw rateLimitError;
-						}
-						throw new NetworkError(`HTTP ${response.status}: ${response.statusText}`, {
-							statusCode: response.status,
-						});
+						throw await responseError(response, `HTTP ${response.status}`);
 					}
 
 					return await processResponse(response).catch((error: unknown) => {

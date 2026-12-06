@@ -249,6 +249,22 @@ describe("downloadArchive custom headers", () => {
 		expect(sentHeaders(0)).toHaveProperty("Authorization", "Bearer gh-token");
 	});
 
+	it("keeps the token over a custom Authorization header on GitHub", async () => {
+		fetchMock.mockResolvedValueOnce(new Response(ZIP_BYTES, { status: 200 }));
+		const withAuthorization = {
+			githubToken: "gh-token",
+			httpHeaders: [{ name: "authorization", value: "Basic other" }],
+		};
+
+		await downloadFromUrl("https://github.com/o/r/releases/download/v1/ext.zip", {
+			auth: withAuthorization,
+			downloadDir,
+		});
+
+		expect(sentHeaders(0)).toHaveProperty("Authorization", "Bearer gh-token");
+		expect(sentHeaders(0)).not.toHaveProperty("authorization");
+	});
+
 	it("sends custom headers to the host of a URL source only", async () => {
 		fetchMock
 			.mockResolvedValueOnce(
