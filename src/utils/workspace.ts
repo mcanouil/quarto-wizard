@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import type { QuartoProjectRoot } from "./quartoProjectDiscovery";
 import { ensureProjectRoots } from "./projectRootsRegistry";
-import { logMessage } from "./log";
+import { logMessage, showMessageWithLogs } from "./log";
 
 /**
  * Quick pick item used when prompting the user to choose between detected Quarto project roots.
@@ -26,7 +26,7 @@ export async function selectWorkspaceFolder(): Promise<string | undefined> {
 	if (!workspaceFolders || workspaceFolders.length === 0) {
 		const message = "Open a folder or a workspace to use Quarto Wizard.";
 		logMessage(message, "warn");
-		void vscode.window.showErrorMessage(message);
+		void showMessageWithLogs(message, "error");
 		return undefined;
 	}
 
