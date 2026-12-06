@@ -75,6 +75,7 @@ It looks for a token in this order:
 
 The tool never reads a token from a file.
 It looks for a token just before the first network request, so `list`, `config path` and `--version` never run `gh`.
+The tool runs the first `gh` in the absolute folders of `PATH`, and on Windows `gh.exe` only.
 Without a token, GitHub allows 60 requests an hour.
 `update --recursive` warns about this before it starts.
 
