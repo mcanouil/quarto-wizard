@@ -204,6 +204,14 @@ describe("update: which projects", () => {
 		expect(check.mock.calls.map((call) => call[0].projectDirs[0])).toEqual([a]);
 	});
 
+	it("-r labels a nested project with forward slashes on every platform", async () => {
+		writeExtension(path.join(root, "one", "two"), "acme/one", "1.0.0", "acme/quarto-one@v1.0.0");
+		const fake = pipe(root);
+		const deps = { checkForUpdates: fakeCheck({ "acme/one": "1.1.0" }), applyUpdates: fakeApply() };
+		expect(await run(["update", "-r", "--yes"], fake.io, command(deps))).toBe(0);
+		expect(fake.stdout()).toContain("one/two: acme/one 1.0.0 -> 1.1.0 (updated)");
+	});
+
 	it("-r finds a project four levels down", async () => {
 		const deep = path.join(root, "one", "two", "three", "four");
 		writeExtension(deep, "acme/deep", "1.0.0", "acme/quarto-deep@v1.0.0");

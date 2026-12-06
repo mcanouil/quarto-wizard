@@ -130,7 +130,7 @@ describe("remove", () => {
 			ExitCode.PartialFailure,
 		);
 		const result = JSON.parse(fake.stdout());
-		expect(result.removed).toEqual([{ id: "acme/demo", path: path.join("_extensions", "acme", "demo") }]);
+		expect(result.removed).toEqual([{ id: "acme/demo", path: "_extensions/acme/demo" }]);
 		expect(result.failed).toHaveLength(1);
 		expect(result.failed[0].id).toBe("acme/missing");
 		expect(exists("_extensions", "acme", "demo")).toBe(false);

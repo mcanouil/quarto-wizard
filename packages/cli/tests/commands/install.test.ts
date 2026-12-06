@@ -120,6 +120,12 @@ describe("install from a local source", () => {
 		expect(fs.existsSync(installed("acme/demo"))).toBe(true);
 	});
 
+	it.runIf(process.platform === "win32")("expands ~\\ on Windows", async () => {
+		fs.cpSync(path.join(FIXTURES, "demo"), path.join(root, "home", "demo"), { recursive: true });
+		expect(await run(["install", "~\\demo"], pipe().io, command())).toBe(ExitCode.Success);
+		expect(fs.existsSync(installed("acme/demo"))).toBe(true);
+	});
+
 	it("a multi-extension source without a TTY needs --all or --extension, exit 3", async () => {
 		const fake = pipe();
 		expect(await run(["install", "../sources/multi"], fake.io, command())).toBe(ExitCode.InputNeeded);
@@ -167,6 +173,12 @@ describe("install from a local source", () => {
 		expect(await run(["install", "../sources/demo", "--json"], fake.io, command())).toBe(ExitCode.Success);
 		const result = JSON.parse(fake.stdout());
 		expect(result.installed[0].extensions[0]).toMatchObject({ id: "acme/demo", version: "1.0.0", unchanged: true });
+	});
+
+	it("reports the installed path with forward slashes on every platform", async () => {
+		const fake = pipe();
+		expect(await run(["install", "../sources/demo", "--json"], fake.io, command())).toBe(ExitCode.Success);
+		expect(JSON.parse(fake.stdout()).installed[0].extensions[0].path).toBe("_extensions/acme/demo");
 	});
 });
 
