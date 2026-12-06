@@ -292,14 +292,170 @@ test('C9: a shorthand class inside a character class translates correctly', func
   assert_false(pattern_matches('^[\\w-]+$', 'a b'), 'a space is excluded')
 end)
 
-test('C10: a counted quantifier is refused wherever it appears', function()
+test('a hyphen after a shorthand class in a character class is literal', function()
+  assert_true(pattern_matches('^[\\w-.]+$', 'a-b.c'), 'hyphen and dot are members')
+  assert_false(pattern_matches('^[\\w-.]+$', 'a,b'), 'a comma is not a member')
+  assert_true(pattern_matches('^[.-\\d]+$', '1-2.3'), 'a hyphen before a shorthand is literal too')
+  assert_false(pattern_matches('^[.-\\d]+$', '/'), 'no range runs from the dot')
+end)
+
+test('C10: a counted quantifier with nothing to repeat is refused', function()
   local leading, leading_reason = schema._compile_pattern('{2,3}x')
   assert_eq(leading, nil, 'a leading counted quantifier is refused')
   assert_contains(leading_reason, 'counted quantifier')
+end)
 
-  local trailing, trailing_reason = schema._compile_pattern('a{2,3}')
-  assert_eq(trailing, nil, 'a trailing counted quantifier is refused')
-  assert_contains(trailing_reason, 'counted quantifier')
+test('a counted quantifier repeats the atom before it', function()
+  local colour = '^#[0-9a-fA-F]{6}$'
+  assert_true(pattern_matches(colour, '#a1B2c3'), 'six hex digits')
+  assert_false(pattern_matches(colour, '#a1B2c'), 'five hex digits')
+  assert_false(pattern_matches(colour, '#a1B2c3d'), 'seven hex digits')
+  assert_true(pattern_matches('^a{2,3}$', 'aa'))
+  assert_true(pattern_matches('^a{2,3}$', 'aaa'))
+  assert_false(pattern_matches('^a{2,3}$', 'a'))
+  assert_false(pattern_matches('^a{2,3}$', 'aaaa'))
+  assert_true(pattern_matches('^\\d{2,}$', '12345'))
+  assert_false(pattern_matches('^\\d{2,}$', '1'))
+  assert_true(pattern_matches('^x{0}y$', 'y'))
+end)
+
+test('a wide counted range stays fast on a value that does not match', function()
+  local started = os.clock()
+  assert_false(pattern_matches('^[a-z]{1,60}$', string.rep('a', 61)))
+  assert_true(pattern_matches('^[a-z]{1,60}$', string.rep('a', 60)))
+  assert_true(os.clock() - started < 1, 'the match took longer than one second')
+end)
+
+test('a brace that does not form a counted quantifier is a literal', function()
+  assert_true(pattern_matches('^a{b}$', 'a{b}'))
+  assert_true(pattern_matches('^{x}$', '{x}'))
+end)
+
+test('a counted quantifier out of order or too large is refused', function()
+  local branches, reason = schema._compile_pattern('a{3,2}')
+  assert_eq(branches, nil)
+  assert_contains(reason, 'out of order')
+  branches, reason = schema._compile_pattern('a{1000}')
+  assert_eq(branches, nil)
+  assert_contains(reason, 'counted quantifier above')
+end)
+
+test('a bounded quantifier applies to a group', function()
+  assert_true(pattern_matches('^(ab)?c$', 'c'))
+  assert_true(pattern_matches('^(ab)?c$', 'abc'))
+  assert_false(pattern_matches('^(ab)?c$', 'ababc'))
+  assert_true(pattern_matches('^(ab|cd){2}$', 'abcd'))
+  assert_false(pattern_matches('^(ab|cd){2}$', 'ab'))
+  assert_true(pattern_matches('^v(\\.\\d){1,2}$', 'v.1.2'))
+  assert_false(pattern_matches('^v(\\.\\d){1,2}$', 'v.1.2.3'))
+end)
+
+test('an unbounded quantifier on a group is refused', function()
+  for _, regex in ipairs({ '^(ab)+$', '^(ab)*$', '^(ab){2,}$' }) do
+    local branches, reason = schema._compile_pattern(regex)
+    assert_eq(branches, nil, regex .. ' should not compile')
+    assert_contains(reason, 'group')
+  end
+end)
+
+test('a lazy quantifier is read as its greedy form', function()
+  assert_true(pattern_matches('^a+?b$', 'aaab'))
+  assert_true(pattern_matches('^a*?b$', 'b'))
+  assert_true(pattern_matches('^a??b$', 'ab'))
+  assert_true(pattern_matches('^a{1,2}?b$', 'aab'))
+  assert_false(pattern_matches('^a+?b$', 'b'))
+end)
+
+test('a word boundary matches at either edge of a word', function()
+  assert_true(pattern_matches('\\bcat\\b', 'a cat sat'))
+  assert_true(pattern_matches('\\bcat\\b', 'cat'))
+  assert_false(pattern_matches('\\bcat\\b', 'concatenate'))
+  assert_false(pattern_matches('\\bcat\\b', 'cats'))
+  local branches, reason = schema._compile_pattern('\\b+')
+  assert_eq(branches, nil, 'a quantified boundary is refused')
+  assert_contains(reason, 'nothing to repeat')
+end)
+
+test('a named group is a group', function()
+  assert_true(pattern_matches('^(?<year>\\d\\d)-x$', '24-x'))
+end)
+
+test('a lookahead and a lookbehind are still refused', function()
+  for _, regex in ipairs({ '^(?=a)a$', '^(?!a)b$', '(?<=a)b', '(?<!a)b' }) do
+    local branches, reason = schema._compile_pattern(regex)
+    assert_eq(branches, nil, regex .. ' should not compile')
+    assert_contains(reason, 'lookahead or lookbehind')
+  end
+end)
+
+test('a dot and a negated class match one character, not one byte', function()
+  assert_true(pattern_matches('^.$', 'é'), '^.$ matches one two-byte character')
+  assert_true(pattern_matches('^.$', '€'), '^.$ matches one three-byte character')
+  assert_false(pattern_matches('^.$', 'éé'), '^.$ refuses two characters')
+  assert_true(pattern_matches('^[^a]$', 'é'), '^[^a]$ matches é')
+  assert_false(pattern_matches('^[^a]$', 'a'))
+  assert_true(pattern_matches('^\\D$', 'é'), '^\\D$ matches é')
+  assert_true(pattern_matches('^\\W$', 'é'), '^\\W$ matches é')
+  assert_true(pattern_matches('^\\S$', 'é'), '^\\S$ matches é')
+  assert_false(pattern_matches('^\\S$', ' '))
+end)
+
+test('a dot does not match a line break', function()
+  assert_false(pattern_matches('^a.b$', 'a\nb'))
+  assert_false(pattern_matches('^a.*b$', 'a\r\nb'))
+end)
+
+test('a quantified dot or negated class counts characters', function()
+  assert_true(pattern_matches('^.{2}$', 'éa'))
+  assert_false(pattern_matches('^.{2}$', 'é'), 'one character is fewer than two')
+  assert_false(pattern_matches('^[^a]{2}$', 'é'))
+  assert_true(pattern_matches('^.?$', 'é'))
+  assert_true(pattern_matches('^.+$', 'éè'))
+  assert_true(pattern_matches('^.*x$', 'ééx'))
+  assert_false(pattern_matches('^[^a]+[^b]+$', 'é'), 'two runs need two characters')
+  assert_true(pattern_matches('^[^a]+[^b]+$', 'éè'))
+  assert_true(pattern_matches('^.{2,}$', 'éè'))
+  assert_false(pattern_matches('^.{2,}$', 'é'))
+end)
+
+test('a shorthand class matches ASCII characters only, whatever the locale', function()
+  assert_false(pattern_matches('\\w', 'é'), '\\w does not match a byte of é')
+  assert_false(pattern_matches('[\\w]', 'é'), '[\\w] does not match a byte of é')
+  assert_true(pattern_matches('^\\W$', 'é'), '\\W matches é')
+  assert_false(pattern_matches('^\\bé', 'é'), 'é is not a word character, so no boundary precedes it')
+end)
+
+test('a dot or negated class is one pattern, so several of them stay one branch', function()
+  local branches = schema._compile_pattern('^[^a][^b][^c][^d][^e][^f][^g]$')
+  assert_eq(#branches, 1, 'seven negated classes give one branch')
+  assert_true(pattern_matches('^[^a][^b][^c][^d][^e][^f][^g]$', 'éèàùçêx'))
+  assert_eq(#schema._compile_pattern('^.{1,6}$'), 6, 'one branch per count')
+  assert_true(pattern_matches('^.{1,6}$', 'éèàùçê'))
+  assert_false(pattern_matches('^.{1,6}$', 'éèàùçêx'))
+  assert_true(pattern_matches('^\\W{2}$', 'é!'))
+end)
+
+test('a non-ASCII literal takes a bounded quantifier as one character', function()
+  assert_true(pattern_matches('^café?$', 'caf'), 'the accent is optional')
+  assert_true(pattern_matches('^café?$', 'café'))
+  assert_false(pattern_matches('^café?$', 'cafe'))
+  assert_true(pattern_matches('^é{2}$', 'éé'))
+  assert_false(pattern_matches('^é{2}$', 'é'))
+end)
+
+test('a two-byte literal takes an unbounded quantifier', function()
+  assert_true(pattern_matches('^é+$', 'éé'))
+  assert_false(pattern_matches('^é+$', ''))
+  assert_false(pattern_matches('^é+$', 'éè'), 'è shares the lead byte of é')
+  assert_true(pattern_matches('^é*è$', 'è'))
+  assert_true(pattern_matches('^xé*$', 'x'))
+end)
+
+test('a construct that cannot count characters is refused', function()
+  for _, regex in ipairs({ '^€+$', '^€*$', '[é]', '[^é]', '[\\D]', '[a\\S]' }) do
+    local branches = schema._compile_pattern(regex)
+    assert_eq(branches, nil, regex .. ' should not compile')
+  end
 end)
 
 test('C11: alternation compiles and is enforced', function()
@@ -359,8 +515,8 @@ test('a control escape maps to its character', function()
 end)
 
 test('an escape this compiler cannot express is refused', function()
-  local branches, reason = schema._compile_pattern('a\\bc')
-  assert_eq(branches, nil, '\\b should not compile to the letter b')
+  local branches, reason = schema._compile_pattern('a\\Bc')
+  assert_eq(branches, nil, '\\B should not compile to the letter B')
   assert_true(
     reason ~= nil and reason:find('escape', 1, true) ~= nil,
     'the reason should name the escape, got: ' .. tostring(reason)
@@ -2834,6 +2990,395 @@ end)
 test('Markdown emphasis in a metadata string is still flattened', function()
   local options = doc_options('    label: "*x*"')
   assert_eq(options.label, 'x', 'emphasis should flatten to its text')
+end)
+
+-- ============================================================================
+-- YAML READER
+-- ============================================================================
+
+--- Parse YAML text, failing when the text is refused.
+local function yaml_value(text)
+  local value, err = schema._parse_yaml_text(text)
+  if err ~= nil then
+    fail('the YAML was refused: ' .. tostring(err))
+  end
+  return value
+end
+
+test('a file with CRLF line ends and a blank line under a key is read', function()
+  local value = yaml_value('options:\r\n\r\n  size:\r\n    type: string\r\n    default: big\r\n')
+  assert_eq(value.options.size.type, 'string', 'no carriage return is left in the value')
+  assert_eq(value.options.size.default, 'big')
+end)
+
+test('a CRLF block scalar keeps no carriage return', function()
+  local value = yaml_value('a: |\r\n  one\r\n  two\r\n')
+  assert_eq(value.a, 'one\ntwo')
+end)
+
+test('a UTF-8 byte order mark does not change the first key', function()
+  local value = yaml_value('\239\187\191options:\n  size:\n    type: string\n')
+  assert_eq(type(value.options), 'table', 'the first key is options')
+end)
+
+test('a tab after the indentation is accepted', function()
+  local value = yaml_value('a:\tone\nb: two\t# note\nc: |\n  \tcode\n')
+  assert_eq(value.a, 'one')
+  assert_eq(value.b, 'two')
+  assert_eq(value.c, '\tcode', 'a tab inside a block scalar is content')
+end)
+
+test('a tab in the indentation is still refused', function()
+  assert_contains(yaml_error('a:\n\tb: 1\n'), 'tabs are not valid YAML indentation')
+end)
+
+test('a line of only whitespace is blank', function()
+  local value = yaml_value('a: 1\n  \t\nb: 2\n')
+  assert_eq(value.b, 2)
+end)
+
+test('a plain scalar continued on the next lines is folded', function()
+  local value = yaml_value('options:\n  size:\n    description: a long\n      text that wraps\n    type: string\n')
+  assert_eq(value.options.size.description, 'a long text that wraps')
+  assert_eq(value.options.size.type, 'string')
+end)
+
+test('a plain sequence item continued on the next line is folded', function()
+  local value = yaml_value('a:\n  - one\n    more\n  - two\n')
+  assert_eq(value.a[1], 'one more')
+  assert_eq(value.a[2], 'two')
+end)
+
+test('a blank line inside a folded plain scalar is a line break', function()
+  local value = yaml_value('a: one\n\n  two\nb: 3\n')
+  assert_eq(value.a, 'one\ntwo')
+  assert_eq(value.b, 3)
+end)
+
+test('a deeper mapping line under a plain value is still refused', function()
+  assert_contains(yaml_error('a: 1\n  b: 2\n'), 'unexpected indentation')
+end)
+
+test('a null item in a flow sequence does not drop the items after it', function()
+  local value = yaml_value('enum: [a, null, b]\n')
+  assert_eq(#value.enum, 2, 'the null item is absent')
+  assert_eq(value.enum[1], 'a')
+  assert_eq(value.enum[2], 'b')
+end)
+
+test('double-quoted escapes are decoded', function()
+  local value = yaml_value('a: "\\x41\\u00e9\\U0001F600"\nb: "\\0\\a\\b\\e\\v\\f\\/\\ \\_"\n')
+  assert_eq(value.a, 'Aé\240\159\152\128')
+  assert_eq(value.b, '\0\a\b\27\v\f/ \194\160')
+end)
+
+test('an unknown double-quoted escape is refused', function()
+  assert_contains(yaml_error('a: "\\q"\n'), 'unknown escape')
+  assert_contains(yaml_error('a: "\\xZZ"\n'), 'escape')
+end)
+
+test('hexadecimal, octal and infinite numbers are numbers', function()
+  local value = yaml_value('a: 0x10\nb: 0o17\nc: .inf\nd: -.Inf\ne: +.INF\nf: .nan\ng: 0x\n')
+  assert_eq(value.a, 16)
+  assert_eq(value.b, 15)
+  assert_eq(value.c, math.huge)
+  assert_eq(value.d, -math.huge)
+  assert_eq(value.e, math.huge)
+  assert_true(value.f ~= value.f, '.nan is not a number')
+  assert_eq(value.g, '0x', 'a bare prefix stays a string')
+end)
+
+test('a duplicate key is refused', function()
+  assert_contains(yaml_error('a: 1\nb: 2\na: 3\n'), 'line 3: duplicate key "a"')
+  assert_contains(yaml_error('a: ~\na: 3\n'), 'duplicate key "a"')
+  assert_contains(yaml_error('a: {x: 1, x: 2}\n'), 'duplicate key "x"')
+end)
+
+-- ============================================================================
+-- MALFORMED INPUT
+-- ============================================================================
+
+test('a fractional minLength is reported, not raised', function()
+  local loaded = load_schema([[
+options:
+  label:
+    type: string
+    minLength: 2.5
+]])
+  local valid, errors = schema.validate({ label = 'ab' }, loaded.options)
+  assert_false(valid, 'two characters are fewer than 2.5')
+  assert_contains(errors, 'at least 2.5 characters')
+end)
+
+test('a fractional maxItems is reported, not raised', function()
+  local loaded = load_schema([[
+options:
+  tags:
+    type: array
+    maxItems: 1.5
+]])
+  local valid, errors = schema.validate({ tags = { 'a', 'b' } }, loaded.options)
+  assert_false(valid, 'two items are more than 1.5')
+  assert_contains(errors, 'at most 1.5 items')
+end)
+
+test('a descriptor that is not a mapping is reported, not raised', function()
+  local loaded = load_schema([[
+options:
+  foo: true
+  bar:
+    type: string
+]])
+  local valid, errors = schema.validate({ foo = 'x', bar = 'y' }, loaded.options)
+  assert_false(valid, 'the malformed descriptor is a schema error')
+  assert_contains(errors, 'foo: schema declares this field as "true"')
+end)
+
+test('a nested descriptor that is not a mapping is reported, not raised', function()
+  local loaded = load_schema([[
+options:
+  box:
+    type: object
+    properties:
+      inner: 3
+]])
+  local valid, errors = schema.validate({ box = { inner = 'x' } }, loaded.options)
+  assert_false(valid, 'the malformed descriptor is a schema error')
+  assert_contains(errors, 'box.inner: schema declares this field as "3"')
+end)
+
+test('a type list with a non-string entry is reported, not raised', function()
+  local loaded = load_schema([[
+options:
+  size:
+    type: [number, true]
+]])
+  local valid, errors = schema.validate({ size = { 1 } }, loaded.options)
+  assert_false(valid)
+  assert_contains(errors, 'schema declares "type" as "[number, true]"')
+  assert_contains(errors, 'must be of type "number"')
+  local ok_valid = schema.validate({ size = 3 }, loaded.options)
+  assert_false(ok_valid, 'the schema fault is still an error')
+end)
+
+test('document metadata extensions: true gives no options and no error', function()
+  local meta = pandoc.read('---\nextensions: true\n---\n', 'markdown').meta
+  local options = schema.extract_meta_options(meta, 'demo')
+  assert_eq(next(options), nil, 'no options are read')
+  assert_eq(#logged, 1, 'one message is logged')
+  assert_contains(logged[1], '"extensions" should be a map')
+end)
+
+test('a schema section that is not a mapping is reported and read as empty', function()
+  local loaded = load_schema('options: text\nshortcodes: 3\n')
+  assert_eq(next(loaded.options), nil, 'options is read as empty')
+  assert_eq(next(loaded.shortcodes), nil, 'shortcodes is read as empty')
+  assert_eq(#logged, 2, 'one message per section')
+  assert_contains(logged, '"options" should be a mapping')
+  assert_contains(logged, '"shortcodes" should be a mapping')
+end)
+
+-- ============================================================================
+-- MULTIPLEOF
+-- ============================================================================
+
+test('multipleOf accepts a decimal multiple of a decimal step', function()
+  local loaded = load_schema([[
+options:
+  step:
+    type: number
+    multipleOf: 0.1
+]])
+  for _, value in ipairs({ 0.3, 0.7, 1.1, 2.3, 0, -0.3 }) do
+    local valid, errors = schema.validate({ step = value }, loaded.options)
+    assert_valid(valid, errors, tostring(value) .. ' is a multiple of 0.1')
+  end
+  for _, value in ipairs({ 0.35, 0.05, 1.01 }) do
+    local valid = schema.validate({ step = value }, loaded.options)
+    assert_false(valid, tostring(value) .. ' is not a multiple of 0.1')
+  end
+end)
+
+test('multipleOf still refuses a near miss on an integer step', function()
+  local loaded = load_schema([[
+options:
+  size:
+    type: number
+    multipleOf: 3
+]])
+  assert_true(schema.validate({ size = 9 }, loaded.options), '9 is a multiple of 3')
+  assert_false(schema.validate({ size = 10 }, loaded.options), '10 is not a multiple of 3')
+  assert_false(schema.validate({ size = 9.001 }, loaded.options), '9.001 is not a multiple of 3')
+end)
+
+-- ============================================================================
+-- V1 SPELLINGS
+-- ============================================================================
+
+test('load_schema warns about v1 keywords, which it does not enforce', function()
+  load_schema([[
+$schema: https://m.canouil.dev/quarto-wizard/assets/schema/v2/extension-schema.json
+options:
+  size:
+    type: integer
+    min: 3
+  label:
+    type: string
+    pattern-exact: true
+    max-length: 4
+  box:
+    type: object
+    properties:
+      inner:
+        type: string
+        enum-case-insensitive: true
+shortcodes:
+  demo:
+    arguments:
+      - name: n
+        max: 2
+cells:
+  typst:
+    options:
+      dpi:
+        minItems: 1
+        min-items: 1
+]])
+  assert_eq(#logged, 1, 'one warning for the whole file')
+  local message = logged[1]
+  assert_contains(message, 'options.size.min (use "minimum")')
+  assert_contains(message, 'options.label.pattern-exact (write ^...$ in "pattern")')
+  assert_contains(message, 'options.label.max-length (use "maxLength")')
+  assert_contains(message, 'options.box.inner.enum-case-insensitive (use "enumCaseInsensitive")')
+  assert_contains(message, 'shortcodes.demo.arguments[1].max (use "maximum")')
+  assert_contains(message, 'cells.typst.options.dpi.min-items (use "minItems")')
+end)
+
+test('load_schema says nothing about a schema with v2 keywords only', function()
+  load_schema([[
+options:
+  size:
+    type: integer
+    minimum: 3
+    maxLength: 2
+]])
+  assert_eq(#logged, 0, 'no warning')
+end)
+
+-- ============================================================================
+-- DEEP EQUALITY
+-- ============================================================================
+
+test('uniqueItems compares objects and arrays by content', function()
+  local loaded = load_schema([[
+options:
+  list:
+    type: array
+    uniqueItems: true
+]])
+  local valid, errors = schema.validate({ list = { { a = 1 }, { a = 2 } } }, loaded.options)
+  assert_valid(valid, errors, 'two different objects are unique')
+  valid = schema.validate({ list = { { a = 1 }, { a = 1 } } }, loaded.options)
+  assert_false(valid, 'two equal objects repeat')
+  valid, errors = schema.validate({ list = { { 1, 2 }, { 2, 1 } } }, loaded.options)
+  assert_valid(valid, errors, 'arrays in a different order are unique')
+  valid = schema.validate({ list = { { 1, { b = 'x' } }, { 1, { b = 'x' } } } }, loaded.options)
+  assert_false(valid, 'nested equal arrays repeat')
+  valid = schema.validate({ list = { 1, '1' } }, loaded.options)
+  assert_true(valid, 'a number and its string form still differ')
+end)
+
+test('const compares an object by content', function()
+  local loaded = load_schema([[
+options:
+  box:
+    const: {a: 1, b: [x, y]}
+]])
+  local valid, errors = schema.validate({ box = { a = 1, b = { 'x', 'y' } } }, loaded.options)
+  assert_valid(valid, errors, 'an equal object matches const')
+  valid = schema.validate({ box = { a = 1, b = { 'x' } } }, loaded.options)
+  assert_false(valid, 'a different object does not match const')
+  valid = schema.validate({ box = { a = 1, b = { 'x', 'y' }, c = 2 } }, loaded.options)
+  assert_false(valid, 'an extra key does not match const')
+end)
+
+test('enum compares an array by content', function()
+  local loaded = load_schema([=[
+options:
+  pair:
+    enum: [[1], [2, 3]]
+]=])
+  local valid, errors = schema.validate({ pair = { 2, 3 } }, loaded.options)
+  assert_valid(valid, errors, 'an equal array is in the enum')
+  valid = schema.validate({ pair = { 3, 2 } }, loaded.options)
+  assert_false(valid, 'an array in a different order is not')
+end)
+
+-- ============================================================================
+-- REQUIRED AND DEPRECATED
+-- ============================================================================
+
+test('a required field written and forwarded by replaceWith is not missing', function()
+  local loaded = load_schema([[
+options:
+  old:
+    type: string
+    required: true
+    deprecated:
+      replaceWith: new
+  new:
+    type: string
+]])
+  local valid, errors, warnings, merged = schema.validate({ old = 'x' }, loaded.options)
+  assert_valid(valid, errors, 'the author supplied the field')
+  assert_contains(warnings, 'Use "new" instead')
+  assert_eq(merged.new, 'x', 'the value is forwarded')
+  valid, errors = schema.validate({}, loaded.options)
+  assert_false(valid, 'an absent required field is still missing')
+  assert_contains(errors, 'old: is required but was not provided.')
+end)
+
+-- ============================================================================
+-- REVIEW FOLLOW-UPS
+-- ============================================================================
+
+test('a trailing hyphen in a negated class stays a literal', function()
+  assert_true(pattern_matches('^[^,-]$', 'a'))
+  assert_true(pattern_matches('^[^,-]$', 'é'))
+  assert_false(pattern_matches('^[^,-]$', ','))
+  assert_false(pattern_matches('^[^,-]$', '-'))
+  assert_true(pattern_matches('^[^ -]+$', 'abc'))
+  assert_false(pattern_matches('^[^ -]+$', 'a b'))
+end)
+
+test('an items descriptor that is not a mapping is reported', function()
+  local loaded = load_schema([[
+options:
+  list:
+    type: array
+    items: 3
+]])
+  local valid, errors = schema.validate({ list = { 'a' } }, loaded.options)
+  assert_false(valid, 'the malformed items descriptor is a schema error')
+  assert_contains(errors, 'list.items: schema declares this field as "3"')
+end)
+
+test('multipleOf 1 still refuses a value just off a whole number', function()
+  local loaded = load_schema([[
+options:
+  count:
+    type: number
+    multipleOf: 1
+]])
+  assert_false(schema.validate({ count = 1.0000000001 }, loaded.options))
+  assert_true(schema.validate({ count = 3 }, loaded.options))
+end)
+
+test('a UTF-16 surrogate pair escape decodes to one character', function()
+  local value = yaml_value('a: "\\uD83D\\uDE00"\n')
+  assert_eq(value.a, '\240\159\152\128')
+  assert_contains(yaml_error('a: "\\uD83D"\n'), 'invalid escape')
+  assert_contains(yaml_error('a: "\\uDE00x"\n'), 'invalid escape')
 end)
 
 -- ============================================================================

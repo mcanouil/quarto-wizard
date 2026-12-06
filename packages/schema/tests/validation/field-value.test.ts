@@ -336,6 +336,12 @@ describe("keywords on numbers, arrays and objects", () => {
 		]);
 	});
 
+	it("multipleOf: accepts a decimal step and a tiny value, as the Lua validator does", () => {
+		expect(validateFieldValue("step", 0.3, { type: "number", multipleOf: 0.1 })).toEqual([]);
+		expect(validateFieldValue("step", 2 ** -1068, { type: "number", multipleOf: 0.5 })).toEqual([]);
+		expect(validateFieldValue("step", 1.0000000001, { type: "number", multipleOf: 1 })).toHaveLength(1);
+	});
+
 	it("uniqueItems: reports the first repeated item, compared by content", () => {
 		const descriptor: FieldDescriptor = { type: "array", uniqueItems: true };
 		expect(validateFieldValue("list", [{ a: 1 }, { a: 2 }, 1, "1"], descriptor)).toEqual([]);

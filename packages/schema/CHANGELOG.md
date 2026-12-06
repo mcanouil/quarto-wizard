@@ -7,6 +7,25 @@ This is not the changelog of the `@quarto-wizard/schema` npm package, whose vers
 
 ## Unreleased
 
+### Bug Fixes
+
+- fix: Report a malformed schema or document instead of stopping with a Lua error.
+  This covers a fractional `minLength`, a field descriptor such as `foo: true`, a `type` list with an entry that is not a name, a schema section that is not a mapping, and document metadata such as `extensions: true`.
+- fix: Accept a value that is a multiple of a decimal `multipleOf` step, such as `0.3` for a step of `0.1`.
+- fix: Read a hyphen beside a shorthand class in a character class as a literal, so `^[\w-.]+$` matches `a-b.c` as it does in JavaScript.
+- fix: Accept counted quantifiers such as `{6}`, `?` and counted quantifiers on a group, lazy quantifiers, named groups and the word boundary `\b` in `pattern` and `propertyNames`.
+  `^#[0-9a-fA-F]{6}$` no longer gives a "cannot compile" error at render.
+- fix: Match `.`, a negated class and `\D`, `\W` and `\S` against one character rather than one byte, so `^.$` accepts `é`, and let a quantifier repeat a whole non-ASCII character.
+  `.` no longer matches a line break, as in JavaScript.
+- fix: Read a schema file with CRLF line ends, a UTF-8 byte order mark, a tab after the indentation, or a plain value that runs over several lines.
+  Such a file was refused before, and the extension then got none of its defaults.
+- fix: Read schema scalars as js-yaml reads them.
+  A `null` in a flow list no longer drops the items after it, `\x`, `\u` and the other double-quoted escapes are decoded, an unknown escape or a duplicate key is refused, and `0x10`, `0o17` and `.inf` are numbers.
+- fix: Warn when a schema uses a v1 keyword such as `min`, `pattern-exact` or `max-length`, which the Lua validator does not enforce, and name the v2 keyword to use.
+- fix: Compare objects and arrays by content in `const`, `enum` and `uniqueItems`, so `[{a: 1}, {a: 2}]` is unique and `const: {a: 1}` accepts `{a: 1}`.
+- fix: Stop reporting a required field as missing when the document writes it and `deprecated.replaceWith` forwards its value.
+- fix: Match `\d`, `\w`, `\s` and `\b` against ASCII characters only, as JavaScript does; under a UTF-8 locale, `\w` matched bytes of accented letters.
+
 ## 2.6.0
 
 ### Features
