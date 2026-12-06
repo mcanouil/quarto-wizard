@@ -541,3 +541,43 @@ describe("fetchRedirectLocation", () => {
 		expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(1);
 	});
 });
+
+describe("body that stalls after the headers", () => {
+	/** A fetch whose body sends nothing and errors with an AbortError when the request signal aborts, as the global fetch does. */
+	function stalledBodyFetch(): void {
+		fetchMock.mockImplementation(async (_url, init) => {
+			const signal = init?.signal ?? undefined;
+			const body = new ReadableStream<Uint8Array>({
+				start(controller) {
+					signal?.addEventListener("abort", () => controller.error(new DOMException("aborted", "AbortError")));
+				},
+			});
+			return new Response(body, { status: 200, headers: { "content-type": "application/json" } });
+		});
+	}
+
+	beforeEach(() => {
+		vi.resetAllMocks();
+	});
+
+	it("times out while the body is read", async () => {
+		stalledBodyFetch();
+
+		const error = await fetchJson("https://example.com/registry.json", { retries: 0, timeout: 50 }).catch(
+			(e: unknown) => e,
+		);
+
+		expect(error).toBeInstanceOf(NetworkError);
+		expect((error as NetworkError).message).toContain("timed out");
+	}, 2000);
+
+	it("cancels while the body is read", async () => {
+		stalledBodyFetch();
+		const controller = new AbortController();
+
+		const request = fetchText("https://example.com/file.txt", { retries: 0, signal: controller.signal });
+		setTimeout(() => controller.abort(), 20);
+
+		await expect(request).rejects.toBeInstanceOf(CancellationError);
+	}, 2000);
+});

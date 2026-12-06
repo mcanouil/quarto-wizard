@@ -32,19 +32,25 @@ const DEFAULT_RETRIES = 3;
 const DEFAULT_RETRY_DELAY = 1000;
 
 /**
- * Fetch with timeout support.
+ * Fetch with timeout support, and read the response within the same timeout.
+ *
+ * The timer and the link to the external signal stay in place until `use` settles,
+ * so a body that stalls after the headers times out, and a cancel stops the read.
  *
  * @param url - URL to fetch
  * @param options - Fetch options
- * @param timeout - Timeout in milliseconds
- * @returns Response
+ * @param timeout - Timeout in milliseconds, for the headers and the body together
+ * @param externalSignal - Signal that cancels the request
+ * @param use - Callback that reads the response
+ * @returns Value returned by `use`
  */
-async function fetchWithTimeout(
+async function fetchWithTimeout<T>(
 	url: string,
 	options: RequestInit,
 	timeout: number,
-	externalSignal?: AbortSignal,
-): Promise<Response> {
+	externalSignal: AbortSignal | undefined,
+	use: (response: Response) => Promise<T>,
+): Promise<T> {
 	if (externalSignal?.aborted) {
 		throw new CancellationError();
 	}
@@ -60,8 +66,10 @@ async function fetchWithTimeout(
 		const response = await fetch(url, {
 			...options,
 			signal: controller.signal,
+		}).catch((error: unknown) => {
+			throw isAbortError(error) ? error : connectionError(error, url);
 		});
-		return response;
+		return await use(response);
 	} catch (error) {
 		if (isAbortError(error)) {
 			// Distinguish user cancellation from timeout
@@ -70,7 +78,7 @@ async function fetchWithTimeout(
 			}
 			throw new NetworkError(`Request timed out after ${timeout}ms`, { cause: error });
 		}
-		throw connectionError(error, url);
+		throw error;
 	} finally {
 		clearTimeout(timeoutId);
 		externalSignal?.removeEventListener("abort", onExternalAbort);
@@ -203,7 +211,7 @@ async function fetchWithRetry<T>(
 
 	for (let attempt = 0; attempt <= retries; attempt++) {
 		try {
-			const response = await fetchWithTimeout(
+			return await fetchWithTimeout(
 				url,
 				{
 					method: "GET",
@@ -215,23 +223,26 @@ async function fetchWithRetry<T>(
 				},
 				timeout,
 				signal,
+				async (response) => {
+					if (!response.ok && !(redirect === "manual" && isRedirect(response.status))) {
+						const samlError = detectSamlSsoError(response, `HTTP ${response.status}`);
+						if (samlError) {
+							throw samlError;
+						}
+						const rateLimitError = await detectRateLimitError(response);
+						if (rateLimitError) {
+							throw rateLimitError;
+						}
+						throw new NetworkError(`HTTP ${response.status}: ${response.statusText}`, {
+							statusCode: response.status,
+						});
+					}
+
+					return await processResponse(response).catch((error: unknown) => {
+						throw isBodyReadFault(error) ? connectionError(error, url) : error;
+					});
+				},
 			);
-
-			if (!response.ok && !(redirect === "manual" && isRedirect(response.status))) {
-				const samlError = detectSamlSsoError(response, `HTTP ${response.status}`);
-				if (samlError) {
-					throw samlError;
-				}
-				const rateLimitError = await detectRateLimitError(response);
-				if (rateLimitError) {
-					throw rateLimitError;
-				}
-				throw new NetworkError(`HTTP ${response.status}: ${response.statusText}`, { statusCode: response.status });
-			}
-
-			return await processResponse(response).catch((error: unknown) => {
-				throw isBodyReadFault(error) ? connectionError(error, url) : error;
-			});
 		} catch (error) {
 			lastError = error instanceof Error ? error : new Error(String(error));
 
