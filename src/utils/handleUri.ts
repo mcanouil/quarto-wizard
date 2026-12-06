@@ -158,7 +158,7 @@ export async function handleUriInstall(uri: vscode.Uri, context: vscode.Extensio
 		progressMessage: (repo) => `Installing Quarto extension from ${repo} ...`,
 		failureMessage: (repo) => `Failed to install extension from ${repo}.`,
 		executor: (repo, workspaceFolder, auth, token) =>
-			installQuartoExtension(repo, workspaceFolder, { auth, cancellationToken: token }),
+			installQuartoExtension(repo, workspaceFolder, { auth, cancellationToken: token, context }),
 	});
 }
 
@@ -186,6 +186,7 @@ export async function handleUriUse(uri: vscode.Uri, context: vscode.ExtensionCon
 				selectTargetSubdir,
 				auth,
 				cancellationToken: token,
+				context,
 			});
 		},
 	});

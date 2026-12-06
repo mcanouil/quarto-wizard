@@ -160,6 +160,11 @@ export interface HandleAuthErrorOptions {
 	 * genuine 404.
 	 */
 	hadAuth?: boolean;
+	/**
+	 * Whether the failing token came from an environment variable. That token
+	 * takes precedence over a GitHub session, so signing in cannot replace it.
+	 */
+	environmentToken?: boolean;
 }
 
 /**
@@ -209,7 +214,7 @@ export async function handleAuthError(
 	error: unknown,
 	options: HandleAuthErrorOptions = {},
 ): Promise<boolean> {
-	const { context, offerSessionOnNotFound = false, hadAuth = false } = options;
+	const { context, offerSessionOnNotFound = false, hadAuth = false, environmentToken = false } = options;
 
 	// 0a. SAML SSO branch — must come before the generic 401/403 check because
 	//     SamlSsoError extends NetworkError with statusCode 403 and would
@@ -337,6 +342,18 @@ export async function handleAuthError(
 		/(?<!\d):\s*(Unauthorized|Forbidden)\s*$/i.test(message) ||
 		/^(Unauthorized|Forbidden)$/i.test(message.trim());
 
+	if ((isTypedAuthError || isAuthStatus || isAuthMessage) && environmentToken) {
+		logMessage(`${prefix} GitHub refused the token from an environment variable.`, "warn");
+		const action = await vscode.window.showErrorMessage(
+			"GitHub refused the token from QUARTO_WIZARD_TOKEN, GH_TOKEN or GITHUB_TOKEN. Update the variable, or set a token in Quarto Wizard, which takes precedence.",
+			"Set Token",
+		);
+		if (action === "Set Token") {
+			await vscode.commands.executeCommand("quartoWizard.setGitHubToken");
+		}
+		return false;
+	}
+
 	if (isTypedAuthError || isAuthStatus || isAuthMessage) {
 		const action = await vscode.window.showErrorMessage(
 			"Authentication may be required. Sign in to GitHub to access private repositories.",
@@ -350,6 +367,17 @@ export async function handleAuthError(
 		}
 	}
 	return false;
+}
+
+/**
+ * Whether an auth configuration carries the token of an environment variable.
+ *
+ * @param auth - The auth configuration of a failed attempt.
+ * @returns True when its GitHub token is the one that the environment gives.
+ */
+export function usesEnvironmentToken(auth: AuthConfig | undefined): boolean {
+	const token = auth?.githubToken;
+	return Boolean(token) && token === createAuthConfig().githubToken;
 }
 
 /**

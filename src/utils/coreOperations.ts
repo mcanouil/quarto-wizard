@@ -34,7 +34,7 @@ import {
 } from "@quarto-wizard/core";
 import { logMessage } from "./log";
 import { withAbortSignal } from "./cancellation";
-import { handleAuthError, GITHUB_SCOPES, type HandleAuthErrorOptions } from "./auth";
+import { handleAuthError, GITHUB_SCOPES, usesEnvironmentToken, type HandleAuthErrorOptions } from "./auth";
 import { formatExtensionId, resolveLocalSourcePath } from "./extensions";
 import { getQuartoVersionInfo } from "../services/quartoVersion";
 import { validateQuartoRequirement } from "./versionValidation";
@@ -136,6 +136,10 @@ export interface BrandOptions {
 	auth?: AuthConfig;
 	sourceDisplay?: string;
 	cancellationToken?: vscode.CancellationToken;
+	/**
+	 * Extension context used to persist the session opt-in flag when the user signs in after a refused download.
+	 */
+	context?: vscode.ExtensionContext;
 }
 
 /**
@@ -222,7 +226,7 @@ async function runWithParsedSourceAndAuthRetry<T>(
 	run: (source: ParsedInstallSource, authConfig?: AuthConfig) => Promise<T>,
 	fallbackValue: T,
 	cancelledValue: T,
-	retryFlags: Omit<HandleAuthErrorOptions, "hadAuth"> = {},
+	retryFlags: Omit<HandleAuthErrorOptions, "hadAuth" | "environmentToken"> = {},
 ): Promise<T> {
 	const parse = () => (typeof sourceInput === "string" ? parseInstallSource(sourceInput) : sourceInput);
 	try {
@@ -237,6 +241,7 @@ async function runWithParsedSourceAndAuthRetry<T>(
 		const flags: HandleAuthErrorOptions = {
 			...retryFlags,
 			hadAuth: Boolean(initialAuth?.githubToken),
+			environmentToken: usesEnvironmentToken(initialAuth),
 		};
 		return retryWithFreshAuth(
 			prefix,
@@ -801,7 +806,7 @@ export async function useQuartoBrand(
 	workspaceFolder: string,
 	options: BrandOptions = {},
 ): Promise<UseBrandResult | null> {
-	const { auth, sourceDisplay, cancellationToken } = options;
+	const { auth, sourceDisplay, cancellationToken, context } = options;
 	const prefix = `[${sourceDisplay ?? source}]`;
 	logMessage(`${prefix} Applying brand ...`, "info");
 
@@ -901,7 +906,7 @@ export async function useQuartoBrand(
 			return retryWithFreshAuth(
 				prefix,
 				error,
-				{ hadAuth: Boolean(auth?.githubToken) },
+				{ context, hadAuth: Boolean(auth?.githubToken), environmentToken: usesEnvironmentToken(auth) },
 				cancellationToken,
 				(freshAuth) => doBrand(signal, freshAuth),
 				null,

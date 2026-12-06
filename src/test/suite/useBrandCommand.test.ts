@@ -9,6 +9,8 @@ import * as quarto from "../../utils/coreOperations";
 import * as sourcePrompts from "../../utils/sourcePrompts";
 import * as workspace from "../../utils/workspace";
 import { Stubs } from "./stubs";
+import { FakeMemento } from "./projectFixtures";
+import { STORAGE_KEY_USE_VSCODE_GITHUB_SESSION } from "../../constants";
 
 const WORKSPACE = "/projects/site";
 const AUTH = { token: "stub" };
@@ -99,6 +101,7 @@ suite("Use Brand Command Test Suite", () => {
 		assert.strictEqual(brandCalls[0].folder, WORKSPACE);
 		assert.strictEqual(brandCalls[0].options.auth, AUTH);
 		assert.strictEqual(brandCalls[0].options.cancellationToken, tokenSource.token);
+		assert.strictEqual(brandCalls[0].options.context, context);
 		assert.deepStrictEqual(information, ["Brand applied successfully (3 files in _brand/)."]);
 		assert.deepStrictEqual(warnings, []);
 	});
@@ -200,5 +203,29 @@ suite("Use Brand Command Test Suite", () => {
 		await useBrandCommand(context);
 		assert.strictEqual(brandCalls.length, 0);
 		assert.strictEqual(progress, undefined);
+	});
+});
+
+suite("Use Brand sign-in", () => {
+	const stubs = new Stubs();
+
+	teardown(() => {
+		stubs.restore();
+	});
+
+	test("Sign In after a refused download remembers the session opt-in", async () => {
+		const globalState = new FakeMemento();
+		const context = { globalState } as unknown as vscode.ExtensionContext;
+		stubs.replace(
+			globalThis,
+			"fetch",
+			(async () => new Response("Bad credentials", { status: 401 })) as typeof globalThis.fetch,
+		);
+		stubs.replace(vscode.window, "showErrorMessage", async () => "Sign In");
+		stubs.replace(vscode.authentication, "getSession", async () => ({ accessToken: "session-token" }));
+
+		await quarto.useQuartoBrand("https://example.com/brand.zip", "/projects/site", { context });
+
+		assert.strictEqual(globalState.get(STORAGE_KEY_USE_VSCODE_GITHUB_SESSION), true);
 	});
 });

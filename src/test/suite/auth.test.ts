@@ -141,6 +141,17 @@ suite("Auth Utils Test Suite", () => {
 	});
 
 	suite("handleAuthError", () => {
+		test("names the environment token when GitHub refuses it, and offers only Set Token", async () => {
+			await handleAuthError("test", new Error("Request failed with status 401"), {
+				hadAuth: true,
+				environmentToken: true,
+			});
+			assert.deepStrictEqual(errorMessages, [
+				"GitHub refused the token from QUARTO_WIZARD_TOKEN, GH_TOKEN or GITHUB_TOKEN. Update the variable, or set a token in Quarto Wizard, which takes precedence.",
+			]);
+			assert.deepStrictEqual(actionItems, [["Set Token"]]);
+		});
+
 		test("should show dialog for 401 status code", async () => {
 			await handleAuthError("test", new Error("Request failed with status 401"));
 			assert.strictEqual(errorMessages.length, 1);
