@@ -8,7 +8,7 @@ import type { TextRange } from "../utils/yamlPosition";
 import { logMessage } from "../utils/log";
 import { findFieldDescriptor, isRequiredPresent } from "../utils/fieldLookup";
 import { KeyedDebounce, ValidationVersions } from "../utils/keyedDebounce";
-import { getWorkspaceSchemaIndex } from "../utils/workspaceSchemaIndex";
+import { getWorkspaceSchemaIndex, onDidInvalidateWorkspaceSchemaIndex } from "../utils/workspaceSchemaIndex";
 import { findOwningProjectRoot } from "../utils/projectRootsRegistry";
 import { isRelevantYaml } from "../utils/metadataFilesRegistry";
 import { readYamlValueForType } from "../utils/quartoYamlScalar";
@@ -187,6 +187,9 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 			}),
 		);
 
+		// Re-validate open documents when the schemas of a project may have changed.
+		this.disposables.push(onDidInvalidateWorkspaceSchemaIndex(() => this.scheduleOpenDocuments()));
+
 		// Validate all open relevant documents on activation.
 		for (const document of vscode.workspace.textDocuments) {
 			if (this.isRelevantDocument(document)) {
@@ -212,6 +215,18 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 		for (const document of vscode.workspace.textDocuments) {
 			if (this.isRelevantDocument(document)) {
 				this.validateDocument(document);
+			}
+		}
+	}
+
+	/**
+	 * Validate every open relevant document after the debounce delay, so the
+	 * schema changes of one save, which several watchers report, cost one pass.
+	 */
+	private scheduleOpenDocuments(): void {
+		for (const document of vscode.workspace.textDocuments) {
+			if (this.isRelevantDocument(document)) {
+				this.debouncedValidate.call(document.uri.toString(), document);
 			}
 		}
 	}

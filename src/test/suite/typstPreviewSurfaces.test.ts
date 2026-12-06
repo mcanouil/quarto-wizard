@@ -198,6 +198,17 @@ suite("Typst Preview Surfaces Test Suite", () => {
 		assert.strictEqual(previewCodeLens(undefined), true);
 	});
 
+	test("Should offer no code lens in an untrusted workspace", async () => {
+		// The preview runs the Typst compiler, which an untrusted workspace refuses.
+		const controller = makeController(new StubCompiler({ svg: SVG, stderr: "" }));
+		const lens = new TypstPreviewCodeLens(controller, fixedSettings(["panel"]), () => false);
+		const document = await quartoDocument(THREE_KINDS);
+
+		assert.deepStrictEqual(lens.provideCodeLenses(document, NO_CANCEL), []);
+		lens.dispose();
+		controller.dispose();
+	});
+
 	test("Should offer one code lens per block, on its opening fence line", async () => {
 		const controller = makeController(new StubCompiler({ svg: SVG, stderr: "" }));
 		const lens = new TypstPreviewCodeLens(controller, fixedSettings(["panel"]));

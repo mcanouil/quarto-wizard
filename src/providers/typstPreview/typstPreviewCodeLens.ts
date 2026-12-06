@@ -38,6 +38,7 @@ export class TypstPreviewCodeLens implements vscode.CodeLensProvider, vscode.Dis
 	constructor(
 		private readonly controller: TypstPreviewController,
 		private readonly settingsOf: (document: vscode.TextDocument) => TypstSurfaceSettings = surfaceSettings,
+		private readonly isTrusted: () => boolean = () => vscode.workspace.isTrusted,
 	) {
 		this.changeDebounce = debounce(() => this.changeEmitter.fire(), CHANGE_DEBOUNCE_MS);
 
@@ -64,6 +65,8 @@ export class TypstPreviewCodeLens implements vscode.CodeLensProvider, vscode.Dis
 			}),
 		);
 
+		this.disposables.push(vscode.workspace.onDidGrantWorkspaceTrust(() => this.changeEmitter.fire()));
+
 		this.disposables.push(
 			// Turning the lens on or off changes every lens at once, and the reader is
 			// waiting for it, so this one is not delayed.
@@ -80,8 +83,15 @@ export class TypstPreviewCodeLens implements vscode.CodeLensProvider, vscode.Dis
 		);
 	}
 
-	/** Whether this document asks for a lens above each of its Typst blocks. */
+	/**
+	 * Whether this document asks for a lens above each of its Typst blocks.
+	 *
+	 * Never in an untrusted workspace, where the preview cannot run the compiler.
+	 */
 	private wanted(document: vscode.TextDocument): boolean {
+		if (!this.isTrusted()) {
+			return false;
+		}
 		const settings = this.settingsOf(document);
 		return settings.surfaces.size > 0 && settings.codeLens;
 	}
