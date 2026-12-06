@@ -299,14 +299,86 @@ test('a hyphen after a shorthand class in a character class is literal', functio
   assert_false(pattern_matches('^[.-\\d]+$', '/'), 'no range runs from the dot')
 end)
 
-test('C10: a counted quantifier is refused wherever it appears', function()
+test('C10: a counted quantifier with nothing to repeat is refused', function()
   local leading, leading_reason = schema._compile_pattern('{2,3}x')
   assert_eq(leading, nil, 'a leading counted quantifier is refused')
   assert_contains(leading_reason, 'counted quantifier')
+end)
 
-  local trailing, trailing_reason = schema._compile_pattern('a{2,3}')
-  assert_eq(trailing, nil, 'a trailing counted quantifier is refused')
-  assert_contains(trailing_reason, 'counted quantifier')
+test('a counted quantifier repeats the atom before it', function()
+  local colour = '^#[0-9a-fA-F]{6}$'
+  assert_true(pattern_matches(colour, '#a1B2c3'), 'six hex digits')
+  assert_false(pattern_matches(colour, '#a1B2c'), 'five hex digits')
+  assert_false(pattern_matches(colour, '#a1B2c3d'), 'seven hex digits')
+  assert_true(pattern_matches('^a{2,3}$', 'aa'))
+  assert_true(pattern_matches('^a{2,3}$', 'aaa'))
+  assert_false(pattern_matches('^a{2,3}$', 'a'))
+  assert_false(pattern_matches('^a{2,3}$', 'aaaa'))
+  assert_true(pattern_matches('^\\d{2,}$', '12345'))
+  assert_false(pattern_matches('^\\d{2,}$', '1'))
+  assert_true(pattern_matches('^x{0}y$', 'y'))
+end)
+
+test('a brace that does not form a counted quantifier is a literal', function()
+  assert_true(pattern_matches('^a{b}$', 'a{b}'))
+  assert_true(pattern_matches('^{x}$', '{x}'))
+end)
+
+test('a counted quantifier out of order or too large is refused', function()
+  local branches, reason = schema._compile_pattern('a{3,2}')
+  assert_eq(branches, nil)
+  assert_contains(reason, 'out of order')
+  branches, reason = schema._compile_pattern('a{1000}')
+  assert_eq(branches, nil)
+  assert_contains(reason, 'counted quantifier above')
+end)
+
+test('a bounded quantifier applies to a group', function()
+  assert_true(pattern_matches('^(ab)?c$', 'c'))
+  assert_true(pattern_matches('^(ab)?c$', 'abc'))
+  assert_false(pattern_matches('^(ab)?c$', 'ababc'))
+  assert_true(pattern_matches('^(ab|cd){2}$', 'abcd'))
+  assert_false(pattern_matches('^(ab|cd){2}$', 'ab'))
+  assert_true(pattern_matches('^v(\\.\\d){1,2}$', 'v.1.2'))
+  assert_false(pattern_matches('^v(\\.\\d){1,2}$', 'v.1.2.3'))
+end)
+
+test('an unbounded quantifier on a group is refused', function()
+  for _, regex in ipairs({ '^(ab)+$', '^(ab)*$', '^(ab){2,}$' }) do
+    local branches, reason = schema._compile_pattern(regex)
+    assert_eq(branches, nil, regex .. ' should not compile')
+    assert_contains(reason, 'group')
+  end
+end)
+
+test('a lazy quantifier is read as its greedy form', function()
+  assert_true(pattern_matches('^a+?b$', 'aaab'))
+  assert_true(pattern_matches('^a*?b$', 'b'))
+  assert_true(pattern_matches('^a??b$', 'ab'))
+  assert_true(pattern_matches('^a{1,2}?b$', 'aab'))
+  assert_false(pattern_matches('^a+?b$', 'b'))
+end)
+
+test('a word boundary matches at either edge of a word', function()
+  assert_true(pattern_matches('\\bcat\\b', 'a cat sat'))
+  assert_true(pattern_matches('\\bcat\\b', 'cat'))
+  assert_false(pattern_matches('\\bcat\\b', 'concatenate'))
+  assert_false(pattern_matches('\\bcat\\b', 'cats'))
+  local branches, reason = schema._compile_pattern('\\b+')
+  assert_eq(branches, nil, 'a quantified boundary is refused')
+  assert_contains(reason, 'nothing to repeat')
+end)
+
+test('a named group is a group', function()
+  assert_true(pattern_matches('^(?<year>\\d\\d)-x$', '24-x'))
+end)
+
+test('a lookahead and a lookbehind are still refused', function()
+  for _, regex in ipairs({ '^(?=a)a$', '^(?!a)b$', '(?<=a)b', '(?<!a)b' }) do
+    local branches, reason = schema._compile_pattern(regex)
+    assert_eq(branches, nil, regex .. ' should not compile')
+    assert_contains(reason, 'lookahead or lookbehind')
+  end
 end)
 
 test('C11: alternation compiles and is enforced', function()
@@ -366,8 +438,8 @@ test('a control escape maps to its character', function()
 end)
 
 test('an escape this compiler cannot express is refused', function()
-  local branches, reason = schema._compile_pattern('a\\bc')
-  assert_eq(branches, nil, '\\b should not compile to the letter b')
+  local branches, reason = schema._compile_pattern('a\\Bc')
+  assert_eq(branches, nil, '\\B should not compile to the letter B')
   assert_true(
     reason ~= nil and reason:find('escape', 1, true) ~= nil,
     'the reason should name the escape, got: ' .. tostring(reason)

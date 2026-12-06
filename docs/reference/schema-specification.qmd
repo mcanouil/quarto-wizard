@@ -398,7 +398,7 @@ All properties are optional.
 | `const`                 | any                           | Fixed value the field must equal.                                                                                                                                                                                            |
 | `enum`                  | array                         | List of allowed values.                                                                                                                                                                                                      |
 | `enum-case-insensitive` | `boolean`                     | Case-insensitive enum matching. Default: `false`.                                                                                                                                                                            |
-| `pattern`               | `string`                      | Regular expression the value must match (JS regex syntax).                                                                                                                                                                   |
+| `pattern`               | `string`                      | Regular expression the value must match (a subset of JS regex syntax, see [Pattern syntax](#pattern-syntax)).                                                                                                                |
 | `pattern-exact`         | `boolean`                     | Deprecated. Anchor the pattern to match the entire value (wraps in `^...$`). Prefer writing `^...$` directly.                                                                                                                |
 | `min`                   | `number`                      | Minimum value (inclusive, for `type: number` or `type: integer`).                                                                                                                                                            |
 | `max`                   | `number`                      | Maximum value (inclusive, for `type: number` or `type: integer`).                                                                                                                                                            |
@@ -447,6 +447,28 @@ Such a key takes its `default`, like any other absent key.
 
 In JSON schema files, multi-word property names use camelCase equivalents: `enumCaseInsensitive`, `patternExact`, `minLength`, `maxLength`, `minItems`, `maxItems`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `additionalProperties`, `propertyNames`, `dependentRequired`, `contentEncoding`, and `contentMediaType`.
 Mixing camelCase and kebab-case forms of the same keyword on one descriptor produces a warning.
+
+#### Pattern syntax {#pattern-syntax}
+
+The `pattern` and `property-names` keywords use JavaScript regular expression syntax.
+The Lua validator converts each expression to Lua patterns, and Lua patterns cannot express all of that syntax.
+If the Lua validator cannot convert an expression, it reports an error for each value that it must test.
+Use only the constructs in this list:
+
+- Literal characters, and `\` before a punctuation character.
+- `.`.
+- Character classes such as `[a-z]` and `[^,]`, and the shorthand classes `\d`, `\D`, `\w`, `\W`, `\s` and `\S`.
+  `\W` is not supported inside a character class.
+- The escapes `\n`, `\t`, `\r`, `\f` and `\v`.
+- The quantifiers `*`, `+`, `?`, `{n}`, `{n,}` and `{n,m}`, with a count of 100 or less.
+  A lazy quantifier, such as `+?`, is read as the greedy form, which gives the same result for a match test.
+- Groups `(...)`, `(?:...)` and `(?<name>...)`, and alternation with `|`.
+  A group can take `?`, `{n}` or `{n,m}`, but not `*`, `+` or `{n,}`.
+- The anchors `^` at the start and `$` at the end of the expression.
+  An expression that has `|` at the top level cannot also have an anchor; put the alternation in a group, as in `^(a|b)$`.
+- The word boundary `\b`.
+
+These constructs are not supported: lookahead and lookbehind, backreferences, `\B`, Unicode escapes such as `\u00e9`, and flags.
 
 ### Metadata Properties
 
@@ -826,6 +848,8 @@ For every field use the following properties where applicable:
 - `enumCaseInsensitive`: `true` when the code lowercases or
   case-folds before comparing.
 - `pattern`: regular expression the value must match (JS syntax).
+  Lua cannot check lookahead, lookbehind, backreferences, or `*`
+  and `+` on a group, so do not use them.
   Anchor it with `^` and `$` in the value itself when the whole string
   must match.
 - `minimum` / `maximum`: inclusive numeric bounds.

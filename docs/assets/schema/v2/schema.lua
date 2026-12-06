@@ -121,6 +121,10 @@ local MAX_DEPTH = 16
 --- Maximum number of Lua patterns one regex may expand into.
 local MAX_PATTERN_BRANCHES = 64
 
+--- Largest count a counted quantifier may hold. Each optional repetition is a
+--- level of recursion in the Lua matcher, which stops at about 200.
+local MAX_PATTERN_REPEAT = 100
+
 --- Descriptor keywords holding a numeric bound.
 local NUMERIC_KEYWORDS = {
   'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf',
@@ -579,17 +583,111 @@ local function _compile_pattern(regex)
     return nil, 'unterminated character class'
   end
 
-  --- Read a trailing quantifier, rejecting the forms Lua cannot express.
+  --- Read a quantifier: `*`, `+`, `?`, `{n}`, `{n,}` or `{n,m}`.
+  --- A lazy suffix `?` is accepted and dropped, because laziness changes which
+  --- text a match takes but never whether the value matches.
+  --- @return number|nil min Fewest repetitions, nil when no quantifier follows
+  --- @return number|nil max Most repetitions, nil for no upper bound
+  --- @return string|nil reason Why the quantifier is refused
   local function parse_quantifier()
     local char = regex:sub(position, position)
-    if char ~= '*' and char ~= '+' and char ~= '?' then
-      return ''
+    local min, max
+    if char == '*' then
+      min, max, position = 0, nil, position + 1
+    elseif char == '+' then
+      min, max, position = 1, nil, position + 1
+    elseif char == '?' then
+      min, max, position = 0, 1, position + 1
+    elseif char == '{' then
+      local low, comma, high, finish = regex:match('^{(%d+)(,?)(%d*)}()', position)
+      if not low then
+        return nil
+      end
+      min = tonumber(low)
+      if comma == '' then
+        max = min
+      elseif high ~= '' then
+        max = tonumber(high)
+      end
+      if max and max < min then
+        return nil, nil, 'counted quantifier "{' .. low .. ',' .. high .. '}" is out of order'
+      end
+      if (max or min) > MAX_PATTERN_REPEAT then
+        return nil, nil, 'counted quantifier above ' .. MAX_PATTERN_REPEAT
+      end
+      position = finish
+    else
+      return nil
     end
-    if regex:sub(position + 1, position + 1) == '?' then
-      return nil, 'unsupported non-greedy quantifier "' .. char .. '?"'
+    if regex:sub(position, position) == '?' then
+      position = position + 1
     end
-    position = position + 1
-    return char
+    return min, max
+  end
+
+  --- Expand a repeated multi-item atom into one branch per repetition count.
+  local function repeat_branches(branches, min, max)
+    local out, seen = {}, {}
+    local function add(list)
+      for _, branch in ipairs(list) do
+        if not seen[branch] then
+          if #out >= MAX_PATTERN_BRANCHES then
+            return 'alternation expands past ' .. MAX_PATTERN_BRANCHES .. ' branches'
+          end
+          seen[branch] = true
+          out[#out + 1] = branch
+        end
+      end
+    end
+    local current = { '' }
+    if min == 0 then
+      add(current)
+    end
+    for count = 1, max do
+      local reason
+      current, reason = cross(current, branches)
+      if not current then
+        return nil, reason
+      end
+      if count >= min then
+        reason = add(current)
+        if reason then
+          return nil, reason
+        end
+      end
+    end
+    return out
+  end
+
+  --- Apply the quantifier that follows an atom, if any.
+  --- An atom is either one Lua pattern item, `{ item = '%d' }`, which takes a
+  --- Lua quantifier, or a set of branches, `{ branches = {...} }`, which Lua
+  --- cannot quantify. Branches repeat a bounded number of times only.
+  local function quantify(atom)
+    local min, max, reason = parse_quantifier()
+    if reason then
+      return nil, reason
+    end
+    if min == nil then
+      return atom.item and { atom.item } or atom.branches
+    end
+    if atom.fixed then
+      return nil, 'quantifier with nothing to repeat'
+    end
+    if atom.item then
+      local item = atom.item
+      if max == nil then
+        if min == 0 then
+          return { item .. '*' }
+        end
+        return { string.rep(item, min - 1) .. item .. '+' }
+      end
+      return { string.rep(item, min) .. string.rep(item .. '?', max - min) }
+    end
+    if max == nil then
+      return nil, 'unsupported unbounded quantifier applied to a group'
+    end
+    return repeat_branches(atom.branches, min, max)
   end
 
   --- Parse a single atom and return the branches it contributes.
@@ -599,13 +697,16 @@ local function _compile_pattern(regex)
     if char == '(' then
       if regex:sub(position + 1, position + 1) == '?' then
         local marker = regex:sub(position + 2, position + 2)
-        if marker == '=' or marker == '!' or marker == '<' then
+        local named = marker == '<' and regex:match('^%(%?<[%a_$][%w_$]*>', position)
+        if named then
+          position = position + #named
+        elseif marker == '=' or marker == '!' or marker == '<' then
           return nil, 'unsupported lookahead or lookbehind'
-        end
-        if marker ~= ':' then
+        elseif marker ~= ':' then
           return nil, 'unsupported group modifier "(?' .. marker .. '"'
+        else
+          position = position + 3
         end
-        position = position + 3
       else
         position = position + 1
       end
@@ -617,11 +718,7 @@ local function _compile_pattern(regex)
         return nil, 'unterminated group'
       end
       position = position + 1
-      local quantifier = regex:sub(position, position)
-      if quantifier == '*' or quantifier == '+' or quantifier == '?' then
-        return nil, 'unsupported quantifier applied to a group'
-      end
-      return branches
+      return quantify({ branches = branches })
     end
 
     if char == '[' then
@@ -629,11 +726,7 @@ local function _compile_pattern(regex)
       if not class then
         return nil, reason
       end
-      local quantifier, quantifier_reason = parse_quantifier()
-      if not quantifier then
-        return nil, quantifier_reason
-      end
-      return { class .. quantifier }
+      return quantify({ item = class })
     end
 
     if char == '\\' then
@@ -645,6 +738,10 @@ local function _compile_pattern(regex)
         return nil, 'unsupported backreference "\\' .. next_char .. '"'
       end
       position = position + 2
+      if next_char == 'b' then
+        -- A word boundary is the start or the end of a run of word characters.
+        return quantify({ branches = { '%f[%w_]', '%f[^%w_]' }, fixed = true })
+      end
       local mapped = ESCAPE_OUTSIDE[next_char]
       local atom
       if mapped then
@@ -656,11 +753,7 @@ local function _compile_pattern(regex)
       else
         atom = _escape_literal(next_char)
       end
-      local quantifier, quantifier_reason = parse_quantifier()
-      if not quantifier then
-        return nil, quantifier_reason
-      end
-      return { atom .. quantifier }
+      return quantify({ item = atom })
     end
 
     if char == '^' then
@@ -669,7 +762,7 @@ local function _compile_pattern(regex)
       end
       position = position + 1
       anchor_start = true
-      return { '' }
+      return quantify({ branches = { '' }, fixed = true })
     end
 
     if char == '$' then
@@ -681,30 +774,19 @@ local function _compile_pattern(regex)
       return { '' }
     end
 
-    if char == '{' then
-      return nil, 'unsupported counted quantifier "{n,m}"'
+    if char == '{' and regex:match('^{%d+,?%d*}', position) then
+      return nil, 'counted quantifier "{n,m}" with nothing to repeat'
     end
 
     if char == '*' or char == '+' or char == '?' then
       return nil, 'quantifier "' .. char .. '" with nothing to repeat'
     end
 
-    if char == '.' then
-      position = position + 1
-      local quantifier, quantifier_reason = parse_quantifier()
-      if not quantifier then
-        return nil, quantifier_reason
-      end
-      return { '.' .. quantifier }
-    end
-
     position = position + 1
-    local atom = _escape_literal(char)
-    local quantifier, quantifier_reason = parse_quantifier()
-    if not quantifier then
-      return nil, quantifier_reason
+    if char == '.' then
+      return quantify({ item = '.' })
     end
-    return { atom .. quantifier }
+    return quantify({ item = _escape_literal(char) })
   end
 
   --- Parse one alternative: a run of atoms up to `|`, `)` or the end.
