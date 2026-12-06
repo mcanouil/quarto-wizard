@@ -85,6 +85,16 @@ export type InstalledState =
 /** What an install does to an extension, as Quarto 2 reports it. */
 export type InstallAction = "install" | "update" | "revert" | "no-change";
 
+/**
+ * Files that macOS Finder and Windows Explorer write into folders that are only opened.
+ * Such a file that appears after the install is not a local change.
+ */
+const OPERATING_SYSTEM_FILES = new Set([".DS_Store", "Thumbs.db", "desktop.ini"]);
+
+function isOperatingSystemFile(relativePath: string): boolean {
+	return OPERATING_SYSTEM_FILES.has(relativePath.slice(relativePath.lastIndexOf("/") + 1));
+}
+
 function compareCodePoints(a: string, b: string): number {
 	return Buffer.compare(Buffer.from(a, "utf-8"), Buffer.from(b, "utf-8"));
 }
@@ -371,7 +381,7 @@ export function getInstalledState(dir: string, recordResult?: SourceRecordReadRe
 		}
 	}
 	for (const filePath of Object.keys(current)) {
-		if (!Object.hasOwn(recorded, filePath)) {
+		if (!Object.hasOwn(recorded, filePath) && !isOperatingSystemFile(filePath)) {
 			edits.push({ path: filePath, change: "added" });
 		}
 	}

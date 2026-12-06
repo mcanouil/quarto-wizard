@@ -507,6 +507,31 @@ describe("sourceRecord.ts", () => {
 			});
 		});
 
+		it("ignores operating system files that appear after the install", () => {
+			writeFile("_extension.yml", "title: Demo\n");
+			writeSourceRecord(tempDir, { source: "acme/demo", kind: "github" });
+
+			writeFile(".DS_Store", "finder\n");
+			writeFile("assets/.DS_Store", "finder\n");
+			writeFile("Thumbs.db", "explorer\n");
+			writeFile("desktop.ini", "explorer\n");
+
+			expect(getInstalledState(tempDir).kind).toBe("unmodified");
+		});
+
+		it("still reports a recorded operating system file that changed", () => {
+			writeFile("_extension.yml", "title: Demo\n");
+			writeFile(".DS_Store", "finder\n");
+			writeSourceRecord(tempDir, { source: "acme/demo", kind: "github" });
+
+			writeFile(".DS_Store", "finder again\n");
+
+			expect(getInstalledState(tempDir)).toEqual({
+				kind: "modified",
+				edits: [{ path: ".DS_Store", change: "modified" }],
+			});
+		});
+
 		it("reports added files named like Object.prototype members", () => {
 			writeFile("_extension.yml", "title: Demo\n");
 			writeSourceRecord(tempDir, { source: "acme/demo", kind: "github" });

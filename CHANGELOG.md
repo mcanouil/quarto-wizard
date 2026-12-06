@@ -88,6 +88,7 @@
 - fix: Stop offering the installed tag again as an update when the manifest version of the extension is lower than its tag.
 - fix: Report an install source with an invalid owner or repository name, such as `owner/re po`, as an extension error with a code, instead of an untyped internal error.
 - fix: Check the shape of the extension registry when it is downloaded, and use the cached registry when it is malformed. Before, an entry without a title or an owner was cached and made every search fail until the cache expired.
+- fix: Ignore a `.DS_Store`, `Thumbs.db` or `desktop.ini` file that the operating system adds to an installed extension, so Update no longer skips the extension for local changes.
 
 ### Documentation
 
