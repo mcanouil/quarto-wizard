@@ -78,6 +78,7 @@
 		"test:manual": "node ./out/test/runTest.js",
 		"test:screenshots": "node --test scripts/screenshots/tests/",
 		"check:bundle": "node scripts/check-bundle.mjs",
+		"check:commands": "node scripts/process-api-docs.mjs --check-commands",
 		"lint": "eslint --fix --cache --format unix \"src/**/*.{ts,tsx}\"",
 		"lint:check": "eslint --cache --format unix \"src/**/*.{ts,tsx}\"",
 		"format": "prettier --write \"src/**/*.{ts,tsx}\" \"packages/*/src/**/*.ts\" \"packages/*/tests/**/*.ts\"",
