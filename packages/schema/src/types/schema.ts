@@ -268,6 +268,14 @@ export const FIELD_ALIAS_PAIRS: readonly (readonly [string, string])[] = Object.
 	.map(([from, to]) => [to, from] as const);
 
 /**
+ * Set an own property, so that a key named `__proto__` from a schema file is
+ * kept as data and does not replace the prototype of the target.
+ */
+function setEntry<T>(target: Record<string, T>, key: string, value: T): void {
+	Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
+}
+
+/**
  * Normalise a raw deprecated spec object from YAML, converting kebab-case keys to camelCase.
  *
  * @param raw - Raw deprecated spec object from YAML
@@ -277,7 +285,7 @@ function normaliseDeprecatedSpec(raw: Record<string, unknown>): DeprecatedSpec {
 	const result: Record<string, unknown> = {};
 	for (const [key, value] of Object.entries(raw)) {
 		const camelKey = KEY_ALIASES[key] ?? key;
-		result[camelKey] = value;
+		setEntry(result, camelKey, value);
 	}
 	return result as DeprecatedSpec;
 }
@@ -327,20 +335,20 @@ export function normaliseFieldDescriptor(raw: Record<string, unknown>): FieldDes
 		const camelKey = KEY_ALIASES[key] ?? key;
 
 		if (camelKey === "items" && value && typeof value === "object" && !Array.isArray(value)) {
-			result[camelKey] = normaliseFieldDescriptor(value as Record<string, unknown>);
+			setEntry(result, camelKey, normaliseFieldDescriptor(value as Record<string, unknown>));
 		} else if (camelKey === "properties" && value && typeof value === "object" && !Array.isArray(value)) {
-			result[camelKey] = normaliseFieldDescriptorMap(value as Record<string, unknown>);
+			setEntry(result, camelKey, normaliseFieldDescriptorMap(value as Record<string, unknown>));
 		} else if (camelKey === "deprecated" && value && typeof value === "object" && !Array.isArray(value)) {
-			result[camelKey] = normaliseDeprecatedSpec(value as Record<string, unknown>);
+			setEntry(result, camelKey, normaliseDeprecatedSpec(value as Record<string, unknown>));
 		} else if (camelKey === "additionalProperties" && value && typeof value === "object" && !Array.isArray(value)) {
-			result[camelKey] = normaliseFieldDescriptor(value as Record<string, unknown>);
+			setEntry(result, camelKey, normaliseFieldDescriptor(value as Record<string, unknown>));
 		} else if (BOOLEAN_KEYWORDS.has(camelKey)) {
 			const flag = readBooleanKeyword(value);
 			if (flag !== undefined) {
-				result[camelKey] = flag;
+				setEntry(result, camelKey, flag);
 			}
 		} else {
-			result[camelKey] = value;
+			setEntry(result, camelKey, value);
 		}
 	}
 
@@ -358,7 +366,7 @@ export function normaliseFieldDescriptorMap(raw: Record<string, unknown>): Recor
 
 	for (const [key, value] of Object.entries(raw)) {
 		if (value && typeof value === "object" && !Array.isArray(value)) {
-			result[key] = normaliseFieldDescriptor(value as Record<string, unknown>);
+			setEntry(result, key, normaliseFieldDescriptor(value as Record<string, unknown>));
 		}
 	}
 
@@ -424,7 +432,7 @@ export function normaliseSchema(raw: RawSchema): ExtensionSchema {
 		const shortcodes: Record<string, ShortcodeSchema> = {};
 		for (const [key, value] of Object.entries(raw.shortcodes)) {
 			if (value && typeof value === "object" && !Array.isArray(value)) {
-				shortcodes[key] = normaliseShortcodeSchema(value as Record<string, unknown>);
+				setEntry(shortcodes, key, normaliseShortcodeSchema(value as Record<string, unknown>));
 			}
 		}
 		result.shortcodes = shortcodes;
@@ -434,7 +442,7 @@ export function normaliseSchema(raw: RawSchema): ExtensionSchema {
 		const formats: Record<string, Record<string, FieldDescriptor>> = {};
 		for (const [formatName, formatValue] of Object.entries(raw.formats)) {
 			if (formatValue && typeof formatValue === "object" && !Array.isArray(formatValue)) {
-				formats[formatName] = normaliseFieldDescriptorMap(formatValue as Record<string, unknown>);
+				setEntry(formats, formatName, normaliseFieldDescriptorMap(formatValue as Record<string, unknown>));
 			}
 		}
 		result.formats = formats;
@@ -448,7 +456,7 @@ export function normaliseSchema(raw: RawSchema): ExtensionSchema {
 		const groups: Record<string, Record<string, FieldDescriptor>> = {};
 		for (const [groupKey, groupValue] of Object.entries(raw.attributes as Record<string, unknown>)) {
 			if (groupValue && typeof groupValue === "object" && !Array.isArray(groupValue)) {
-				groups[groupKey] = normaliseFieldDescriptorMap(groupValue as Record<string, unknown>);
+				setEntry(groups, groupKey, normaliseFieldDescriptorMap(groupValue as Record<string, unknown>));
 			}
 		}
 		result.attributes = groups;
@@ -463,7 +471,7 @@ export function normaliseSchema(raw: RawSchema): ExtensionSchema {
 				if (typeof rawDef["description"] === "string") {
 					definition.description = rawDef["description"];
 				}
-				classes[className] = definition;
+				setEntry(classes, className, definition);
 			}
 		}
 		result.classes = classes;
@@ -482,7 +490,7 @@ export function normaliseSchema(raw: RawSchema): ExtensionSchema {
 				if (rawOptions && typeof rawOptions === "object" && !Array.isArray(rawOptions)) {
 					cell.options = normaliseFieldDescriptorMap(rawOptions as Record<string, unknown>);
 				}
-				cells[language] = cell;
+				setEntry(cells, language, cell);
 			}
 		}
 		result.cells = cells;

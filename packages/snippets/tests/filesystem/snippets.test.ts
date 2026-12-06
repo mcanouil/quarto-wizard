@@ -442,3 +442,12 @@ describe("SnippetCache", () => {
 		expect(cache.getError(tmpDir)).toBeNull();
 	});
 });
+
+describe("a snippet named __proto__", () => {
+	it("is kept as an own entry and leaves the prototype of the collection alone", () => {
+		const result = parseSnippetContent('{"__proto__": {"prefix": "p", "body": "b"}}');
+		expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+		expect(Object.keys(result)).toEqual(["__proto__"]);
+		expect((result as Record<string, unknown>)["prefix"]).toBeUndefined();
+	});
+});

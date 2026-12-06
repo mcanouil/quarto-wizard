@@ -93,7 +93,8 @@ export function parseSnippetContent(content: string, sourcePath?: string): Snipp
 	const result: SnippetCollection = {};
 	for (const [name, value] of Object.entries(raw as Record<string, unknown>)) {
 		if (isValidSnippetEntry(value)) {
-			result[name] = value;
+			// An own property, so that a snippet named `__proto__` stays data.
+			Object.defineProperty(result, name, { value, enumerable: true, writable: true, configurable: true });
 		}
 	}
 
