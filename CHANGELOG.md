@@ -85,6 +85,7 @@
 - fix: Show an error when a template use fails, and when an install or a template use opened from a link fails. Before, both ended without a message.
 - fix: Time out and cancel a registry or GitHub API request while its body is read. Before, a reply that stalled after its headers hung for ever, and Cancel had no effect.
 - fix: Stop a download only when no data arrives for 60 seconds. Before, any download that took longer than 60 seconds failed, so a large extension could not be installed over a slow connection.
+- fix: Say that the GitHub rate limit was reached when the archive download of an install hits it. Before, the download failed with HTTP 403 and asked to check the connection.
 
 ### Documentation
 

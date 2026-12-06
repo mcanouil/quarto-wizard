@@ -18,6 +18,7 @@ import { getAuthHeaders } from "../types/auth.js";
 import { CancellationError, NetworkError, connectionError, isAbortError } from "../errors.js";
 import { detectSamlSsoError } from "../samlSso.js";
 import { formatSize, validateUrlProtocol } from "../archive/security.js";
+import { detectRateLimitError } from "../registry/http.js";
 import { resolveVersion, type ResolveVersionOptions } from "./resolve.js";
 
 /**
@@ -186,6 +187,10 @@ export async function downloadArchive(
 			const samlError = detectSamlSsoError(response, `Failed to download: HTTP ${response.status}`);
 			if (samlError) {
 				throw samlError;
+			}
+			const rateLimitError = await detectRateLimitError(response);
+			if (rateLimitError) {
+				throw rateLimitError;
 			}
 			throw new NetworkError(`Failed to download: HTTP ${response.status}`, { statusCode: response.status });
 		}

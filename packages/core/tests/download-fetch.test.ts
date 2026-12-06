@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { NetworkError } from "../src/errors.js";
+import { NetworkError, RateLimitError } from "../src/errors.js";
 import { downloadArchive } from "../src/github/download.js";
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -123,4 +123,43 @@ describe("downloadArchive timeout", () => {
 		expect((error as NetworkError).message).toContain("100ms");
 		expect(fs.readdirSync(downloadDir)).toEqual([]);
 	}, 2000);
+});
+
+describe("downloadArchive HTTP errors", () => {
+	let downloadDir: string;
+
+	beforeEach(() => {
+		vi.resetAllMocks();
+		downloadDir = fs.mkdtempSync(path.join(os.tmpdir(), "qw-download-http-"));
+	});
+
+	afterEach(() => {
+		fs.rmSync(downloadDir, { recursive: true, force: true });
+	});
+
+	it("reports a rate limit as a RateLimitError", async () => {
+		fetchMock.mockResolvedValueOnce(
+			new Response("API rate limit exceeded", {
+				status: 403,
+				headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1900000000" },
+			}),
+		);
+
+		const error = await downloadArchive("https://api.github.com/repos/o/r/zipball/v1", { downloadDir }).catch(
+			(e: unknown) => e,
+		);
+
+		expect(error).toBeInstanceOf(RateLimitError);
+		expect((error as RateLimitError).resetAt).toEqual(new Date(1900000000 * 1000));
+	});
+
+	it("reports any other 403 as a NetworkError with the status", async () => {
+		fetchMock.mockResolvedValueOnce(new Response("Forbidden", { status: 403 }));
+
+		const error = await downloadArchive("https://example.com/ext.zip", { downloadDir }).catch((e: unknown) => e);
+
+		expect(error).toBeInstanceOf(NetworkError);
+		expect(error).not.toBeInstanceOf(RateLimitError);
+		expect((error as NetworkError).statusCode).toBe(403);
+	});
 });

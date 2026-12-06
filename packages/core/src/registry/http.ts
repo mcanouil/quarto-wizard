@@ -96,7 +96,7 @@ async function fetchWithTimeout<T>(
  * @param response - The failing HTTP response
  * @returns RateLimitError, or undefined when the response is not a rate limit
  */
-async function detectRateLimitError(response: Response): Promise<RateLimitError | undefined> {
+export async function detectRateLimitError(response: Response): Promise<RateLimitError | undefined> {
 	const { status, headers } = response;
 	if (status !== 403 && status !== 429) {
 		return undefined;
