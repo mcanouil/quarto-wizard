@@ -1,4 +1,5 @@
 import * as http from "node:http";
+import * as net from "node:net";
 import type { AddressInfo } from "node:net";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { CliError } from "../src/errors";
@@ -18,6 +19,45 @@ function listen(body: string): Promise<{ server: http.Server; url: string }> {
 	});
 }
 
+/**
+ * Starts a proxy that counts its requests and serves both forms that Node.js sends.
+ * Node.js 24 sends a plain HTTP request as a `CONNECT` tunnel, and Node.js 26 sends it as an absolute URL.
+ */
+function listenProxy(): Promise<{ server: http.Server; url: string; hits: () => number }> {
+	let hits = 0;
+	const server = http.createServer((request, response) => {
+		hits += 1;
+		const upstream = http.request(
+			request.url ?? "",
+			{ method: request.method, headers: request.headers, agent: false },
+			(reply) => {
+				response.writeHead(reply.statusCode ?? 502, reply.headers);
+				reply.pipe(response);
+			},
+		);
+		upstream.on("error", () => response.destroy());
+		request.pipe(upstream);
+	});
+	server.on("connect", (request: http.IncomingMessage, client: net.Socket, head: Buffer) => {
+		hits += 1;
+		const [host, port] = (request.url ?? "").split(":");
+		const upstream = net.connect(Number(port), host, () => {
+			client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+			upstream.write(head);
+			upstream.pipe(client);
+			client.pipe(upstream);
+		});
+		upstream.on("error", () => client.destroy());
+		client.on("error", () => upstream.destroy());
+	});
+	return new Promise((resolve) => {
+		server.listen(0, "127.0.0.1", () => {
+			const { port } = server.address() as AddressInfo;
+			resolve({ server, url: `http://127.0.0.1:${port}`, hits: () => hits });
+		});
+	});
+}
+
 function thrown(run: () => unknown): unknown {
 	try {
 		run();
@@ -28,12 +68,12 @@ function thrown(run: () => unknown): unknown {
 }
 
 describe("enableEnvProxy", () => {
-	let proxy: { server: http.Server; url: string };
+	let proxy: { server: http.Server; url: string; hits: () => number };
 	let target: { server: http.Server; url: string };
 	let restore: (() => void) | undefined;
 
 	beforeAll(async () => {
-		proxy = await listen("via-proxy");
+		proxy = await listenProxy();
 		target = await listen("direct");
 	});
 
@@ -71,21 +111,27 @@ describe("enableEnvProxy", () => {
 	});
 
 	it("sends fetch through HTTP_PROXY", async () => {
+		const before = proxy.hits();
 		restore = enableEnvProxy({ HTTP_PROXY: proxy.url });
-		const response = await fetch("http://example.invalid/");
-		expect(await response.text()).toBe("via-proxy");
+		const response = await fetch(`${target.url}/`);
+		expect(await response.text()).toBe("direct");
+		expect(proxy.hits()).toBe(before + 1);
 	});
 
 	it("uses the lowercase http_proxy over HTTP_PROXY", async () => {
+		const before = proxy.hits();
 		restore = enableEnvProxy({ HTTP_PROXY: "http://127.0.0.1:9", http_proxy: proxy.url });
-		const response = await fetch("http://example.invalid/");
-		expect(await response.text()).toBe("via-proxy");
+		const response = await fetch(`${target.url}/`);
+		expect(await response.text()).toBe("direct");
+		expect(proxy.hits()).toBe(before + 1);
 	});
 
 	it("sends a request to a NO_PROXY host direct", async () => {
+		const before = proxy.hits();
 		restore = enableEnvProxy({ HTTP_PROXY: proxy.url, NO_PROXY: "127.0.0.1" });
 		const response = await fetch(`${target.url}/`);
 		expect(await response.text()).toBe("direct");
+		expect(proxy.hits()).toBe(before);
 	});
 
 	it("turns a proxy value without a scheme into a usage error", () => {
