@@ -8,6 +8,7 @@
  * @module types
  */
 
+import { luaToNumber } from "../validation/field-value.js";
 import { isValidOptionsKey } from "../validation/schema-derived.js";
 
 /**
@@ -327,6 +328,62 @@ export const BOOLEAN_KEYWORDS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * The type that the meta-schema gives the value of a descriptor keyword, by
+ * the normalised name of the keyword. `strings` is an array of strings.
+ */
+export const KEYWORD_VALUE_TYPES: Readonly<
+	Record<string, "number" | "integer" | "string" | "array" | "strings" | "object">
+> = {
+	min: "number",
+	max: "number",
+	exclusiveMinimum: "number",
+	exclusiveMaximum: "number",
+	multipleOf: "number",
+	minLength: "integer",
+	maxLength: "integer",
+	minItems: "integer",
+	maxItems: "integer",
+	description: "string",
+	title: "string",
+	format: "string",
+	pattern: "string",
+	propertyNames: "string",
+	contentEncoding: "string",
+	contentMediaType: "string",
+	enum: "array",
+	examples: "array",
+	aliases: "strings",
+	dependentRequired: "object",
+	completion: "object",
+};
+
+/**
+ * Read the value of a keyword that the meta-schema types, as the Lua validator
+ * reads it: a numeric bound written as text becomes a number, an alias that is
+ * not a string is skipped, and any other value of the wrong type is dropped.
+ * The schema definition diagnostics report each of these values.
+ *
+ * @returns The value to keep, or undefined to drop the keyword.
+ */
+function readTypedKeyword(keyword: string, value: unknown): unknown {
+	switch (Object.hasOwn(KEYWORD_VALUE_TYPES, keyword) ? KEYWORD_VALUE_TYPES[keyword] : undefined) {
+		case "number":
+		case "integer":
+			return typeof value === "number" ? value : typeof value === "string" ? luaToNumber(value) : undefined;
+		case "string":
+			return typeof value === "string" ? value : undefined;
+		case "array":
+			return Array.isArray(value) ? value : undefined;
+		case "strings":
+			return Array.isArray(value) ? value.filter((entry) => typeof entry === "string") : undefined;
+		case "object":
+			return value && typeof value === "object" && !Array.isArray(value) ? value : undefined;
+		default:
+			return value;
+	}
+}
+
+/**
  * Normalise a raw field descriptor from YAML, converting kebab-case keys to camelCase.
  *
  * @param raw - Raw field descriptor object from YAML
@@ -352,7 +409,10 @@ export function normaliseFieldDescriptor(raw: Record<string, unknown>): FieldDes
 				setEntry(result, camelKey, flag);
 			}
 		} else {
-			setEntry(result, camelKey, value);
+			const kept = readTypedKeyword(camelKey, value);
+			if (kept !== undefined) {
+				setEntry(result, camelKey, kept);
+			}
 		}
 	}
 

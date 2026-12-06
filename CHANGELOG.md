@@ -82,6 +82,7 @@
 - fix: Check YAML options and inline attribute values the same way as the Lua validator. The diagnostic codes `schema-enum-invalid`, `schema-range` and `schema-length` are now `schema-enum`, `schema-min` or `schema-max`, and `schema-min-length` or `schema-max-length`.
 - fix: Read a schema key or a snippet named `__proto__` as an ordinary entry. Before, it replaced the prototype of the map that held it.
 - fix: Report a missing shortcode attribute that the shortcode-level `required` list of a schema names, as the Lua validator does at render.
+- fix: Report a schema keyword whose value has the wrong type, such as `enum: light` or `minLength: 2.5`, and ignore it when checking values. Before, `enum: light` stopped the diagnostics of every document that used the option.
 - fix: Install and update the default branch of an extension from the archive GitHub serves for it, so the real default branch is installed and its commit recorded, even when the GitHub API is not available. Quarto Wizard no longer guesses `main`.
 - fix: Update tar to version 8, which fixes the advisories on archive extraction.
 - fix: Show an error when a template use fails, and when an install or a template use opened from a link fails. Before, both ended without a message.

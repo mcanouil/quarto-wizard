@@ -14,6 +14,7 @@ import {
 import { findSchemaFile, parseSchemaContent, parseSchemaFile, readSchema } from "../../src/filesystem/schema.js";
 import { SchemaCache } from "../../src/filesystem/schema-cache.js";
 import { SchemaError } from "../../src/errors.js";
+import { validateFieldValue } from "../../src/validation/field-value.js";
 
 describe("normaliseFieldDescriptor", () => {
 	it("reads a boolean keyword only from a boolean or the string true or false", () => {
@@ -1202,5 +1203,25 @@ describe("a key named __proto__", () => {
 			expect(Object.getPrototypeOf(map)).toBe(Object.prototype);
 			expect(Object.keys(map!)).toEqual(["__proto__"]);
 		}
+	});
+});
+
+describe("a keyword with the wrong type", () => {
+	it("is dropped, and a numeric bound written as text is read as a number, as the Lua validator does", () => {
+		const result = normaliseFieldDescriptor({
+			type: "string",
+			enum: "light",
+			aliases: ["sz", 3],
+			minimum: "5",
+			maximum: "five",
+			pattern: 3,
+			dependentRequired: ["a"],
+		});
+		expect(result).toEqual({ type: "string", aliases: ["sz"], min: 5 });
+	});
+
+	it("does not break value validation", () => {
+		const schema = parseSchemaContent("options:\n  theme:\n    type: string\n    enum: light\n    aliases: sz\n");
+		expect(validateFieldValue("theme", "dark", schema.options!["theme"])).toEqual([]);
 	});
 });

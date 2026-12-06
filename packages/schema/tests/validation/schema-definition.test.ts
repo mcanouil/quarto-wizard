@@ -945,3 +945,45 @@ describe("optionsKey validation (v2)", () => {
 		expect(findings.some((f) => f.keyPath === "optionsKey" && f.severity === "error")).toBe(true);
 	});
 });
+
+describe("keyword value types", () => {
+	const V2 = "https://m.canouil.dev/quarto-wizard/assets/schema/v2/extension-schema.json";
+
+	function keywordFindings(descriptor: Record<string, unknown>): { keyPath?: string; message: string }[] {
+		return validateSchemaDefinitionStructure({ $schema: V2, options: { x: descriptor } })
+			.filter((finding) => finding.code === "invalid-keyword-type")
+			.map(({ keyPath, message }) => ({ keyPath, message }));
+	}
+
+	it("reports a keyword whose value does not have the type of the meta-schema", () => {
+		expect(
+			keywordFindings({ type: "string", enum: "light", minimum: "5", aliases: "sz", minLength: 2.5, pattern: 3 }),
+		).toEqual([
+			{ keyPath: "options.x.enum", message: '"enum" is "light"; write an array.' },
+			{ keyPath: "options.x.minimum", message: '"minimum" is "5"; write a number.' },
+			{ keyPath: "options.x.aliases", message: '"aliases" is "sz"; write an array of strings.' },
+			{ keyPath: "options.x.minLength", message: '"minLength" is 2.5; write a whole number.' },
+			{ keyPath: "options.x.pattern", message: '"pattern" is 3; write a string.' },
+		]);
+	});
+
+	it("accepts keywords whose values have the right type", () => {
+		expect(
+			keywordFindings({
+				type: "string",
+				enum: ["a"],
+				minimum: 1,
+				aliases: ["b"],
+				minLength: 2,
+				pattern: "^a$",
+				dependentRequired: { a: ["b"] },
+			}),
+		).toEqual([]);
+	});
+
+	it("reports an alias entry that is not a string", () => {
+		expect(keywordFindings({ aliases: ["b", 3] })).toEqual([
+			{ keyPath: "options.x.aliases", message: '"aliases" is ["b",3]; write an array of strings.' },
+		]);
+	});
+});

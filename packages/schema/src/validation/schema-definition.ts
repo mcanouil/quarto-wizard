@@ -16,6 +16,7 @@ import {
 	FIELD_ALIAS_PAIRS,
 	isSupportedSchemaUri,
 	KEY_ALIASES,
+	KEYWORD_VALUE_TYPES,
 	readBooleanKeyword,
 	resolveSchemaVersion,
 	type SchemaVersion,
@@ -483,6 +484,7 @@ function validateFieldDescriptor(
 
 	validateFieldSemantics(raw, keyPath, findings);
 	validateBooleanKeywords(raw, keyPath, findings);
+	validateKeywordTypes(raw, keyPath, findings);
 
 	if (isPlainObject(raw["items"])) {
 		validateFieldDescriptor(raw["items"] as Record<string, unknown>, `${keyPath}.items`, ctx, false);
@@ -525,6 +527,52 @@ function validateBooleanKeywords(
 			message: `"${keyword}" is ${JSON.stringify(value)}; write true or false.`,
 			severity: "error",
 			code: "invalid-boolean-keyword",
+			keyPath: `${keyPath}.${keyword}`,
+		});
+	}
+}
+
+const KEYWORD_TYPE_HINTS = {
+	number: "a number",
+	integer: "a whole number",
+	string: "a string",
+	array: "an array",
+	strings: "an array of strings",
+	object: "a mapping",
+} as const;
+
+function hasKeywordType(value: unknown, expected: keyof typeof KEYWORD_TYPE_HINTS): boolean {
+	switch (expected) {
+		case "number":
+			return typeof value === "number";
+		case "integer":
+			return Number.isInteger(value);
+		case "string":
+			return typeof value === "string";
+		case "array":
+			return Array.isArray(value);
+		case "strings":
+			return Array.isArray(value) && value.every((entry) => typeof entry === "string");
+		case "object":
+			return isPlainObject(value);
+	}
+}
+
+function validateKeywordTypes(
+	raw: Record<string, unknown>,
+	keyPath: string,
+	findings: SchemaDefinitionFinding[],
+): void {
+	for (const [keyword, value] of Object.entries(raw)) {
+		const name = KEY_ALIASES[keyword] ?? keyword;
+		const expected = Object.hasOwn(KEYWORD_VALUE_TYPES, name) ? KEYWORD_VALUE_TYPES[name] : undefined;
+		if (expected === undefined || hasKeywordType(value, expected)) {
+			continue;
+		}
+		findings.push({
+			message: `"${keyword}" is ${JSON.stringify(value)}; write ${KEYWORD_TYPE_HINTS[expected]}.`,
+			severity: "error",
+			code: "invalid-keyword-type",
 			keyPath: `${keyPath}.${keyword}`,
 		});
 	}
