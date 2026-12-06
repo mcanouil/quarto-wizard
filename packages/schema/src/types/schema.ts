@@ -119,7 +119,11 @@ export interface ShortcodeSchema {
 	description?: string;
 	/** Positional arguments accepted by the shortcode. */
 	arguments?: (FieldDescriptor & { name: string })[];
-	/** Named attributes accepted by the shortcode. */
+	/**
+	 * Named attributes accepted by the shortcode. A name in the shortcode-level
+	 * `required` list marks its attribute as required, and a name that no
+	 * attribute declares gets a descriptor with `required` only.
+	 */
 	attributes?: Record<string, FieldDescriptor>;
 }
 
@@ -401,7 +405,40 @@ export function normaliseShortcodeSchema(raw: Record<string, unknown>): Shortcod
 		result.attributes = normaliseFieldDescriptorMap(raw["attributes"] as Record<string, unknown>);
 	}
 
+	if (Array.isArray(raw["required"])) {
+		const attributes = result.attributes ?? {};
+		for (const name of raw["required"]) {
+			if (typeof name !== "string") {
+				continue;
+			}
+			const declared = findDeclaredAttribute(attributes, name);
+			if (declared === undefined) {
+				setEntry(attributes, name, { required: true });
+			} else {
+				attributes[declared].required = true;
+			}
+		}
+		result.attributes = attributes;
+	}
+
 	return result;
+}
+
+/**
+ * Find the attribute that a name in a shortcode `required` list names, as the
+ * Lua validator resolves it: a declared name first, then an alias, each in its
+ * written, underscored and hyphenated spelling.
+ */
+function findDeclaredAttribute(attributes: Record<string, FieldDescriptor>, name: string): string | undefined {
+	const spellings = [name, name.replace(/-/g, "_"), name.replace(/_/g, "-")];
+	const declared = spellings.find((spelling) => Object.hasOwn(attributes, spelling));
+	if (declared !== undefined) {
+		return declared;
+	}
+	return Object.keys(attributes).find((key) => {
+		const aliases = attributes[key].aliases;
+		return Array.isArray(aliases) && aliases.some((alias) => spellings.includes(alias));
+	});
 }
 
 /**

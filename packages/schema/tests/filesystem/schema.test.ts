@@ -211,6 +211,31 @@ describe("normaliseShortcodeSchema", () => {
 		expect(result.attributes).toBeUndefined();
 	});
 
+	it("folds the shortcode-level required list into the attributes", () => {
+		const result = normaliseShortcodeSchema({
+			required: ["size", "font_family", "label", "undeclared", 3],
+			attributes: {
+				size: { type: "number" },
+				"font-family": { type: "string" },
+				caption: { type: "string", aliases: ["label"] },
+				colour: { type: "string" },
+			},
+		});
+
+		expect(result.attributes!["size"].required).toBe(true);
+		expect(result.attributes!["font-family"].required).toBe(true);
+		expect(result.attributes!["caption"].required).toBe(true);
+		expect(result.attributes!["colour"].required).toBeUndefined();
+		expect(result.attributes!["undeclared"]).toEqual({ required: true });
+		expect(Object.keys(result.attributes!)).toHaveLength(5);
+	});
+
+	it("reads a required list on a shortcode that declares no attributes", () => {
+		const result = normaliseShortcodeSchema({ required: ["src"] });
+
+		expect(result.attributes).toEqual({ src: { required: true } });
+	});
+
 	it("preserves file-path completion spec on arguments", () => {
 		const result = normaliseShortcodeSchema({
 			description: "Include external content",
