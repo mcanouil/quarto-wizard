@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import type { SchemaCache, FieldDescriptor, ShortcodeSchema } from "@quarto-wizard/schema";
-import { typeIncludes, formatType, validateFieldValue, coerceFieldValue } from "@quarto-wizard/schema";
+import { typeIncludes, formatType, validateFieldValue, coerceFieldValue, isWrittenAs } from "@quarto-wizard/schema";
 import { parseAttributeAtPosition } from "../utils/elementAttributeParser";
 import type { TextRange } from "../utils/yamlPosition";
 import { parseShortcodeAtPosition } from "../utils/shortcodeParser";
@@ -32,7 +32,7 @@ import { type CellOptionSchemas, collectCellOptionSchemas } from "./cellOptionSc
 import type { FencedBlock } from "../utils/yamlPosition";
 import { getDocumentFencedBlocks } from "../utils/documentScan";
 import { logMessage } from "../utils/log";
-import { findFieldDescriptor, isRequiredPresent, isWrittenAs, replaceWithOf } from "../utils/fieldLookup";
+import { findFieldDescriptor, isRequiredPresent, replaceWithOf } from "../utils/fieldLookup";
 import { KeyedDebounce, ValidationVersions } from "../utils/keyedDebounce";
 
 // ---------------------------------------------------------------------------

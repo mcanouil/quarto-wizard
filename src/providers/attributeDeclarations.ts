@@ -1,5 +1,4 @@
-import type { FieldDescriptor } from "@quarto-wizard/schema";
-import { findDeclaredName } from "../utils/fieldLookup";
+import { findDeclaredField, type FieldDescriptor } from "@quarto-wizard/schema";
 
 /**
  * Which category of group key matched the element.
@@ -79,7 +78,7 @@ export function combineDeclarations(perExtension: readonly ExtensionDeclarations
  */
 export function resolveDeclarations(applicable: ApplicableDeclarations, key: string): AttributeDeclaration[] {
 	return applicable.byExtension.flatMap((ext) => {
-		const name = findDeclaredName(ext.descriptors, key);
+		const name = findDeclaredField(ext.descriptors, key);
 		return name === undefined ? [] : [declarationOf(ext, name)];
 	});
 }

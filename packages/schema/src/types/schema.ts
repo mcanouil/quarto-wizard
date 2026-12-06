@@ -507,6 +507,16 @@ export function nameSpellings(name: string): string[] {
 }
 
 /**
+ * Tell whether a name is written, under any of its spellings.
+ *
+ * @param written - The names written in the document, as keys.
+ * @param name - The name to look for.
+ */
+export function isWrittenAs(written: Record<string, unknown>, name: string): boolean {
+	return nameSpellings(name).some((spelling) => Object.hasOwn(written, spelling));
+}
+
+/**
  * Find the field that a name refers to, as the Lua validator resolves it: a
  * declared name first, then an alias, each in its written, underscored and
  * hyphenated spelling.

@@ -1,40 +1,10 @@
-import type { FieldDescriptor } from "@quarto-wizard/schema";
+import { findDeclaredField, isWrittenAs, type FieldDescriptor } from "@quarto-wizard/schema";
 
 /**
- * The spellings the Lua validator reads for a name: the name itself, then its
- * underscored and hyphenated variants.
- */
-export function spellingsOf(name: string): string[] {
-	return [name, name.replace(/-/g, "_"), name.replace(/_/g, "-")];
-}
-
-function findName<T>(
-	entries: Record<string, T>,
-	key: string,
-	aliasesOf: (entry: T) => readonly string[] | undefined,
-): string | undefined {
-	const spellings = spellingsOf(key);
-	const declared = spellings.find((spelling) => Object.hasOwn(entries, spelling));
-	if (declared !== undefined) {
-		return declared;
-	}
-	return Object.keys(entries).find((name) => aliasesOf(entries[name])?.some((alias) => spellings.includes(alias)));
-}
-
-/**
- * Find the declared name of the descriptor that declares a written key, in the
- * order of the Lua validator: a declared name first, then an alias, each tried
- * in its three spellings.
- */
-export function findDeclaredName(fields: Record<string, FieldDescriptor>, key: string): string | undefined {
-	return findName(fields, key, (descriptor) => descriptor.aliases);
-}
-
-/**
- * Find the descriptor that declares a written key, as `findDeclaredName` does.
+ * Find the descriptor that declares a written key, as `findDeclaredField` does.
  */
 export function findFieldDescriptor(fields: Record<string, FieldDescriptor>, key: string): FieldDescriptor | undefined {
-	const name = findDeclaredName(fields, key);
+	const name = findDeclaredField(fields, key);
 	return name === undefined ? undefined : fields[name];
 }
 
@@ -45,13 +15,6 @@ export function replaceWithOf(descriptor: FieldDescriptor): string | undefined {
 	return typeof descriptor.deprecated === "object" && descriptor.deprecated !== null
 		? descriptor.deprecated.replaceWith
 		: undefined;
-}
-
-/**
- * Tell whether a name is written, under either separator.
- */
-export function isWrittenAs(written: Record<string, unknown>, name: string): boolean {
-	return spellingsOf(name).some((spelling) => Object.hasOwn(written, spelling));
 }
 
 /**
