@@ -78,20 +78,20 @@
 - fix: Refuse a link that names a local path in place of a GitHub repository, such as `repo=../x`, so a link installs or uses a template from GitHub only. (#586)
 - fix: Show the diagnostics of every open document, and check a document as soon as it opens. Before, a sweep kept the findings of the last document only, and a document showed nothing until its first edit. (#586)
 - fix: Check `quarto-required` for every extension that an install or a template use selects, and ask once for a requirement that several extensions share. Before, only the first extension was checked, and Use Template never checked. (#587)
+- fix: End an inline code span at its paragraph, as Pandoc does. A lone backtick, as in "Press the ` key", no longer turns the next paragraphs into code, so their attributes are checked again. (#595)
+- fix: Accept a line of three dots as the end of the front matter, as Pandoc and Quarto do. Before, completion, hover and checks of the YAML read past it, or found no front matter at all. (#595)
+- fix: Skip an escaped shortcode such as `{{{< var name >}}}` in the checks of a document. Quarto shows it as text, so it no longer gets a missing attribute or a type error. (#595)
+- fix: Scan a document for attributes, shortcodes and code spans in one pass. A document with many unclosed braces, shortcode openings or code blocks no longer stalls the editor on each edit. (#595)
+- fix: Check the attributes, shortcodes and cell options of open documents again when an extension schema changes, as after an install, an update or a removal. Before, their findings stayed as they were until the next edit. (#595)
+- fix: Read the shortcode, attribute, cell option and snippet completions of a document, and its checks, from the project that owns it, as YAML completion does. Before, a document in one project got completion and errors from an extension that only another project installs. (#595)
+- fix: Compile the Typst preview again after an edit of an imported `.typ` file. Before, the preview kept the image or the error from before the edit. (#595)
+- fix: Give the Typst preview hover a compiler of its own. Before, a hover during a panel compile stopped it, and the panel kept the image from before the edit. (#595)
+- fix: Hide the Typst preview code lens and command in an untrusted workspace, and say why the preview cannot run each time you ask for it. Before, a second click did nothing visible. (#595)
 - fix: Recognise a full commit of 40 characters as a commit pin.
 - fix: Check YAML options and inline attribute values the same way as the Lua validator. The diagnostic codes `schema-enum-invalid`, `schema-range` and `schema-length` are now `schema-enum`, `schema-min` or `schema-max`, and `schema-min-length` or `schema-max-length`.
 - fix: Install and update the default branch of an extension from the archive GitHub serves for it, so the real default branch is installed and its commit recorded, even when the GitHub API is not available. Quarto Wizard no longer guesses `main`.
 - fix: Update tar to version 8, which fixes the advisories on archive extraction.
 - fix: Show an error when a template use fails, and when an install or a template use opened from a link fails. Before, both ended without a message.
-- fix: End an inline code span at its paragraph, as Pandoc does. A lone backtick, as in "Press the ` key", no longer turns the next paragraphs into code, so their attributes are checked again.
-- fix: Accept a line of three dots as the end of the front matter, as Pandoc and Quarto do. Before, completion, hover and checks of the YAML read past it, or found no front matter at all.
-- fix: Skip an escaped shortcode such as `{{{< var name >}}}` in the checks of a document. Quarto shows it as text, so it no longer gets a missing attribute or a type error.
-- fix: Scan a document for attributes, shortcodes and code spans in one pass. A document with many unclosed braces, shortcode openings or code blocks no longer stalls the editor on each edit.
-- fix: Check the attributes, shortcodes and cell options of open documents again when an extension schema changes, as after an install, an update or a removal. Before, their findings stayed as they were until the next edit.
-- fix: Read the shortcode, attribute and cell option schemas of a document from the project that owns it, as YAML completion does. Before, a document in one project got completion and errors from an extension that only another project installs.
-- fix: Compile the Typst preview again after an edit of a file it reads, such as an imported `.typ` file, and after a failure. Before, the preview kept the old image, or kept a "file not found" error after the file was added.
-- fix: Give the Typst preview hover a compiler of its own. Before, a hover during a panel compile stopped it, and the panel kept the image from before the edit.
-- fix: Hide the Typst preview code lens and command in an untrusted workspace, and say why the preview cannot run each time you ask for it. Before, a second click did nothing visible.
 
 ### Documentation
 
