@@ -31,7 +31,7 @@
  * export NO_PROXY=localhost,127.0.0.1,.internal.corp
  * ```
  *
- * @note A proxy URL must start with its scheme, `http://` or `https://`. If the command-line tool cannot use a value, it stops with exit code 2 and names the variable.
+ * @note A proxy URL must start with its scheme, `http://` or `https://`. If a command that makes requests cannot use a value, it stops with exit code 2 and names the variable. `list`, `remove`, `config path` and `config list` ignore the proxy variables.
  */
 
 import * as http from "node:http";
@@ -43,7 +43,7 @@ const PROXY_VARIABLES = ["HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy
 type SetGlobalProxy = (env: NodeJS.ProcessEnv) => () => void;
 
 function maskCredentials(value: string): string {
-	return value.replace(/^([a-z][a-z0-9+.-]*:\/\/)?[^@/]*@/i, "$1***@");
+	return value.replace(/^([a-z][a-z0-9+.-]*:\/\/)?.*@/i, "$1***@");
 }
 
 /**

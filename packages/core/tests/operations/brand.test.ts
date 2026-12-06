@@ -853,6 +853,38 @@ describe("useBrand", () => {
 		expect(result.created).not.toContain("logos/missing.svg");
 	});
 
+	it("resolves assets against the folder of a brand file in a subfolder of the extension", async () => {
+		createFile(
+			sourceDir,
+			"_extensions/owner/my-brand/_extension.yml",
+			[
+				"title: My Brand",
+				"author: Test",
+				"version: 1.0.0",
+				"contributes:",
+				"  metadata:",
+				"    project:",
+				"      brand: brand/_brand.yml",
+			].join("\n"),
+		);
+		createFile(sourceDir, "_extensions/owner/my-brand/brand/_brand.yml", "logo:\n  small: logo.png\n");
+		createFile(sourceDir, "_extensions/owner/my-brand/brand/logo.png", "png");
+
+		const result = await useBrand(sourceDir, { projectDir });
+
+		expect(result.created).toEqual(expect.arrayContaining(["_brand.yml", "logo.png"]));
+		expect(fs.readFileSync(path.join(projectDir, "_brand", "logo.png"), "utf-8")).toBe("png");
+	});
+
+	it("reports a referenced asset that does not exist", async () => {
+		createFile(sourceDir, "_brand.yml", "logo:\n  small: logos/missing.svg\n");
+		const messages: string[] = [];
+
+		await useBrand(sourceDir, { projectDir, onProgress: ({ message }) => messages.push(message) });
+
+		expect(messages.some((message) => message.includes("logos/missing.svg"))).toBe(true);
+	});
+
 	it("should skip path traversal references in brand YAML", async () => {
 		// Create a brand file referencing a path that escapes _brand/.
 		// Use a nested source directory so the traversal target stays within the temp dir.

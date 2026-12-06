@@ -7,6 +7,7 @@ import { buildDeclarationsDoc } from "../utils/schemaDocumentation";
 import type { FencedBlock } from "../utils/yamlPosition";
 import { logMessage } from "../utils/log";
 import { collectCellOptionSchemas } from "./cellOptionSchemas";
+import { getDocumentSchemas } from "../utils/workspaceSchemaIndex";
 import { attributeKeyItems, attributeValueItems } from "./elementAttributeCompletionProvider";
 import { resolveDeclarations, type ApplicableDeclarations } from "./attributeDeclarations";
 
@@ -41,9 +42,10 @@ function findCell(document: vscode.TextDocument, text: string, offset: number): 
  */
 async function findCellOptions(
 	schemaCache: SchemaCache,
+	document: vscode.TextDocument,
 	language: string,
 ): Promise<ApplicableDeclarations | undefined> {
-	const schemas = await collectCellOptionSchemas(schemaCache);
+	const schemas = collectCellOptionSchemas(await getDocumentSchemas(document.uri, schemaCache));
 	return schemas[cellLanguageKey(language)];
 }
 
@@ -74,7 +76,7 @@ export class CellOptionCompletionProvider implements vscode.CompletionItemProvid
 			if (!cell || !line) {
 				return null;
 			}
-			const options = await findCellOptions(this.schemaCache, cell.language);
+			const options = await findCellOptions(this.schemaCache, document, cell.language);
 			if (!options) {
 				return null;
 			}
@@ -127,7 +129,7 @@ export class CellOptionHoverProvider implements vscode.HoverProvider {
 			if (!option) {
 				return null;
 			}
-			const options = await findCellOptions(this.schemaCache, cell.language);
+			const options = await findCellOptions(this.schemaCache, document, cell.language);
 			const docs = options && buildDeclarationsDoc(resolveDeclarations(options, option.key));
 			return docs ? new vscode.Hover(docs) : null;
 		} catch (error) {

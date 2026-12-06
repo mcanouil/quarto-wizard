@@ -61,8 +61,6 @@ export function registerYamlProviders(context: vscode.ExtensionContext, schemaCa
 		} else {
 			invalidateWorkspaceSchemaIndex();
 		}
-		diagnosticsProvider.revalidateAll();
-		schemaDiagnosticsProvider.revalidateAll();
 		logMessage(`Schema cache invalidated for ${dir}.`, "debug");
 	};
 
@@ -73,7 +71,6 @@ export function registerYamlProviders(context: vscode.ExtensionContext, schemaCa
 
 	const applyMetadataChange = (owningRoot: string) => {
 		invalidateWorkspaceSchemaIndex(owningRoot);
-		diagnosticsProvider.revalidateAll();
 	};
 
 	// Watch Quarto config sources for changes in `metadata-files:` entries.
@@ -136,9 +133,6 @@ export function registerYamlProviders(context: vscode.ExtensionContext, schemaCa
 		}
 		for (const root of changedRoots) {
 			invalidateWorkspaceSchemaIndex(root);
-		}
-		if (changedRoots.size > 0) {
-			diagnosticsProvider.revalidateAll();
 		}
 	};
 	primeOpenQmdDocuments().catch((error) =>

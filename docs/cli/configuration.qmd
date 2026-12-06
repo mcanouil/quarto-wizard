@@ -37,14 +37,14 @@ trust:
     - mcanouil
 ```
 
-| Key                  | Default                    | Meaning                                                                    |
-| -------------------- | -------------------------- | -------------------------------------------------------------------------- |
-| `registry.url`       | The Quarto Wizard registry | The registry that resolves names and feeds the update fallback.            |
-| `cache.ttlMinutes`   | `30`                       | The minutes that the registry cache stays fresh.                           |
-| `ask.confirmInstall` | `ask`                      | `ask` confirms `install` in a terminal. `never` skips the confirmation.    |
-| `trust.authors`      | none                       | The GitHub owners that you trust, and hosts written as `host:example.com`. |
+| Key                  | Default                    | Meaning                                                                                              |
+| -------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `registry.url`       | The Quarto Wizard registry | The registry that resolves names and feeds the update fallback. It must be an `http` or `https` URL. |
+| `cache.ttlMinutes`   | `30`                       | The minutes that the registry cache stays fresh.                                                     |
+| `ask.confirmInstall` | `ask`                      | `ask` confirms `install` in a terminal. `never` skips the confirmation.                              |
+| `trust.authors`      | none                       | The GitHub owners that you trust, and hosts written as `host:example.com`.                           |
 
-The tool warns about an unknown key and ignores it.
+The tool warns about an unknown key, or a value that it cannot use, and ignores it.
 It never rewrites this file, so your comments stay.
 
 ## Project File
@@ -75,6 +75,7 @@ It looks for a token in this order:
 
 The tool never reads a token from a file.
 It looks for a token just before the first network request, so `list`, `config path` and `--version` never run `gh`.
+The tool runs the first `gh` in the absolute folders of `PATH`, and on Windows `gh.exe` only.
 Without a token, GitHub allows 60 requests an hour.
 `update --recursive` warns about this before it starts.
 

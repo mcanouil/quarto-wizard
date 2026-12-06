@@ -11,7 +11,13 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { diagnosticsSettle, replaceText } from "./providerFixtures";
+import {
+	diagnosticsSettle,
+	PROVIDER_FIXTURES,
+	releaseProviderProject,
+	replaceText,
+	useProviderProject,
+} from "./providerFixtures";
 import { isRequiredPresent } from "../../utils/fieldLookup";
 import {
 	InlineAttributeDiagnosticsProvider,
@@ -21,6 +27,7 @@ import {
 import { type CellOptionSchemas, mergeCellSchemas } from "../../providers/cellOptionSchemas";
 import { type ExtensionDeclarations, combineDeclarations } from "../../providers/attributeDeclarations";
 import { getDocumentFencedBlocks } from "../../utils/documentScan";
+import { invalidateWorkspaceSchemaIndex } from "../../utils/workspaceSchemaIndex";
 import type { ExtensionAttributeSchema } from "../../providers/elementAttributeCompletionProvider";
 import { SchemaCache as RealSchemaCache } from "@quarto-wizard/schema";
 import type { FieldDescriptor, SchemaCache, ShortcodeSchema } from "@quarto-wizard/schema";
@@ -787,6 +794,63 @@ suite("Inline Attribute Diagnostics", () => {
 			const text = "before ``contains {key = val} here`` after";
 			const blocks = extractBlocks(text);
 			assert.strictEqual(blocks.length, 0);
+		});
+	});
+
+	suite("extractBlocks (large input)", () => {
+		// Each input took minutes with a scan that restarts at every opening
+		// delimiter, so the suite timeout fails a quadratic scan.
+		const count = 200_000;
+
+		test("should scan braces with no closing brace in linear time", () => {
+			assert.deepStrictEqual(extractBlocks("[a]{ ".repeat(count)), []);
+		});
+
+		test("should scan shortcode openings with no closing delimiter in linear time", () => {
+			assert.deepStrictEqual(extractBlocks("{{<".repeat(count)), []);
+		});
+
+		test("should scan many attributes between many fenced blocks in linear time", () => {
+			const text = "```{r}\nx\n```\n\n[a]{.b} `c`\n\n".repeat(count / 10);
+			const blocks = extractBlocks(text);
+			assert.strictEqual(blocks.filter((block) => block.content === ".b").length, count / 10);
+		});
+
+		test("should read an attribute with a brace inside up to the first closing brace", () => {
+			const text = "[a]{b{c} d}";
+			const blocks = extractBlocks(text);
+			assert.deepStrictEqual(
+				blocks.map((block) => [block.content, block.contentOffset]),
+				[["b{c", 4]],
+			);
+		});
+
+		test("should skip a shortcode whose first > does not close it", () => {
+			const text = "{{< a > b >}} {{< c >}}";
+			const blocks = extractBlocks(text).filter((block) => block.type === "shortcode");
+			assert.deepStrictEqual(
+				blocks.map((block) => block.content),
+				[" c "],
+			);
+		});
+	});
+
+	suite("extractBlocks (escaped shortcodes)", () => {
+		test("should not return an escaped shortcode", () => {
+			const text = "Write {{{< var name >}}} to show the shortcode.";
+			assert.deepStrictEqual(
+				extractBlocks(text).filter((block) => block.type === "shortcode"),
+				[],
+			);
+		});
+
+		test("should return a shortcode next to a brace that does not escape it", () => {
+			const text = "{{{< var a >}} and {{< var b >}}}";
+			const shortcodes = extractBlocks(text).filter((block) => block.type === "shortcode");
+			assert.deepStrictEqual(
+				shortcodes.map((block) => block.content),
+				[" var a ", " var b "],
+			);
 		});
 	});
 
@@ -1779,5 +1843,124 @@ suite("Inline Attribute Diagnostics Provider many documents", () => {
 		await replaceText(first, invalid);
 		await replaceText(second, invalid);
 		await diagnosticsSettle([first.uri, second.uri]);
+	});
+});
+
+suite("Inline Attribute Diagnostics Provider schema changes", () => {
+	/**
+	 * A schema cache that has no schema until `ready` is set, then gives every
+	 * extension a shortcode that no fixture declares, so the extension under
+	 * test, which validates the same file, reports nothing for it.
+	 */
+	class DelayedSchemaCache extends RealSchemaCache {
+		ready = false;
+
+		override get(): ReturnType<RealSchemaCache["get"]> {
+			if (!this.ready) {
+				return null;
+			}
+			return {
+				shortcodes: { "schema-change": { attributes: { size: { type: "number" } } } },
+			} as unknown as ReturnType<RealSchemaCache["get"]>;
+		}
+	}
+
+	const file = path.join(PROVIDER_FIXTURES, "schema-change.qmd");
+	let provider: InlineAttributeDiagnosticsProvider | undefined;
+
+	setup(() => {
+		useProviderProject();
+		provider = undefined;
+	});
+
+	teardown(() => {
+		provider?.dispose();
+		releaseProviderProject();
+		fs.rmSync(file, { force: true });
+	});
+
+	const fromSchema = (diagnostics: readonly vscode.Diagnostic[]) =>
+		diagnostics.some((diagnostic) => String(diagnostic.code).startsWith("schema-"));
+
+	/**
+	 * Build the provider and record what it sets on its own collection, apart
+	 * from the findings of the extension under test on the same file.
+	 */
+	function createRecordedProvider(schemaCache: SchemaCache): vscode.Diagnostic[][] {
+		const languages = vscode.languages as unknown as Record<string, unknown>;
+		const original = languages.createDiagnosticCollection as typeof vscode.languages.createDiagnosticCollection;
+		const sets: vscode.Diagnostic[][] = [];
+		languages.createDiagnosticCollection = (name?: string) => {
+			const collection = original(name);
+			const set = collection.set.bind(collection) as (uri: vscode.Uri, diagnostics: vscode.Diagnostic[]) => void;
+			return new Proxy(collection, {
+				get(target, property) {
+					if (property !== "set") {
+						const value: unknown = Reflect.get(target, property, target);
+						return typeof value === "function" ? value.bind(target) : value;
+					}
+					return (uri: vscode.Uri, diagnostics: vscode.Diagnostic[]) => {
+						sets.push([...diagnostics]);
+						set(uri, diagnostics);
+					};
+				},
+			});
+		};
+		try {
+			provider = new InlineAttributeDiagnosticsProvider(schemaCache);
+		} finally {
+			languages.createDiagnosticCollection = original;
+		}
+		return sets;
+	}
+
+	async function until(check: () => boolean): Promise<void> {
+		const deadline = Date.now() + 5000;
+		while (!check()) {
+			if (Date.now() > deadline) {
+				throw new Error("The provider did not set the expected diagnostics in 5000 ms.");
+			}
+			await new Promise((resolve) => setTimeout(resolve, 20));
+		}
+	}
+
+	test("Validates the open documents again when the schemas change", async () => {
+		fs.writeFileSync(file, "{{< schema-change size=large >}}\n");
+		await vscode.workspace.openTextDocument(vscode.Uri.file(file));
+		const schemaCache = new DelayedSchemaCache();
+		const sets = createRecordedProvider(schemaCache);
+		// The open event can start a second validation beside the first one, so
+		// both are let finish before the schemas appear.
+		await until(() => sets.length > 0);
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		assert.strictEqual(sets.some(fromSchema), false);
+
+		schemaCache.ready = true;
+		invalidateWorkspaceSchemaIndex();
+		await until(() => sets.some(fromSchema));
+	});
+
+	test("Validates a document once for changes that come together", async () => {
+		// Two watchers cover a schema file, so one save invalidates the schemas twice.
+		fs.writeFileSync(file, "{{< schema-change size=large >}}\n");
+		await vscode.workspace.openTextDocument(vscode.Uri.file(file));
+		const sets = createRecordedProvider(new DelayedSchemaCache());
+		await until(() => sets.length > 0);
+		await new Promise((resolve) => setTimeout(resolve, 300));
+
+		const recorded = provider as unknown as { validateDocument: (document: vscode.TextDocument) => Promise<void> };
+		const validate = recorded.validateDocument.bind(provider);
+		let validations = 0;
+		recorded.validateDocument = (document) => {
+			if (document.uri.fsPath === file) {
+				validations++;
+			}
+			return validate(document);
+		};
+		invalidateWorkspaceSchemaIndex();
+		invalidateWorkspaceSchemaIndex();
+		await until(() => validations > 0);
+		await new Promise((resolve) => setTimeout(resolve, 700));
+		assert.strictEqual(validations, 1);
 	});
 });

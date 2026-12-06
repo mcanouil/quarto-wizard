@@ -4,7 +4,7 @@ import {
 	getFenceGuardRanges,
 	getInlineCodeSpanRanges,
 	getYamlFrontMatterRange,
-	isInCodeBlockRange,
+	RangeCursor,
 	type FencedBlock,
 	type TextRange,
 } from "./yamlPosition";
@@ -221,18 +221,54 @@ function skipQuotedString(text: string, start: number): number {
 }
 
 /**
- * Pattern for Pandoc element attribute blocks:
+ * Pandoc element attribute blocks, as the pattern `/\{[^}]*\}/g` would find
+ * them:
  * - Span: `]{...}`
  * - Code: `` `...`{...} ``
  * - Div: `:::{...}` or `::: {...}`
  * - Header: `# ... {...}`
+ *
+ * A scan by hand rather than the pattern, because the pattern reads to the
+ * end of the text from each `{` that has no `}` after it.
  */
-const ELEMENT_ATTRIBUTE_RE = /\{[^}]*\}/g;
+function* elementAttributeMatches(text: string): Generator<{ start: number; end: number }> {
+	let start = text.indexOf("{");
+	while (start !== -1) {
+		const close = text.indexOf("}", start + 1);
+		if (close === -1) {
+			return;
+		}
+		yield { start, end: close + 1 };
+		start = text.indexOf("{", close + 1);
+	}
+}
 
 /**
- * Pattern for Quarto shortcode blocks: `{{< ... >}}`
+ * Quarto shortcode blocks `{{< ... >}}`, as the pattern `/\{\{<[^>]*>\}\}/g`
+ * would find them.
+ *
+ * A scan by hand rather than the pattern, because the pattern reads up to the
+ * next `>` from each `{{<`, so a run of `{{<` with no `>` takes quadratic time.
+ * Every `{{<` before the same `>` shares it, so it is looked up once.
  */
-const SHORTCODE_RE = /\{\{<[^>]*>\}\}/g;
+function* shortcodeMatches(text: string): Generator<{ start: number; end: number }> {
+	let close = -1;
+	let start = text.indexOf("{{<");
+	while (start !== -1) {
+		if (close < start + 3) {
+			close = text.indexOf(">", start + 3);
+			if (close === -1) {
+				return;
+			}
+		}
+		if (text.startsWith("}}", close + 1)) {
+			yield { start, end: close + 3 };
+			start = text.indexOf("{{<", close + 3);
+		} else {
+			start = text.indexOf("{{<", start + 1);
+		}
+	}
+}
 
 export interface BlockMatch {
 	content: string;
@@ -243,7 +279,7 @@ export interface BlockMatch {
 }
 
 /**
- * Check whether a match range overlaps any exclusion range.
+ * A check of whether a match range overlaps any exclusion range.
  *
  * Fenced code blocks use full overlap (start, end, or spanning) because an
  * attribute block can legitimately straddle a fence boundary only when it is
@@ -253,21 +289,20 @@ export interface BlockMatch {
  * lies inside an inline span. An attribute that follows a closing run, as in
  * `` `code`{=html} ``, starts outside the span and stays eligible, while the
  * span itself is still skipped.
+ *
+ * One check serves one pass over the text, and must be given its matches in
+ * order of their start offset.
  */
-function overlapsExclusionRanges(
+function exclusionCheck(
 	fencedRanges: readonly TextRange[],
 	inlineRanges: readonly TextRange[],
-	matchStart: number,
-	matchEnd: number,
-): boolean {
-	if (
-		isInCodeBlockRange(fencedRanges, matchStart) ||
-		isInCodeBlockRange(fencedRanges, matchEnd) ||
-		fencedRanges.some((r) => matchStart < r.start && matchEnd >= r.start)
-	) {
-		return true;
-	}
-	return isInCodeBlockRange(inlineRanges, matchStart);
+): (matchStart: number, matchEnd: number) => boolean {
+	const fenced = new RangeCursor(fencedRanges);
+	const inline = new RangeCursor(inlineRanges);
+	return (matchStart, matchEnd) =>
+		fenced.coveringEnd(matchStart) !== undefined ||
+		fenced.nextStart() <= matchEnd ||
+		inline.coveringEnd(matchStart) !== undefined;
 }
 
 /**
@@ -288,37 +323,37 @@ export function extractBlocks(text: string, fencedBlocks?: readonly FencedBlock[
 	const inlineRanges = getInlineCodeSpanRanges(text, withYaml(getFenceGuardRanges(codeRanges)));
 	const blocks: BlockMatch[] = [];
 
-	for (const match of text.matchAll(ELEMENT_ATTRIBUTE_RE)) {
-		if (match.index === undefined) {
-			continue;
-		}
+	const elementExcluded = exclusionCheck(fencedRanges, inlineRanges);
+	for (const match of elementAttributeMatches(text)) {
 		// Only treat the brace as an attribute block when it opens a genuine
 		// Pandoc attribute context (span, link/image, code, div, header).
 		// This excludes braces in math such as `\text{X = Y}` and discards
 		// most non-attribute braces before the costlier range overlap check.
-		if (isPandocAttributeContext(text, match.index) === null) {
+		if (isPandocAttributeContext(text, match.start) === null) {
 			continue;
 		}
-		if (overlapsExclusionRanges(fencedRanges, inlineRanges, match.index, match.index + match[0].length - 1)) {
+		if (elementExcluded(match.start, match.end - 1)) {
 			continue;
 		}
 		// Content is everything between { and }.
-		const content = match[0].slice(1, -1);
-		const contentOffset = match.index + 1;
-		blocks.push({ content, contentOffset, type: "element", matchStart: match.index });
+		const contentOffset = match.start + 1;
+		const content = text.slice(contentOffset, match.end - 1);
+		blocks.push({ content, contentOffset, type: "element", matchStart: match.start });
 	}
 
-	for (const match of text.matchAll(SHORTCODE_RE)) {
-		if (match.index === undefined) {
+	const shortcodeExcluded = exclusionCheck(fencedRanges, inlineRanges);
+	for (const match of shortcodeMatches(text)) {
+		// Quarto shows `{{{< name >}}}` as the literal text `{{< name >}}`.
+		if (text[match.start - 1] === "{" && text[match.end] === "}") {
 			continue;
 		}
-		if (overlapsExclusionRanges(fencedRanges, inlineRanges, match.index, match.index + match[0].length - 1)) {
+		if (shortcodeExcluded(match.start, match.end - 1)) {
 			continue;
 		}
 		// Content is everything between {{< and >}}.
-		const content = match[0].slice(3, -3);
-		const contentOffset = match.index + 3;
-		blocks.push({ content, contentOffset, type: "shortcode", matchStart: match.index });
+		const contentOffset = match.start + 3;
+		const content = text.slice(contentOffset, match.end - 3);
+		blocks.push({ content, contentOffset, type: "shortcode", matchStart: match.start });
 	}
 
 	return blocks;

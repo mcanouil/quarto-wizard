@@ -96,6 +96,12 @@ See [Configuration](configuration.qmd).
 Before Quarto Wizard replaces an extension, it compares the files with the checksums in the record.
 A file that you changed, removed or added counts as a local change.
 
+A `.DS_Store`, `Thumbs.db` or `desktop.ini` file that appears after the install is not a local change.
+macOS and Windows write these files into a folder when you open it.
+
+The checksums compare the bytes of each file, line endings included.
+If Git changes the line endings when you clone the project, for example with `core.autocrlf` set to `true`, each changed file counts as a local change.
+
 If the extension has local changes, Quarto Wizard does not replace it.
 It shows a warning that lists the files, at most ten.
 If more files differ, the warning ends with `and <n> more`.

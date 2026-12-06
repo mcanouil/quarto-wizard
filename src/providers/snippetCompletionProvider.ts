@@ -3,8 +3,7 @@ import type { SnippetCache, SnippetDefinition } from "@quarto-wizard/snippets";
 import { snippetNamespace, qualifySnippetPrefix } from "@quarto-wizard/snippets";
 import { getErrorMessage } from "@quarto-wizard/core";
 import { logMessage } from "../utils/log";
-import { getInstalledExtensionsCached } from "../utils/installedExtensionsCache";
-import { ensureProjectRoots } from "../utils/projectRootsRegistry";
+import { getDocumentExtensions } from "../utils/installedExtensionsCache";
 
 /**
  * Provides snippet completions from installed Quarto extensions.
@@ -32,7 +31,7 @@ class SnippetCompletionProvider implements vscode.CompletionItemProvider {
 				return null;
 			}
 
-			const items = await this.collectAllSnippets();
+			const items = await this.collectSnippets(document.uri);
 			if (items.length === 0) {
 				return null;
 			}
@@ -43,37 +42,25 @@ class SnippetCompletionProvider implements vscode.CompletionItemProvider {
 		}
 	}
 
-	private async collectAllSnippets(): Promise<vscode.CompletionItem[]> {
+	/** The snippets of the extensions installed in the project that owns a document. */
+	private async collectSnippets(documentUri: vscode.Uri): Promise<vscode.CompletionItem[]> {
 		const items: vscode.CompletionItem[] = [];
-		const roots = await ensureProjectRoots();
-		const perRoot = await Promise.all(
-			roots.map(async (root) => {
-				try {
-					return await getInstalledExtensionsCached(root.fsPath);
-				} catch (error) {
-					logMessage(`Failed to discover snippets in ${root.fsPath}: ${getErrorMessage(error)}.`, "warn");
-					return [];
-				}
-			}),
-		);
+		const extensions = await getDocumentExtensions(documentUri, "snippets");
+		for (const ext of extensions) {
+			const snippets = this.snippetCache.get(ext.directory);
+			if (!snippets) {
+				continue;
+			}
 
-		for (const extensions of perRoot) {
-			for (const ext of extensions) {
-				const snippets = this.snippetCache.get(ext.directory);
-				if (!snippets) {
-					continue;
-				}
+			const namespace = snippetNamespace(ext.id);
 
-				const namespace = snippetNamespace(ext.id);
+			for (const [name, snippet] of Object.entries(snippets)) {
+				const prefixes = Array.isArray(snippet.prefix) ? snippet.prefix : [snippet.prefix];
 
-				for (const [name, snippet] of Object.entries(snippets)) {
-					const prefixes = Array.isArray(snippet.prefix) ? snippet.prefix : [snippet.prefix];
-
-					for (const rawPrefix of prefixes) {
-						const qualifiedPrefix = qualifySnippetPrefix(namespace, rawPrefix);
-						const item = this.buildCompletionItem(name, snippet, qualifiedPrefix, ext.id.name);
-						items.push(item);
-					}
+				for (const rawPrefix of prefixes) {
+					const qualifiedPrefix = qualifySnippetPrefix(namespace, rawPrefix);
+					const item = this.buildCompletionItem(name, snippet, qualifiedPrefix, ext.id.name);
+					items.push(item);
 				}
 			}
 		}

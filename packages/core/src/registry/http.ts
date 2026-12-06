@@ -32,19 +32,25 @@ const DEFAULT_RETRIES = 3;
 const DEFAULT_RETRY_DELAY = 1000;
 
 /**
- * Fetch with timeout support.
+ * Fetch with timeout support, and read the response within the same timeout.
+ *
+ * The timer and the link to the external signal stay in place until `use` settles,
+ * so a body that stalls after the headers times out, and a cancel stops the read.
  *
  * @param url - URL to fetch
  * @param options - Fetch options
- * @param timeout - Timeout in milliseconds
- * @returns Response
+ * @param timeout - Timeout in milliseconds, for the headers and the body together
+ * @param externalSignal - Signal that cancels the request
+ * @param use - Callback that reads the response
+ * @returns Value returned by `use`
  */
-async function fetchWithTimeout(
+async function fetchWithTimeout<T>(
 	url: string,
 	options: RequestInit,
 	timeout: number,
-	externalSignal?: AbortSignal,
-): Promise<Response> {
+	externalSignal: AbortSignal | undefined,
+	use: (response: Response) => Promise<T>,
+): Promise<T> {
 	if (externalSignal?.aborted) {
 		throw new CancellationError();
 	}
@@ -57,11 +63,8 @@ async function fetchWithTimeout(
 	externalSignal?.addEventListener("abort", onExternalAbort, { once: true });
 
 	try {
-		const response = await fetch(url, {
-			...options,
-			signal: controller.signal,
-		});
-		return response;
+		const response = await fetchOrConnectionError(url, { ...options, signal: controller.signal });
+		return await use(response);
 	} catch (error) {
 		if (isAbortError(error)) {
 			// Distinguish user cancellation from timeout
@@ -70,11 +73,46 @@ async function fetchWithTimeout(
 			}
 			throw new NetworkError(`Request timed out after ${timeout}ms`, { cause: error });
 		}
-		throw connectionError(error, url);
+		throw error;
 	} finally {
 		clearTimeout(timeoutId);
 		externalSignal?.removeEventListener("abort", onExternalAbort);
 	}
+}
+
+/**
+ * Fetch a URL, and convert a connection fault into a NetworkError.
+ *
+ * An abort is rethrown as it is, so the caller can tell a timeout from a cancel.
+ *
+ * @param url - URL to fetch
+ * @param init - Fetch options
+ * @returns Response
+ */
+export async function fetchOrConnectionError(url: string, init: RequestInit): Promise<Response> {
+	return fetch(url, init).catch((error: unknown) => {
+		throw isAbortError(error) ? error : connectionError(error, url);
+	});
+}
+
+/**
+ * Build the error for a response that is not ok.
+ *
+ * A SAML SSO refusal gives a SamlSsoError, a rate limit a RateLimitError, and any other status a NetworkError
+ * whose message is the prefix and the status text.
+ *
+ * @param response - The failing HTTP response
+ * @param prefix - Start of the message, such as `HTTP 404`
+ * @returns The error to throw
+ */
+export async function responseError(response: Response, prefix: string): Promise<NetworkError> {
+	return (
+		detectSamlSsoError(response, prefix) ??
+		(await detectRateLimitError(response)) ??
+		new NetworkError(response.statusText ? `${prefix}: ${response.statusText}` : prefix, {
+			statusCode: response.status,
+		})
+	);
 }
 
 /**
@@ -97,10 +135,47 @@ async function detectRateLimitError(response: Response): Promise<RateLimitError 
 		status === 429 ||
 		headers.get("x-ratelimit-remaining") === "0" ||
 		headers.has("retry-after") ||
-		/rate limit/i.test(await response.text().catch(() => ""));
+		/rate limit/i.test(await readBodyStart(response, RATE_LIMIT_SNIFF_BYTES));
 	return rateLimited
 		? new RateLimitError(`HTTP ${status}: rate limit exceeded`, { statusCode: status, resetAt: readResetAt(headers) })
 		: undefined;
+}
+
+/** Bytes of an error body read to look for a rate limit message. */
+const RATE_LIMIT_SNIFF_BYTES = 4096;
+
+/**
+ * Read the start of a response body as text, and release the rest.
+ *
+ * An error body can come from any host, so only its first bytes are read.
+ *
+ * @param response - Response whose body is read
+ * @param limit - Maximum number of bytes to read
+ * @returns The text of the first bytes, or an empty string when the body cannot be read
+ */
+async function readBodyStart(response: Response, limit: number): Promise<string> {
+	const reader = response.body?.getReader();
+	if (!reader) {
+		return "";
+	}
+	const chunks: Uint8Array[] = [];
+	let length = 0;
+	try {
+		while (length < limit) {
+			const { done, value } = await reader.read();
+			if (done) {
+				break;
+			}
+			chunks.push(value);
+			length += value.length;
+		}
+	} catch {
+		// A body that fails to read holds no message to match.
+	} finally {
+		// eslint-disable-next-line @typescript-eslint/no-empty-function -- releasing the rest is best effort
+		await reader.cancel().catch(() => {});
+	}
+	return new TextDecoder().decode(Buffer.concat(chunks).subarray(0, limit));
 }
 
 /**
@@ -203,7 +278,7 @@ async function fetchWithRetry<T>(
 
 	for (let attempt = 0; attempt <= retries; attempt++) {
 		try {
-			const response = await fetchWithTimeout(
+			return await fetchWithTimeout(
 				url,
 				{
 					method: "GET",
@@ -215,23 +290,16 @@ async function fetchWithRetry<T>(
 				},
 				timeout,
 				signal,
+				async (response) => {
+					if (!response.ok && !(redirect === "manual" && isRedirect(response.status))) {
+						throw await responseError(response, `HTTP ${response.status}`);
+					}
+
+					return await processResponse(response).catch((error: unknown) => {
+						throw isBodyReadFault(error) ? connectionError(error, url) : error;
+					});
+				},
 			);
-
-			if (!response.ok && !(redirect === "manual" && isRedirect(response.status))) {
-				const samlError = detectSamlSsoError(response, `HTTP ${response.status}`);
-				if (samlError) {
-					throw samlError;
-				}
-				const rateLimitError = await detectRateLimitError(response);
-				if (rateLimitError) {
-					throw rateLimitError;
-				}
-				throw new NetworkError(`HTTP ${response.status}: ${response.statusText}`, { statusCode: response.status });
-			}
-
-			return await processResponse(response).catch((error: unknown) => {
-				throw isBodyReadFault(error) ? connectionError(error, url) : error;
-			});
 		} catch (error) {
 			lastError = error instanceof Error ? error : new Error(String(error));
 

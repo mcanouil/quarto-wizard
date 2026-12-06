@@ -10,6 +10,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
+import { isPlainObject } from "../types/guards.js";
 import type { Registry } from "../types/registry.js";
 
 /** Default cache TTL: 24 hours in milliseconds. */
@@ -179,7 +180,7 @@ export async function clearRegistryCache(cacheDir?: string): Promise<void> {
  * Checks that:
  * - The registry is a non-empty object.
  * - Entry count matches the stored count (when available).
- * - At least one entry has expected fields.
+ * - Every entry has the fields that search and update checks read.
  *
  * @param cached - Cached registry data
  * @returns True if the cache appears valid
@@ -187,7 +188,7 @@ export async function clearRegistryCache(cacheDir?: string): Promise<void> {
 function isValidCachedRegistry(cached: CachedRegistry): boolean {
 	const { registry, entryCount } = cached;
 
-	if (!registry || typeof registry !== "object" || Array.isArray(registry)) {
+	if (!isPlainObject(registry)) {
 		return false;
 	}
 
@@ -200,12 +201,22 @@ function isValidCachedRegistry(cached: CachedRegistry): boolean {
 		return false;
 	}
 
-	const sample = registry[keys[0]];
-	if (!sample || typeof sample.fullName !== "string") {
+	return Object.values(registry).every(isUsableCachedEntry);
+}
+
+/** Whether a cached entry has the fields that search and update checks read without a guard. */
+function isUsableCachedEntry(entry: unknown): boolean {
+	if (!isPlainObject(entry)) {
 		return false;
 	}
-
-	return true;
+	const { owner, name, fullName, topics } = entry;
+	return (
+		typeof owner === "string" &&
+		typeof name === "string" &&
+		typeof fullName === "string" &&
+		Array.isArray(topics) &&
+		topics.every((topic) => typeof topic === "string")
+	);
 }
 
 /**

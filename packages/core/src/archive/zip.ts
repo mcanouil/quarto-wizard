@@ -9,6 +9,8 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import * as unzipper from "unzipper";
 import { SecurityError } from "../errors.js";
 import { checkPathTraversal, formatSize, DEFAULT_MAX_SIZE, MAX_COMPRESSION_RATIO, MAX_FILE_COUNT } from "./security.js";
@@ -108,15 +110,33 @@ export async function extractZip(
 
 		onProgress?.(file.path);
 
-		const content = await file.buffer();
-
-		// Incremental size check using actual extracted content size
-		extractedSize += content.length;
-		if (extractedSize > maxSize) {
-			throw new SecurityError(`Archive exceeds maximum size: ${formatSize(extractedSize)} > ${formatSize(maxSize)}`);
+		// The declared sizes can lie, so the real bytes are counted as they inflate,
+		// and the entry stops at the limit before it is fully in memory or on disk.
+		const limiter = new Transform({
+			transform(chunk: Buffer, _encoding, callback) {
+				extractedSize += chunk.length;
+				if (extractedSize > maxSize) {
+					callback(new SecurityError(`Archive exceeds maximum size: more than ${formatSize(maxSize)}`));
+					return;
+				}
+				if (compressedSize > 0 && extractedSize / compressedSize > MAX_COMPRESSION_RATIO) {
+					callback(
+						new SecurityError(
+							`Suspicious compression ratio detected: more than ${MAX_COMPRESSION_RATIO}:1. ` +
+								"This may indicate a zip bomb.",
+						),
+					);
+					return;
+				}
+				callback(null, chunk);
+			},
+		});
+		try {
+			await pipeline(file.stream(), limiter, fs.createWriteStream(destPath));
+		} catch (error) {
+			await fs.promises.rm(destPath, { force: true });
+			throw error;
 		}
-
-		await fs.promises.writeFile(destPath, content);
 
 		extractedFiles.push(destPath);
 	}

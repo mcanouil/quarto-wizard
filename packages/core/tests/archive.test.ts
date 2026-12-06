@@ -17,6 +17,7 @@ import {
 import { extractZip } from "../src/archive/zip.js";
 import { extractTar } from "../src/archive/tar.js";
 import { ExtensionError, SecurityError } from "../src/errors.js";
+import { buildZip } from "./zipWriter.js";
 
 /**
  * Create a ZIP archive from a source directory.
@@ -416,6 +417,86 @@ describe("ZIP extraction", () => {
 		});
 
 		expect(progressFiles.length).toBeGreaterThan(0);
+	});
+});
+
+describe("ZIP extraction of hostile archives", () => {
+	let tempDir: string;
+	let destDir: string;
+
+	beforeEach(async () => {
+		tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "zip-hostile-"));
+		destDir = path.join(tempDir, "dest");
+	});
+
+	afterEach(async () => {
+		await fs.promises.rm(tempDir, { recursive: true, force: true });
+	});
+
+	async function writeZip(entries: Parameters<typeof buildZip>[0]): Promise<string> {
+		const zipPath = path.join(tempDir, "hostile.zip");
+		await fs.promises.writeFile(zipPath, buildZip(entries));
+		return zipPath;
+	}
+
+	it("extracts a hand-written archive", async () => {
+		const zipPath = await writeZip([{ name: "ext/_extension.yml", content: Buffer.from("title: Test") }]);
+
+		await extractZip(zipPath, destDir);
+
+		expect(fs.readFileSync(path.join(destDir, "ext/_extension.yml"), "utf8")).toBe("title: Test");
+	});
+
+	it("rejects a path that leaves the destination, and writes nothing", async () => {
+		const zipPath = await writeZip([
+			{ name: "ok.txt", content: Buffer.from("ok") },
+			{ name: "../evil.txt", content: Buffer.from("evil") },
+		]);
+
+		await expect(extractZip(zipPath, destDir)).rejects.toThrow(SecurityError);
+		expect(fs.existsSync(path.join(tempDir, "evil.txt"))).toBe(false);
+		expect(fs.existsSync(destDir)).toBe(false);
+	});
+
+	it("rejects an absolute path", async () => {
+		const zipPath = await writeZip([{ name: "/tmp/evil.txt", content: Buffer.from("evil") }]);
+
+		await expect(extractZip(zipPath, destDir)).rejects.toThrow(SecurityError);
+	});
+
+	it("rejects a symbolic link", async () => {
+		const zipPath = await writeZip([{ name: "link", content: Buffer.from("/etc/passwd"), unixMode: 0o120777 }]);
+
+		await expect(extractZip(zipPath, destDir)).rejects.toThrow(/symbolic link/);
+		expect(fs.existsSync(path.join(destDir, "link"))).toBe(false);
+	});
+
+	it("rejects more entries than the limit", async () => {
+		const entries = Array.from({ length: 10_001 }, (_, index) => ({ name: `f${index}` }));
+		const zipPath = await writeZip(entries);
+
+		await expect(extractZip(zipPath, destDir)).rejects.toThrow(/too many entries/);
+	});
+
+	it("rejects a declared compression ratio above the limit", async () => {
+		const zipPath = await writeZip([{ name: "big", content: Buffer.alloc(1024 * 1024) }]);
+
+		await expect(extractZip(zipPath, destDir)).rejects.toThrow(/compression ratio/);
+	});
+
+	it("rejects a real compression ratio above the limit when the declared size lies", async () => {
+		const zipPath = await writeZip([{ name: "big", content: Buffer.alloc(4 * 1024 * 1024), declaredSize: 10 }]);
+
+		await expect(extractZip(zipPath, destDir)).rejects.toThrow(SecurityError);
+		expect(fs.existsSync(path.join(destDir, "big"))).toBe(false);
+	});
+
+	it("rejects a real size above the limit when the declared size lies, and removes the partial file", async () => {
+		const content = Buffer.from(Array.from({ length: 64 * 1024 }, (_, index) => (index * 7919) % 251));
+		const zipPath = await writeZip([{ name: "big", content, declaredSize: 10 }]);
+
+		await expect(extractZip(zipPath, destDir, { maxSize: 16 * 1024 })).rejects.toThrow(/maximum size/);
+		expect(fs.existsSync(path.join(destDir, "big"))).toBe(false);
 	});
 });
 
