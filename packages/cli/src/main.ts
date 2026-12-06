@@ -58,6 +58,8 @@ export type CommandName =
 
 export type CommandHandlers = Record<CommandName, CommandHandler>;
 
+const OFFLINE_COMMANDS: ReadonlySet<CommandName> = new Set(["list", "remove", "configPath", "configList"]);
+
 const defaultHandlers: CommandHandlers = {
 	install: installCommand,
 	useTemplate: useTemplateCommand,
@@ -148,7 +150,9 @@ export async function run(argv: string[], io: CliIO, handlers: Partial<CommandHa
 			if (options.directory && !isDirectory(cwd)) {
 				throw new CliError(`Not a folder: ${cwd}.`, ExitCode.Usage, "Check the folder that -C names.", "USAGE");
 			}
-			enableEnvProxy(io.env);
+			if (!OFFLINE_COMMANDS.has(name)) {
+				enableEnvProxy(io.env);
+			}
 			const ctx: CommandContext = {
 				io,
 				cwd,
