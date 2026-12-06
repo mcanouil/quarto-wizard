@@ -108,35 +108,13 @@ jobs:
           # nothing, so the log says which reading applies.
           echo "::notice::No '## Unreleased' heading, so this run republishes the current version. A bump was expected if that is not what you asked for."
 
-      # Quarto renders the documentation and Node runs the bump. A release
-      # with nothing to bump does neither, so both sit behind the check above.
-      - name: Set up Quarto CLI
-        if: ${{ steps.check_unreleased.outputs.UNRELEASED_FOUND == 'true' }}
-        uses: quarto-dev/quarto-actions/setup@v2
-        with:
-          version: pre-release
-
-      - name: Set up Node.js
-        if: ${{ steps.check_unreleased.outputs.UNRELEASED_FOUND == 'true' }}
-        uses: actions/setup-node@v7
-        with:
-          node-version: 26.x
-
-      # `npm ci` and not `npm install`, so this job, the matrix that gated the
-      # release and the job that packages it all resolve the same dependency
-      # tree. `npm version` below updates the version in the lock file, which
-      # is the only change this job makes to it.
-      - name: Install dependencies
-        if: ${{ steps.check_unreleased.outputs.UNRELEASED_FOUND == 'true' }}
-        shell: bash
-        run: npm ci
-
       # `npm version` also takes a pre-release such as `4.0.0-rc.1`, the
       # keywords `prerelease` and `premajor`, and a version lower than the
       # current one. A pre-release here is the `type` input, which publishes a
       # plain version number, so none of those is a release. A refused input
-      # costs nothing now. An accepted one fails at the Marketplace, after npm
-      # has published a version that cannot be taken back.
+      # costs nothing, and it is refused before the toolchain is set up. An
+      # accepted one fails at the Marketplace, after npm has published a
+      # version that cannot be taken back.
       - name: Check the version input
         if: ${{ steps.check_unreleased.outputs.UNRELEASED_FOUND == 'true' }}
         shell: bash
@@ -159,6 +137,29 @@ jobs:
             echo "::error::The version input ${BUMP_VERSION} is not higher than the current version ${CURRENT}."
             exit 1
           fi
+
+      # Quarto renders the documentation and Node runs the bump. A release
+      # with nothing to bump does neither, so both sit behind the check above.
+      - name: Set up Quarto CLI
+        if: ${{ steps.check_unreleased.outputs.UNRELEASED_FOUND == 'true' }}
+        uses: quarto-dev/quarto-actions/setup@v2
+        with:
+          version: pre-release
+
+      - name: Set up Node.js
+        if: ${{ steps.check_unreleased.outputs.UNRELEASED_FOUND == 'true' }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26.x
+
+      # `npm ci` and not `npm install`, so this job, the matrix that gated the
+      # release and the job that packages it all resolve the same dependency
+      # tree. `npm version` below updates the version in the lock file, which
+      # is the only change this job makes to it.
+      - name: Install dependencies
+        if: ${{ steps.check_unreleased.outputs.UNRELEASED_FOUND == 'true' }}
+        shell: bash
+        run: npm ci
 
       - name: Bump the version
         id: bump
