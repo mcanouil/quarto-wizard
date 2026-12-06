@@ -15,6 +15,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as yaml from "js-yaml";
 import * as semver from "semver";
+import { OPERATING_SYSTEM_FILES } from "../constants.js";
 import { ExtensionError } from "../errors.js";
 import { isPlainObject } from "../types/guards.js";
 import { formatLocalEdit, type LocalEdit } from "../types/localEdit.js";
@@ -86,14 +87,9 @@ export type InstalledState =
 /** What an install does to an extension, as Quarto 2 reports it. */
 export type InstallAction = "install" | "update" | "revert" | "no-change";
 
-/**
- * Files that macOS Finder and Windows Explorer write into folders that are only opened.
- * Such a file that appears after the install is not a local change.
- */
-const OPERATING_SYSTEM_FILES = new Set([".DS_Store", "Thumbs.db", "desktop.ini"]);
-
+/** Whether a file is one that the operating system writes, so that its appearance after the install is not a local change. */
 function isOperatingSystemFile(relativePath: string): boolean {
-	return OPERATING_SYSTEM_FILES.has(relativePath.slice(relativePath.lastIndexOf("/") + 1));
+	return OPERATING_SYSTEM_FILES.includes(relativePath.slice(relativePath.lastIndexOf("/") + 1));
 }
 
 function compareCodePoints(a: string, b: string): number {

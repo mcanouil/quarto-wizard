@@ -11,6 +11,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { glob } from "glob";
 import { minimatch } from "minimatch";
+import { OPERATING_SYSTEM_FILES } from "../constants.js";
 import type { AuthConfig } from "../types/auth.js";
 import type { InstallTrack, SourceType } from "../types/manifest.js";
 import { ExtensionError, throwIfCancelled } from "../errors.js";
@@ -114,9 +115,7 @@ const DEFAULT_EXCLUDE_PATTERNS = [
 	"coverage/**",
 	".nyc_output/**",
 
-	// OS files
-	".DS_Store",
-	"Thumbs.db",
+	...OPERATING_SYSTEM_FILES,
 
 	// Temporary/backup files
 	"*.log",
