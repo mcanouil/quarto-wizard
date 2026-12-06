@@ -219,6 +219,16 @@ local function probe_values(spec)
       end
     end
   end
+  local step = tonumber(spec.multipleOf)
+  if step and step ~= 0 then
+    for _, factor in ipairs({ 1, 1.5, 2, 3 }) do
+      add(step * factor)
+    end
+  end
+  if spec.uniqueItems == true then
+    values[#values + 1] = { 'a', 'b' }
+    values[#values + 1] = { 'a', 'a' }
+  end
   for _, keyword in ipairs({ 'minLength', 'maxLength' }) do
     local bound = tonumber(spec[keyword])
     if bound then

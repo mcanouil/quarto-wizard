@@ -11,7 +11,14 @@
  * @module validation
  */
 
-import { readBooleanKeyword, type DeprecatedSpec, type FieldDescriptor } from "../types/schema.js";
+import {
+	findDeclaredField,
+	formatType,
+	nameSpellings,
+	readBooleanKeyword,
+	type DeprecatedSpec,
+	type FieldDescriptor,
+} from "../types/schema.js";
 
 /**
  * Machine-readable code of a field value finding.
@@ -23,6 +30,11 @@ export type FieldFindingCode =
 	| "schema-pattern"
 	| "schema-min-length"
 	| "schema-max-length"
+	| "schema-multiple-of"
+	| "schema-unique-items"
+	| "schema-property-names"
+	| "schema-dependent-required"
+	| "schema-additional-properties"
 	| "schema-deprecated";
 
 /**
@@ -289,17 +301,33 @@ function checkNumeric(value: number, descriptor: FieldDescriptor, findings: Fiel
 	if (descriptor.exclusiveMaximum !== undefined && value >= descriptor.exclusiveMaximum) {
 		findings.push(error("schema-max", `value ${value} must be less than ${descriptor.exclusiveMaximum}.`));
 	}
+	if (descriptor.multipleOf !== undefined && descriptor.multipleOf !== 0) {
+		const quotient = value / descriptor.multipleOf;
+		if (quotient !== Math.floor(quotient)) {
+			findings.push(error("schema-multiple-of", `value ${value} is not a multiple of ${descriptor.multipleOf}.`));
+		}
+	}
+}
+
+/**
+ * Compile a schema pattern. A pattern that does not compile gives undefined,
+ * because the schema definition diagnostics report it, and a value is not held
+ * to it here.
+ */
+function compilePattern(pattern: string, exact = false): RegExp | undefined {
+	if (pattern.length > MAX_PATTERN_LENGTH) {
+		return undefined;
+	}
+	try {
+		return new RegExp(exact ? `^${pattern}$` : pattern);
+	} catch {
+		return undefined;
+	}
 }
 
 function checkString(value: string, descriptor: FieldDescriptor, findings: FieldFinding[]): void {
-	if (descriptor.pattern && descriptor.pattern.length <= MAX_PATTERN_LENGTH) {
-		let regex: RegExp | undefined;
-		try {
-			regex = descriptor.patternExact ? new RegExp(`^${descriptor.pattern}$`) : new RegExp(descriptor.pattern);
-		} catch {
-			// The schema definition diagnostics report a pattern that does not
-			// compile, so a value is not held to it here.
-		}
+	if (descriptor.pattern) {
+		const regex = compilePattern(descriptor.pattern, descriptor.patternExact);
 		if (regex && !regex.test(value)) {
 			findings.push(
 				error("schema-pattern", `value "${value}" does not match the required pattern "${descriptor.pattern}".`),
@@ -319,15 +347,105 @@ function checkString(value: string, descriptor: FieldDescriptor, findings: Field
 	}
 }
 
+function checkArray(value: unknown[], descriptor: FieldDescriptor, findings: FieldFinding[]): void {
+	if (descriptor.uniqueItems !== true) {
+		return;
+	}
+	const repeated = value.find((item, index) => value.slice(0, index).some((earlier) => valuesEqual(earlier, item)));
+	if (repeated !== undefined) {
+		findings.push(
+			error("schema-unique-items", `items must be unique, but ${JSON.stringify(repeated)} appears more than once.`),
+		);
+	}
+}
+
+/** Whether an object holds a key under any of its spellings. */
+function holdsKey(value: Record<string, unknown>, key: string): boolean {
+	return nameSpellings(key).some((spelling) => Object.hasOwn(value, spelling) && value[spelling] !== undefined);
+}
+
+function checkAdditionalMember(
+	key: string,
+	member: unknown,
+	additional: FieldDescriptor,
+	findings: FieldFinding[],
+): void {
+	const coerced = coerceFieldValue(member, additional.type);
+	if (coerced === null || coerced === undefined) {
+		return;
+	}
+	if (!matchesDeclaredType(coerced, additional.type)) {
+		findings.push(
+			error(
+				"schema-additional-properties",
+				`key "${key}": expected type "${formatType(additional.type)}", got ${JSON.stringify(coerced)}.`,
+			),
+		);
+		return;
+	}
+	for (const finding of validateFieldValue(key, coerced, additional)) {
+		findings.push({ ...finding, message: `key "${key}": ${finding.message}` });
+	}
+}
+
+function checkObject(value: Record<string, unknown>, descriptor: FieldDescriptor, findings: FieldFinding[]): void {
+	if (descriptor.propertyNames !== undefined) {
+		const regex = compilePattern(descriptor.propertyNames);
+		for (const key of Object.keys(value)) {
+			if (regex && !regex.test(key)) {
+				findings.push(
+					error(
+						"schema-property-names",
+						`key "${key}" does not match the required pattern "${descriptor.propertyNames}".`,
+					),
+				);
+			}
+		}
+	}
+
+	const { properties, additionalProperties } = descriptor;
+	if (additionalProperties !== undefined && additionalProperties !== true) {
+		for (const [key, member] of Object.entries(value)) {
+			if (properties && findDeclaredField(properties, key) !== undefined) {
+				continue;
+			}
+			if (additionalProperties === false) {
+				// Without `properties`, the Lua validator does not read `false`.
+				if (properties) {
+					findings.push({
+						code: "schema-additional-properties",
+						severity: "warning",
+						message: `key "${key}" is not a declared property.`,
+					});
+				}
+			} else {
+				checkAdditionalMember(key, member, additionalProperties, findings);
+			}
+		}
+	}
+
+	for (const [key, dependents] of Object.entries(descriptor.dependentRequired ?? {})) {
+		if (!holdsKey(value, key) || !Array.isArray(dependents)) {
+			continue;
+		}
+		for (const dependent of dependents) {
+			if (!holdsKey(value, dependent)) {
+				findings.push(error("schema-dependent-required", `"${dependent}" is required when "${key}" is present.`));
+			}
+		}
+	}
+}
+
 /**
  * Validate one value against a field descriptor.
  *
  * Checks `deprecated`, `enum` (with `enumCaseInsensitive`), the numeric bounds,
- * `pattern`, `minLength` and `maxLength`. A missing value, a value of another
- * type than the declared one, a `content` value, and the value of a field
- * deprecated with a `replaceWith` get the deprecation finding only: the caller
- * reports a type error, content is not checked, and a replaced value belongs
- * to its replacement.
+ * `multipleOf`, `pattern`, `minLength`, `maxLength`, `uniqueItems`,
+ * `propertyNames`, `dependentRequired` and `additionalProperties`. A missing
+ * value, a value of another type than the declared one, a `content` value, and
+ * the value of a field deprecated with a `replaceWith` get the deprecation
+ * finding only: the caller reports a type error, content is not checked, and a
+ * replaced value belongs to its replacement.
  *
  * @param key - The key as the author wrote it, used by the deprecation message.
  * @param value - The value, already coerced to the declared type when it was text.
@@ -365,6 +483,11 @@ export function validateFieldValue(key: string, value: unknown, descriptor: Fiel
 	}
 	if (typeof value === "string") {
 		checkString(value, descriptor, findings);
+	}
+	if (Array.isArray(value)) {
+		checkArray(value, descriptor, findings);
+	} else if (typeof value === "object") {
+		checkObject(value as Record<string, unknown>, descriptor, findings);
 	}
 
 	return findings;

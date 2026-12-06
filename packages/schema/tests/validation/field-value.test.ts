@@ -306,3 +306,95 @@ describe("structural equality", () => {
 		expect(valuesEqual(null, {})).toBe(false);
 	});
 });
+
+describe("keywords on numbers, arrays and objects", () => {
+	it("multipleOf: accepts a multiple and rejects another value", () => {
+		const descriptor: FieldDescriptor = { type: "number", multipleOf: 0.5 };
+		expect(validateFieldValue("step", 1.5, descriptor)).toEqual([]);
+		expect(validateFieldValue("step", 1.2, descriptor)).toEqual([
+			{ code: "schema-multiple-of", severity: "error", message: "value 1.2 is not a multiple of 0.5." },
+		]);
+	});
+
+	it("uniqueItems: reports the first repeated item, compared by content", () => {
+		const descriptor: FieldDescriptor = { type: "array", uniqueItems: true };
+		expect(validateFieldValue("list", [{ a: 1 }, { a: 2 }, 1, "1"], descriptor)).toEqual([]);
+		expect(validateFieldValue("list", [{ a: 1 }, 2, { a: 1 }, 2], descriptor)).toEqual([
+			{
+				code: "schema-unique-items",
+				severity: "error",
+				message: 'items must be unique, but {"a":1} appears more than once.',
+			},
+		]);
+	});
+
+	it("propertyNames: reports each key that does not match", () => {
+		const descriptor: FieldDescriptor = { type: "object", propertyNames: "^[a-z]+$" };
+		expect(validateFieldValue("map", { abc: 1, Bad: 2, ok: 3, "x-1": 4 }, descriptor)).toEqual([
+			{
+				code: "schema-property-names",
+				severity: "error",
+				message: 'key "Bad" does not match the required pattern "^[a-z]+$".',
+			},
+			{
+				code: "schema-property-names",
+				severity: "error",
+				message: 'key "x-1" does not match the required pattern "^[a-z]+$".',
+			},
+		]);
+	});
+
+	it("dependentRequired: reports a missing dependent, under either separator", () => {
+		const descriptor: FieldDescriptor = {
+			type: "object",
+			dependentRequired: { "credit-card": ["billing_address", "name"] },
+		};
+		expect(validateFieldValue("pay", { name: "x" }, descriptor)).toEqual([]);
+		expect(validateFieldValue("pay", { credit_card: 1, "billing-address": "y", name: "x" }, descriptor)).toEqual([]);
+		expect(validateFieldValue("pay", { "credit-card": 1 }, descriptor)).toEqual([
+			{
+				code: "schema-dependent-required",
+				severity: "error",
+				message: '"billing_address" is required when "credit-card" is present.',
+			},
+			{
+				code: "schema-dependent-required",
+				severity: "error",
+				message: '"name" is required when "credit-card" is present.',
+			},
+		]);
+	});
+
+	it("additionalProperties false: warns about each undeclared key", () => {
+		const descriptor: FieldDescriptor = {
+			type: "object",
+			properties: { "font-size": { type: "number" }, colour: { type: "string", aliases: ["color"] } },
+			additionalProperties: false,
+		};
+		expect(validateFieldValue("box", { font_size: 1, color: "red" }, descriptor)).toEqual([]);
+		expect(validateFieldValue("box", { colour: "red", extra: 1 }, descriptor)).toEqual([
+			{
+				code: "schema-additional-properties",
+				severity: "warning",
+				message: 'key "extra" is not a declared property.',
+			},
+		]);
+	});
+
+	it("additionalProperties descriptor: checks each undeclared member against it", () => {
+		const descriptor: FieldDescriptor = {
+			type: "object",
+			properties: { name: { type: "string" } },
+			additionalProperties: { type: "number", min: 0 },
+		};
+		expect(validateFieldValue("box", { name: "x", a: 1, b: "2" }, descriptor)).toEqual([]);
+		expect(validateFieldValue("box", { name: "x", a: -1, b: "text" }, descriptor)).toEqual([
+			{ code: "schema-min", severity: "error", message: 'key "a": value -1 is below the minimum of 0.' },
+			{
+				code: "schema-additional-properties",
+				severity: "error",
+				message: 'key "b": expected type "number", got "text".',
+			},
+		]);
+	});
+});

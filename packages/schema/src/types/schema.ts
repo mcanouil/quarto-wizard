@@ -92,6 +92,8 @@ export interface FieldDescriptor {
 	minItems?: number;
 	/** Maximum number of items (for arrays). */
 	maxItems?: number;
+	/** Whether the items of an array must all differ. */
+	uniqueItems?: boolean;
 	/** Fixed value the field must equal. */
 	const?: unknown;
 	/** Alternative names for the field. */
@@ -491,7 +493,7 @@ export function normaliseShortcodeSchema(raw: Record<string, unknown>, version: 
 			if (typeof name !== "string") {
 				continue;
 			}
-			const declared = findDeclaredAttribute(attributes, name);
+			const declared = findDeclaredField(attributes, name);
 			if (declared === undefined) {
 				setEntry(attributes, name, { required: true });
 			} else {
@@ -505,18 +507,30 @@ export function normaliseShortcodeSchema(raw: Record<string, unknown>, version: 
 }
 
 /**
- * Find the attribute that a name in a shortcode `required` list names, as the
- * Lua validator resolves it: a declared name first, then an alias, each in its
- * written, underscored and hyphenated spelling.
+ * The spellings under which the Lua validator reads a name: as written, then
+ * underscored, then hyphenated.
  */
-function findDeclaredAttribute(attributes: Record<string, FieldDescriptor>, name: string): string | undefined {
-	const spellings = [name, name.replace(/-/g, "_"), name.replace(/_/g, "-")];
-	const declared = spellings.find((spelling) => Object.hasOwn(attributes, spelling));
+export function nameSpellings(name: string): string[] {
+	return [name, name.replace(/-/g, "_"), name.replace(/_/g, "-")];
+}
+
+/**
+ * Find the field that a name refers to, as the Lua validator resolves it: a
+ * declared name first, then an alias, each in its written, underscored and
+ * hyphenated spelling.
+ *
+ * @param fields - Descriptors by declared name.
+ * @param name - The name to resolve.
+ * @returns The declared name, or undefined when no field declares the name.
+ */
+export function findDeclaredField(fields: Record<string, FieldDescriptor>, name: string): string | undefined {
+	const spellings = nameSpellings(name);
+	const declared = spellings.find((spelling) => Object.hasOwn(fields, spelling));
 	if (declared !== undefined) {
 		return declared;
 	}
-	return Object.keys(attributes).find((key) => {
-		const aliases = attributes[key].aliases;
+	return Object.keys(fields).find((key) => {
+		const aliases = fields[key].aliases;
 		return Array.isArray(aliases) && aliases.some((alias) => spellings.includes(alias));
 	});
 }

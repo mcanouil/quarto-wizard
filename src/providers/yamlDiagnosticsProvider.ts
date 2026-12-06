@@ -519,17 +519,17 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 				}
 			}
 
-			// Recurse into nested objects.
+			// Recurse into nested objects. A key that `properties` does not declare
+			// belongs to `additionalProperties` when it is set, and the value
+			// checks above already report it.
 			if (descriptor.properties && value && typeof value === "object" && !Array.isArray(value)) {
-				this.validateFields(
-					value as Record<string, unknown>,
-					descriptor.properties,
-					currentPath,
-					where,
-					diagnostics,
-					undefined,
-					checkRequired,
-				);
+				const nested = value as Record<string, unknown>;
+				const properties = descriptor.properties;
+				const additional =
+					descriptor.additionalProperties !== undefined && descriptor.additionalProperties !== true
+						? new Set(Object.keys(nested).filter((name) => !findFieldDescriptor(properties, name)))
+						: undefined;
+				this.validateFields(nested, properties, currentPath, where, diagnostics, additional, checkRequired);
 			}
 		}
 	}
