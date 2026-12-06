@@ -131,6 +131,7 @@ export function createUseTemplateCommand(overrides: Partial<UseDeps> = {}): Comm
 			force: ctx.options.force === true,
 			confirmLocalEdits: confirmLocalEdits({ decider, interactive, output }, "Template copy cancelled."),
 			targetSubdir: into,
+			selectExtension: async (found) => found,
 			sourceType: prepared.fromRegistry ? "registry" : undefined,
 			onProgress: progress(ctx),
 		};

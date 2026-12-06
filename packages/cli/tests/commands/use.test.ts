@@ -69,6 +69,20 @@ describe("use template", () => {
 		expect(fake.stdout()).toContain("template.qmd");
 	});
 
+	it("installs every extension of a template that holds several", async () => {
+		const extra = path.join(root, "sources", "template", "_extensions", "acme", "extra");
+		fs.cpSync(path.join(root, "sources", "multi", "_extensions", "acme", "two"), extra, { recursive: true });
+		expect(await run(["use", "template", "../sources/template", "--all-files"], pipe().io, handlers())).toBe(0);
+		expect(exists("_extensions", "acme", "tpl", "_extension.yml")).toBe(true);
+		expect(exists("_extensions", "acme", "extra", "_extension.yml")).toBe(true);
+
+		fs.rmSync(path.join(project, "_extensions"), { recursive: true });
+		vi.mocked(checkbox).mockResolvedValue(["template.qmd"] as never);
+		expect(await run(["use", "template", "../sources/template", "--yes"], terminal().io, handlers())).toBe(0);
+		expect(exists("_extensions", "acme", "tpl", "_extension.yml")).toBe(true);
+		expect(exists("_extensions", "acme", "extra", "_extension.yml")).toBe(true);
+	});
+
 	it("copies every file with --all-files", async () => {
 		const fake = pipe();
 		expect(await run(["use", "template", "../sources/template", "--all-files"], fake.io, handlers())).toBe(0);

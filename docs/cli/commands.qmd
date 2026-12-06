@@ -72,7 +72,8 @@ qw use template quarto-journals/acs --file "*.qmd" --into drafts
 | `--into <dir>`  | Copy the files into this subdirectory of the project.                                |
 | `--force`       | Replace an installed extension that has local changes, or that has the same version. |
 
-With `--file` or `--all-files`, the command installs the extension first, and then copies the files.
+The command installs every extension of the template, because the template needs all of them.
+With `--file` or `--all-files`, the command installs the extensions first, and then copies the files.
 If a template file already exists and you did not pass `--yes`, a run without a terminal exits with `3` after it installed the extension.
 Run it again with `--yes` to copy the files.
 Without those flags, the command asks which files to copy, or exits with `3` in a run without a terminal, before it installs anything.
