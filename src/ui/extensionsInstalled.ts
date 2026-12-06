@@ -896,7 +896,14 @@ export class ExtensionsInstalled {
 		context.subscriptions.push(
 			vscode.commands.registerCommand(
 				"quartoWizard.extensionsInstalled.removeMultiple",
-				async (item: WorkspaceFolderTreeItem) => {
+				async (item?: WorkspaceFolderTreeItem) => {
+					if (!item) {
+						showMessageWithLogs(
+							"Remove Multiple Extensions needs a project folder. Run it from the Extensions Installed view.",
+							"error",
+						);
+						return;
+					}
 					const extensions = this.treeDataProvider.getInstalledExtensions(item.workspaceFolder);
 
 					if (extensions.length === 0) {

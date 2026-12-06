@@ -1260,6 +1260,15 @@ suite("Extensions Installed Commands Test Suite", () => {
 		assert.deepStrictEqual(removeCalls, [{ extension: "acme/github-demo", workspaceFolder: FIXTURE_ROOT }]);
 	});
 
+	test("remove multiple without a project folder says so and removes nothing", async () => {
+		await runCommand("removeMultiple");
+
+		assert.deepStrictEqual(errors, [
+			"Remove Multiple Extensions needs a project folder. Run it from the Extensions Installed view.",
+		]);
+		assert.deepStrictEqual(removeCalls, []);
+	});
+
 	test("remove does nothing when the confirmation is dismissed", async () => {
 		answerWarnings(undefined);
 
