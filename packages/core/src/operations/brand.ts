@@ -12,12 +12,13 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as yaml from "js-yaml";
 import type { AuthConfig } from "../types/auth.js";
-import { ExtensionError, getErrorMessage, throwIfCancelled } from "../errors.js";
+import { ExtensionError, SecurityError, getErrorMessage, throwIfCancelled } from "../errors.js";
 import { pluralise } from "../pluralise.js";
 import { parseInstallSource, formatInstallSource, type InstallSource } from "./install.js";
 import { downloadGitHubArchive, downloadFromUrl } from "../github/download.js";
 import { extractArchive, cleanupExtraction, resolveSourceRoot } from "../archive/extract.js";
 import { MANIFEST_FILENAMES } from "../filesystem/manifest.js";
+import { isInside } from "../filesystem/walk.js";
 import type { RegistryOptions } from "../registry/fetcher.js";
 
 /** Supported brand file names at root level. */
@@ -131,6 +132,48 @@ export function checkForBrandExtension(dir: string): BrandExtensionInfo {
 }
 
 /**
+ * Resolve the brand file that an extension manifest declares.
+ *
+ * The manifest comes from an untrusted source, so the declared path must stay inside the
+ * extension folder, both as written and after symbolic links are resolved.
+ *
+ * @param extensionsDir - The `_extensions` directory, used to name the extension in errors
+ * @param extensionDir - Directory to check for a brand extension
+ * @returns Brand file info, or null when the directory is not a brand extension or the brand file is absent
+ * @throws SecurityError when the declared brand path resolves outside the extension folder
+ */
+function resolveExtensionBrandFile(extensionsDir: string, extensionDir: string): BrandFileInfo | null {
+	const check = checkForBrandExtension(extensionDir);
+	if (!check.isBrandExtension || !check.brandFileName) {
+		return null;
+	}
+
+	const refuse = (): SecurityError => {
+		const extensionName = path.relative(extensionsDir, extensionDir).split(path.sep).join("/");
+		return new SecurityError(
+			`Brand extension "${extensionName}" declares a brand file outside its folder: ${check.brandFileName}.`,
+		);
+	};
+
+	const brandFilePath = path.resolve(extensionDir, check.brandFileName);
+	if (!isInside(path.resolve(extensionDir), brandFilePath)) {
+		throw refuse();
+	}
+	if (!fs.existsSync(brandFilePath)) {
+		return null;
+	}
+	if (!isInside(fs.realpathSync(extensionDir), fs.realpathSync(brandFilePath))) {
+		throw refuse();
+	}
+
+	return {
+		brandFilePath,
+		brandFileDir: extensionDir,
+		isBrandExtension: true,
+	};
+}
+
+/**
  * Find the brand file in a staged directory.
  *
  * Search order:
@@ -175,16 +218,9 @@ export function findBrandFile(stagedDir: string): BrandFileInfo | null {
 		const extPath = path.join(extensionsDir, entry.name);
 
 		// Check direct child: _extensions/name/
-		const check = checkForBrandExtension(extPath);
-		if (check.isBrandExtension && check.extensionDir && check.brandFileName) {
-			const brandFilePath = path.join(check.extensionDir, check.brandFileName);
-			if (fs.existsSync(brandFilePath)) {
-				return {
-					brandFilePath,
-					brandFileDir: check.extensionDir,
-					isBrandExtension: true,
-				};
-			}
+		const direct = resolveExtensionBrandFile(extensionsDir, extPath);
+		if (direct) {
+			return direct;
 		}
 
 		// Check nested: _extensions/owner/name/
@@ -200,16 +236,9 @@ export function findBrandFile(stagedDir: string): BrandFileInfo | null {
 				continue;
 			}
 			const nestedPath = path.join(extPath, nested.name);
-			const nestedCheck = checkForBrandExtension(nestedPath);
-			if (nestedCheck.isBrandExtension && nestedCheck.extensionDir && nestedCheck.brandFileName) {
-				const brandFilePath = path.join(nestedCheck.extensionDir, nestedCheck.brandFileName);
-				if (fs.existsSync(brandFilePath)) {
-					return {
-						brandFilePath,
-						brandFileDir: nestedCheck.extensionDir,
-						isBrandExtension: true,
-					};
-				}
+			const nestedBrand = resolveExtensionBrandFile(extensionsDir, nestedPath);
+			if (nestedBrand) {
+				return nestedBrand;
 			}
 		}
 	}

@@ -15,7 +15,7 @@ import {
 	useBrand,
 } from "../../src/operations/brand.js";
 import { downloadGitHubArchive } from "../../src/github/download.js";
-import { CancellationError } from "../../src/errors.js";
+import { CancellationError, SecurityError } from "../../src/errors.js";
 import { SOURCE_RECORD_FILENAME } from "../../src/filesystem/sourceRecord.js";
 import {
 	createSubdirectoryRepositoryArchive,
@@ -282,6 +282,61 @@ describe("findBrandFile", () => {
 		const result = findBrandFile(tempDir);
 
 		expect(result).toBeNull();
+	});
+
+	function writeBrandManifest(extensionRel: string, brand: string): void {
+		createFile(
+			tempDir,
+			`${extensionRel}/_extension.yml`,
+			[
+				"title: Ext",
+				"author: Test",
+				"version: 1.0.0",
+				"contributes:",
+				"  metadata:",
+				"    project:",
+				`      brand: ${JSON.stringify(brand)}`,
+			].join("\n"),
+		);
+	}
+
+	it("refuses a brand path that climbs out of the extension folder", () => {
+		createFile(tempDir, "secret.txt", "secret");
+		writeBrandManifest("_extensions/owner/evil", "../../../secret.txt");
+
+		expect(() => findBrandFile(tempDir)).toThrow(SecurityError);
+		expect(() => findBrandFile(tempDir)).toThrow(/owner\/evil/);
+	});
+
+	it("refuses a brand path that names a sibling extension", () => {
+		writeBrandManifest("_extensions/evil", "../other/brand.yml");
+		createFile(tempDir, "_extensions/other/brand.yml", "color:\n  background: white");
+
+		expect(() => findBrandFile(tempDir)).toThrow(SecurityError);
+	});
+
+	it("refuses an absolute brand path", () => {
+		const secret = createFile(tempDir, "secret.txt", "secret");
+		writeBrandManifest("_extensions/evil", secret);
+
+		expect(() => findBrandFile(tempDir)).toThrow(SecurityError);
+	});
+
+	it.skipIf(process.platform === "win32")("refuses a brand file that is a symbolic link out of the extension", () => {
+		const secret = createFile(tempDir, "secret.txt", "secret");
+		writeBrandManifest("_extensions/evil", "brand.yml");
+		fs.symlinkSync(secret, path.join(tempDir, "_extensions/evil/brand.yml"));
+
+		expect(() => findBrandFile(tempDir)).toThrow(SecurityError);
+	});
+
+	it("accepts a brand path in a subfolder of the extension", () => {
+		writeBrandManifest("_extensions/ext", "brand/../brand/brand.yml");
+		createFile(tempDir, "_extensions/ext/brand/brand.yml", "color:\n  background: white");
+
+		const result = findBrandFile(tempDir);
+
+		expect(result!.brandFilePath).toBe(path.join(tempDir, "_extensions/ext/brand/brand.yml"));
 	});
 });
 
@@ -596,6 +651,26 @@ describe("useBrand", () => {
 	afterEach(() => {
 		fs.rmSync(sourceDir, { recursive: true, force: true });
 		fs.rmSync(projectDir, { recursive: true, force: true });
+	});
+
+	it("refuses a brand extension whose brand path leaves the extension folder", async () => {
+		createFile(sourceDir, "secret.txt", "secret");
+		createFile(
+			sourceDir,
+			"_extensions/owner/evil/_extension.yml",
+			[
+				"title: Evil",
+				"author: Test",
+				"version: 1.0.0",
+				"contributes:",
+				"  metadata:",
+				"    project:",
+				"      brand: ../../../secret.txt",
+			].join("\n"),
+		);
+
+		await expect(useBrand(sourceDir, { projectDir })).rejects.toThrow(SecurityError);
+		expect(fs.existsSync(path.join(projectDir, "_brand"))).toBe(false);
 	});
 
 	it("should copy brand file and assets from plain brand repo", async () => {
