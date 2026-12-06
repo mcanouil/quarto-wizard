@@ -2194,6 +2194,26 @@ local function _check_enum(value, spec, path, context)
   ))
 end
 
+--- Visit the descriptors directly under a descriptor, with their paths.
+--- Properties are visited in sorted order, so findings come out stable.
+--- @param spec table Field descriptor
+--- @param path string Schema path of the descriptor
+--- @param visit function Called with each child descriptor and its path
+local function _each_child_descriptor(spec, path, visit)
+  visit(spec.items, path .. '.items')
+  visit(spec.additionalProperties, path .. '.additionalProperties')
+  if type(spec.properties) == 'table' then
+    local keys = {}
+    for key in pairs(spec.properties) do
+      keys[#keys + 1] = key
+    end
+    table.sort(keys)
+    for _, key in ipairs(keys) do
+      visit(spec.properties[key], path .. '.' .. key)
+    end
+  end
+end
+
 --- Report the keyword faults of a descriptor and of the descriptors under it.
 --- A fault belongs to the schema and not to a value, so it is reported once at
 --- its schema path, whether or not the document supplies a value there.
@@ -2205,18 +2225,9 @@ local function _check_keyword_faults(spec, path, context)
   for _, message in ipairs(spec._keyword_faults or {}) do
     _report(context, 'error', path, 'schema', message)
   end
-  _check_keyword_faults(spec.items, path .. '.items', context)
-  _check_keyword_faults(spec.additionalProperties, path .. '.additionalProperties', context)
-  if type(spec.properties) == 'table' then
-    local keys = {}
-    for key in pairs(spec.properties) do
-      keys[#keys + 1] = key
-    end
-    table.sort(keys)
-    for _, key in ipairs(keys) do
-      _check_keyword_faults(spec.properties[key], path .. '.' .. key, context)
-    end
-  end
+  _each_child_descriptor(spec, path, function(child, child_path)
+    _check_keyword_faults(child, child_path, context)
+  end)
 end
 
 --- Check `pattern`, reporting a pattern the module cannot compile.
@@ -2798,13 +2809,9 @@ local function _collect_v1_keywords(spec, path, found)
       found[#found + 1] = string.format('%s.%s (%s)', path, key, V1_KEYWORDS[key])
     end
   end
-  if type(spec.properties) == 'table' then
-    for name, property in pairs(spec.properties) do
-      _collect_v1_keywords(property, path .. '.properties.' .. tostring(name), found)
-    end
-  end
-  _collect_v1_keywords(spec.items, path .. '.items', found)
-  _collect_v1_keywords(spec.additionalProperties, path .. '.additionalProperties', found)
+  _each_child_descriptor(spec, path, function(child, child_path)
+    _collect_v1_keywords(child, child_path, found)
+  end)
 end
 
 --- Collect the v1 keywords of every descriptor map in a loaded schema.

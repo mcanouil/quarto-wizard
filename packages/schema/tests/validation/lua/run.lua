@@ -3249,7 +3249,7 @@ cells:
   assert_contains(message, 'options.size.min (use "minimum")')
   assert_contains(message, 'options.label.pattern-exact (write ^...$ in "pattern")')
   assert_contains(message, 'options.label.max-length (use "maxLength")')
-  assert_contains(message, 'options.box.properties.inner.enum-case-insensitive (use "enumCaseInsensitive")')
+  assert_contains(message, 'options.box.inner.enum-case-insensitive (use "enumCaseInsensitive")')
   assert_contains(message, 'shortcodes.demo.arguments[1].max (use "maximum")')
   assert_contains(message, 'cells.typst.options.dpi.min-items (use "minItems")')
 end)
