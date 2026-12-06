@@ -90,6 +90,9 @@ export class QuartoExtensionTreeDataProvider implements vscode.TreeDataProvider<
 	// The update check in flight, with the installed extensions it started from
 	private pendingCheck: { extensions: string; result: Promise<number> } | null = null;
 
+	// The one check that waits for the check in flight
+	private queuedCheck: Promise<number> | null = null;
+
 	private lastCheck: { projectDirs: string[]; result: UpdateCheckResult } | undefined;
 
 	private readonly visibilityListener: vscode.Disposable;
@@ -645,20 +648,44 @@ export class QuartoExtensionTreeDataProvider implements vscode.TreeDataProvider<
 	 */
 	checkUpdate(context: vscode.ExtensionContext, view?: vscode.TreeView<TreeItemType>, silent = true): Promise<number> {
 		// A check in flight that started with the same extensions answers this call too, so
-		// overlapping triggers run one GitHub check. After an install or an update the
-		// extensions differ, and a new check starts once the one in flight ends.
+		// overlapping triggers run one GitHub check. A call after the extensions changed waits
+		// for one trailing check, which all such calls share and which reads the extensions
+		// when it starts, so an Update All loop ends with a single new check.
 		const extensions = this.installedExtensionsKey();
-		if (this.pendingCheck?.extensions === extensions) {
-			return this.pendingCheck.result;
+		const inFlight = this.pendingCheck;
+		if (inFlight?.extensions === extensions) {
+			return inFlight.result;
 		}
-		const previous = this.pendingCheck?.result.catch(() => undefined);
-		const result = (previous ?? Promise.resolve())
-			.then(() => this.runUpdateCheck(context, view, silent))
-			.finally(() => {
-				if (this.pendingCheck?.result === result) {
-					this.pendingCheck = null;
-				}
+		if (this.queuedCheck) {
+			return this.queuedCheck;
+		}
+		if (!inFlight) {
+			return this.startUpdateCheck(extensions, context, view, silent);
+		}
+		const queued = inFlight.result
+			.catch(() => undefined)
+			.then(() => {
+				this.queuedCheck = null;
+				const current = this.installedExtensionsKey();
+				return current === inFlight.extensions
+					? inFlight.result
+					: this.startUpdateCheck(current, context, view, silent);
 			});
+		this.queuedCheck = queued;
+		return queued;
+	}
+
+	private startUpdateCheck(
+		extensions: string,
+		context: vscode.ExtensionContext,
+		view: vscode.TreeView<TreeItemType> | undefined,
+		silent: boolean,
+	): Promise<number> {
+		const result = this.runUpdateCheck(context, view, silent).finally(() => {
+			if (this.pendingCheck?.result === result) {
+				this.pendingCheck = null;
+			}
+		});
 		this.pendingCheck = { extensions, result };
 		return result;
 	}

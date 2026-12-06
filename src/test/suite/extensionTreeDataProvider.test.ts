@@ -583,10 +583,12 @@ suite("Extension Tree Data Provider Test Suite", () => {
 		});
 
 		/**
-		 * Runs one check alone, then two overlapping checks, and returns the requests of each part.
-		 * `between` runs after the first of the two overlapping checks starts.
+		 * Runs one check alone, then one check that `during` overlaps with more checks, and returns
+		 * the requests of each part. `during` gets a function that asks for one more check.
 		 */
-		async function overlappingChecks(between: (provider: QuartoExtensionTreeDataProvider) => void): Promise<{
+		async function overlappingChecks(
+			during: (provider: QuartoExtensionTreeDataProvider, ask: () => void) => void,
+		): Promise<{
 			alone: number;
 			overlapping: number;
 		}> {
@@ -612,28 +614,44 @@ suite("Extension Tree Data Provider Test Suite", () => {
 			const alone = requests;
 			requests = 0;
 
-			const first = provider.checkUpdate(context);
-			between(provider);
-			await Promise.all([first, provider.checkUpdate(context)]);
+			const checks = [provider.checkUpdate(context)];
+			during(provider, () => checks.push(provider.checkUpdate(context)));
+			await Promise.all(checks);
 
 			assert.ok(alone > 0);
 			return { alone, overlapping: requests };
 		}
 
 		test("checks asked together with the same extensions share one check", async () => {
-			const { alone, overlapping } = await overlappingChecks(() => undefined);
+			const { alone, overlapping } = await overlappingChecks((_provider, ask) => ask());
 
 			assert.strictEqual(overlapping, alone);
 		});
 
+		function install(provider: QuartoExtensionTreeDataProvider, version: string): void {
+			const cache = (provider as unknown as { cache: Record<string, FolderCache> }).cache[TREE_COMMANDS_ROOT];
+			const [id, extension] = Object.entries(cache.extensions)[0];
+			cache.extensions = {
+				...cache.extensions,
+				[id]: { ...extension, manifest: { ...extension.manifest, version } },
+			};
+		}
+
 		test("a check asked after an install, while another runs, starts a new check after it", async () => {
-			const { alone, overlapping } = await overlappingChecks((provider) => {
-				const cache = (provider as unknown as { cache: Record<string, FolderCache> }).cache[TREE_COMMANDS_ROOT];
-				const [id, extension] = Object.entries(cache.extensions)[0];
-				cache.extensions = {
-					...cache.extensions,
-					[id]: { ...extension, manifest: { ...extension.manifest, version: "9.9.9" } },
-				};
+			const { alone, overlapping } = await overlappingChecks((provider, ask) => {
+				install(provider, "9.9.9");
+				ask();
+			});
+
+			assert.strictEqual(overlapping, 2 * alone);
+		});
+
+		test("checks asked after several installs, while another runs, share one new check", async () => {
+			const { alone, overlapping } = await overlappingChecks((provider, ask) => {
+				for (const version of ["7.0.0", "8.0.0", "9.0.0"]) {
+					install(provider, version);
+					ask();
+				}
 			});
 
 			assert.strictEqual(overlapping, 2 * alone);
