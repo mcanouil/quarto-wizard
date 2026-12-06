@@ -679,6 +679,21 @@ function getDocumentedCommands(pkg) {
 }
 
 /**
+ * Fail when a contributed command is in no command group, so a new command
+ * cannot be left out of the commands reference.
+ * @param {Map<string, object>} commands - Map of command ID to command object.
+ */
+function assertEveryCommandIsGrouped(commands) {
+	const grouped = new Set(commandGroups.flatMap((group) => group.commands));
+	const missing = [...commands.keys()].filter((id) => !grouped.has(id));
+	if (missing.length > 0) {
+		throw new Error(
+			`Contributed commands in no group of "commandGroups" in scripts/docs-config.json: ${missing.join(", ")}. Add each one to a group.`,
+		);
+	}
+}
+
+/**
  * Generate a description for a command.
  * @param {object} cmd - Command object from package.json.
  * @returns {string} Generated description.
@@ -726,6 +741,7 @@ function generateEnumDescription(value, defaultValue, description) {
  */
 function generateCommandsPage(pkg) {
 	const commands = getDocumentedCommands(pkg);
+	assertEveryCommandIsGrouped(commands);
 
 	// Generate command sections
 	const sectionLines = [];

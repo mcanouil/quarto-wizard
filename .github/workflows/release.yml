@@ -108,6 +108,37 @@ jobs:
           # nothing, so the log says which reading applies.
           echo "::notice::No '## Unreleased' heading, so this run republishes the current version. A bump was expected if that is not what you asked for."
 
+      # `npm version` also takes a pre-release such as `4.0.0-rc.1`, the
+      # keywords `prerelease` and `premajor`, and a version lower than the
+      # current one. A pre-release here is the `type` input, which publishes a
+      # plain version number, so none of those is a release. A refused input
+      # stops this job before the toolchain is set up, and after `verify`,
+      # because the comparison needs the checkout. An accepted one fails at
+      # the Marketplace, after npm has published a version that cannot be
+      # taken back.
+      - name: Check the version input
+        if: ${{ steps.check_unreleased.outputs.UNRELEASED_FOUND == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! [[ "${BUMP_VERSION}" =~ ^(patch|minor|major|[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "::error::The version input must be patch, minor, major or MAJOR.MINOR.PATCH. Read: ${BUMP_VERSION}"
+            exit 1
+          fi
+          CURRENT=$(jq -r .version package.json)
+          if ! [[ "${CURRENT}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error file=package.json::The current version is not MAJOR.MINOR.PATCH. Read: ${CURRENT}"
+            exit 1
+          fi
+          case "${BUMP_VERSION}" in
+            patch | minor | major) exit 0 ;;
+          esac
+          if [ "${BUMP_VERSION}" = "${CURRENT}" ] ||
+            [ "$(printf '%s\n%s\n' "${CURRENT}" "${BUMP_VERSION}" | sort -V | head -n 1)" = "${BUMP_VERSION}" ]; then
+            echo "::error::The version input ${BUMP_VERSION} is not higher than the current version ${CURRENT}."
+            exit 1
+          fi
+
       # Quarto renders the documentation and Node runs the bump. A release
       # with nothing to bump does neither, so both sit behind the check above.
       - name: Set up Quarto CLI
@@ -251,8 +282,8 @@ jobs:
             $0 ~ version {flag=1; next}
             /^## / && flag {flag=0}
             flag
-          ' CHANGELOG.md >"CHANGELOG-${VERSION}.md"
-          echo "CHANGELOG=CHANGELOG-${VERSION}.md" >> "${GITHUB_ENV}"
+          ' CHANGELOG.md >"${RUNNER_TEMP}/CHANGELOG-${VERSION}.md"
+          echo "CHANGELOG=${RUNNER_TEMP}/CHANGELOG-${VERSION}.md" >> "${GITHUB_ENV}"
 
       - name: Append installation instructions to changelog
         env:
@@ -348,7 +379,16 @@ jobs:
             quarto-wizard-schema-${{ env.VERSION }}.tgz
             quarto-wizard-snippets-${{ env.VERSION }}.tgz
             quarto-wizard-${{ env.VERSION }}.tgz
-            CHANGELOG-${{ env.VERSION }}.md
+          if-no-files-found: error
+          retention-days: 30
+
+      # Kept apart from the bundle and written outside the checkout, so the
+      # Marketplace package never carries it.
+      - name: Upload release notes
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/CHANGELOG-${{ env.VERSION }}.md
           if-no-files-found: error
           retention-days: 30
 
@@ -379,6 +419,12 @@ jobs:
         with:
           name: release-bundle
 
+      - name: Download release notes
+        uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}
+
       # Drafted here, and published only once every store has taken the
       # version. This repository publishes immutable releases: a published one
       # cannot take an asset, lose one, or give its tag back, and the tag name
@@ -392,7 +438,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           TYPE: ${{ github.event.inputs.type }}
-          CHANGELOG: CHANGELOG-${{ env.VERSION }}.md
+          CHANGELOG: ${{ runner.temp }}/CHANGELOG-${{ env.VERSION }}.md
         shell: bash
         run: |
           set -euo pipefail

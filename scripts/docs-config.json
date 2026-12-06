@@ -109,11 +109,14 @@
 			"commands": [
 				"quartoWizard.extensionsInstalled.refresh",
 				"quartoWizard.extensionsInstalled.update",
+				"quartoWizard.extensionsInstalled.reinstall",
+				"quartoWizard.extensionsInstalled.changeUpdateSource",
 				"quartoWizard.extensionsInstalled.updateAll",
 				"quartoWizard.extensionsInstalled.remove",
 				"quartoWizard.extensionsInstalled.removeMultiple",
 				"quartoWizard.extensionsInstalled.openSource",
 				"quartoWizard.extensionsInstalled.revealInExplorer",
+				"quartoWizard.extensionsInstalled.insertSnippet",
 				"quartoWizard.extensionsInstalled.hideProject",
 				"quartoWizard.detectedProjects.select",
 				"quartoWizard.detectedProjects.saveToSettings"
