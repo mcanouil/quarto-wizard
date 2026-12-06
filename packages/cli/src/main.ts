@@ -112,7 +112,7 @@ export async function run(argv: string[], io: CliIO, handlers: Partial<CommandHa
 		.option("--no-color", "turn colour off")
 		.option("-q, --quiet", "print no progress")
 		.option("--verbose", "print more detail")
-		.version(versionLine(io), "-v, --version", "print the version")
+		.version(versionLine(io), "-V, --version", "print the version")
 		.helpOption("-h, --help", "show help")
 		.showSuggestionAfterError(true)
 		.exitOverride()
