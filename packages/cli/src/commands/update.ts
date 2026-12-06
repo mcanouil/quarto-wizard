@@ -21,22 +21,31 @@ import {
 	type UpdateCheckOptions,
 	type UpdateCheckResult,
 	type UpdateInfo,
+	type ValidateQuartoVersionCallback,
 } from "@quarto-wizard/core";
 import { loadProject, loadSettings } from "../config/settings";
 import { resolveToken } from "../config/token";
 import { cancelled, CliError, errorMessage, InputNeededError } from "../errors";
 import { ExitCode } from "../exitCodes";
 import type { CommandContext, CommandHandler } from "../main";
+import type { CliIO } from "../io";
 import { findProjects } from "../projects";
+import { createQuartoDetector, createQuartoVersionCheck } from "../quarto";
 import { registryOptions } from "../registry";
 
 export interface UpdateDeps {
 	checkForUpdates: typeof checkForUpdates;
 	applyUpdates: typeof applyUpdates;
 	fetchRegistry: typeof fetchRegistry;
+	detectQuarto: (io: CliIO) => () => Promise<string | null>;
 }
 
-const defaultDeps: UpdateDeps = { checkForUpdates, applyUpdates, fetchRegistry };
+const defaultDeps: UpdateDeps = {
+	checkForUpdates,
+	applyUpdates,
+	fetchRegistry,
+	detectQuarto: (io) => createQuartoDetector(io),
+};
 
 interface UpdateFlags {
 	recursive: boolean;
@@ -45,6 +54,7 @@ interface UpdateFlags {
 	source?: string;
 	refresh: boolean;
 	verbose: boolean;
+	ignoreQuartoVersion: boolean;
 }
 
 interface FailureItem {
@@ -104,6 +114,7 @@ function readFlags(options: Record<string, unknown>): UpdateFlags {
 		source: typeof options.source === "string" ? options.source : undefined,
 		refresh: options.refresh === true,
 		verbose: options.verbose === true,
+		ignoreQuartoVersion: options.ignoreQuartoVersion === true,
 	};
 }
 
@@ -194,6 +205,9 @@ const POLICY_REASONS: Record<string, string> = {
 function skippedText(item: SkippedItem, strategy: string): string {
 	if (item.reason === "strategy") {
 		return `the update strategy is ${strategy}`;
+	}
+	if (item.reason === "quarto-version") {
+		return "Quarto does not satisfy quarto-required";
 	}
 	if (item.reason === "local-edits") {
 		const files = (item.edits ?? []).map((edit) => `${edit.path} (${edit.change})`).join(", ");
@@ -466,11 +480,34 @@ export function createUpdateCommand(overrides: Partial<UpdateDeps> = {}): Comman
 		}
 
 		if (!flags.dryRun) {
+			// applyUpdates records an error of the callback as a failed update, so a missing answer skips the update
+			// and stops the run once the project is done.
+			let inputNeeded: InputNeededError | undefined;
+			const checkQuarto = createQuartoVersionCheck({
+				detectQuarto: deps.detectQuarto(io),
+				output,
+				decider,
+				interactive,
+				ignore: flags.ignoreQuartoVersion,
+				action: "Update",
+			});
+			const validateQuartoVersion: ValidateQuartoVersionCallback = async (required, manifest) => {
+				try {
+					return await checkQuarto(required, manifest);
+				} catch (error) {
+					if (error instanceof InputNeededError) {
+						inputNeeded ??= error;
+						return false;
+					}
+					throw error;
+				}
+			};
 			for (const run of toApply) {
 				let lastPhase: string | undefined;
 				const result = await deps.applyUpdates(run.kept, {
 					...checkOptions,
 					projectDirs: [run.report.dir],
+					validateQuartoVersion,
 					onProgress: ({ extension, phase, message }) => {
 						const key = `${extension} ${phase}`;
 						if (key !== lastPhase) {
@@ -494,6 +531,9 @@ export function createUpdateCommand(overrides: Partial<UpdateDeps> = {}): Comman
 					id: formatExtensionId(extension.id),
 					error,
 				}));
+				if (inputNeeded) {
+					throw inputNeeded;
+				}
 				if (io.interrupt.signal.aborted) {
 					output.warn("Interrupted. The report lists the updates written before the stop.");
 					break;

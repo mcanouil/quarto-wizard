@@ -618,6 +618,24 @@ describe("install with multiple extensions", () => {
 		expect(fs.existsSync(path.join(projectDir, "_extensions"))).toBe(false);
 	});
 
+	it("checks quarto-required for every selected extension, not only the first", async () => {
+		const { install, parseInstallSource } = await import("../../src/operations/install.js");
+		const manifest = path.join(sourceDir, "_extensions", "testowner", "ext2", "_extension.yml");
+		fs.appendFileSync(manifest, "quarto-required: '>=99.0.0'\n");
+		const validateQuartoVersion = vi.fn(async () => false);
+
+		const result = await install(parseInstallSource(sourceDir), {
+			projectDir,
+			selectExtension: async (found) => found,
+			validateQuartoVersion,
+		});
+
+		expect(validateQuartoVersion).toHaveBeenCalledTimes(1);
+		expect(validateQuartoVersion).toHaveBeenCalledWith(">=99.0.0", expect.objectContaining({ title: "Extension 2" }));
+		expect(result.cancelled).toBe(true);
+		expect(fs.existsSync(path.join(projectDir, "_extensions"))).toBe(false);
+	});
+
 	it("extensionIds keeps the listed extensions and never asks", async () => {
 		const { install, parseInstallSource } = await import("../../src/operations/install.js");
 		const selectExtension = vi.fn();

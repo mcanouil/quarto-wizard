@@ -2381,6 +2381,26 @@ describe("applyUpdates", () => {
 			expect(result.failed).toEqual([]);
 		});
 
+		it("asks validateQuartoVersion, and a refusal skips that update and continues the others", async () => {
+			const { source, projectDir } = localSource(["x", "y"]);
+			fs.appendFileSync(
+				path.join(source, "_extensions", "quarto-ext", "x", "_extension.yml"),
+				"quarto-required: '>=99.0.0'\n",
+			);
+			const validateQuartoVersion = vi.fn(async () => false);
+			const updates = [
+				{ ...updateOf("x", source), projectDir },
+				{ ...updateOf("y", source), projectDir },
+			];
+
+			const result = await applyUpdates(updates, { projectDirs: [], validateQuartoVersion });
+
+			expect(validateQuartoVersion).toHaveBeenCalledWith(">=99.0.0", expect.objectContaining({ title: "x" }));
+			expect(result.skipped).toEqual([{ extension: updates[0].extension, reason: "quarto-version" }]);
+			expect(result.updated.map((each) => each.extension.id.name)).toEqual(["y"]);
+			expect(installedNames(projectDir)).toEqual(["y"]);
+		});
+
 		it("fails one update when its extension left the source and continues the others", async () => {
 			const { source, projectDir } = localSource(["x", "y"]);
 			const updates = [

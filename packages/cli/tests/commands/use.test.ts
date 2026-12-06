@@ -257,6 +257,36 @@ describe("use template", () => {
 	});
 });
 
+describe("use template: Quarto check", () => {
+	it("a mismatch without a TTY exits 3, names --ignore-quarto-version and writes nothing", async () => {
+		const quarto = vi.fn(async () => "1.4.0");
+		const fake = pipe();
+		const args = ["use", "template", "../sources/needs-quarto", "--all-files"];
+		expect(await run(args, fake.io, handlers({ detectQuarto: () => quarto }))).toBe(ExitCode.InputNeeded);
+		expect(fake.stderr()).toContain("--ignore-quarto-version");
+		expect(exists("_extensions")).toBe(false);
+	});
+
+	it("--ignore-quarto-version installs and never runs quarto", async () => {
+		const quarto = vi.fn(async () => "1.4.0");
+		const args = ["use", "template", "../sources/needs-quarto", "--all-files", "--ignore-quarto-version"];
+		expect(await run(args, pipe().io, handlers({ detectQuarto: () => quarto }))).toBe(0);
+		expect(quarto).not.toHaveBeenCalled();
+		expect(exists("_extensions", "acme", "modern", "_extension.yml")).toBe(true);
+	});
+
+	it("a refusal in a terminal cancels and writes nothing", async () => {
+		vi.mocked(confirm).mockResolvedValueOnce(false);
+		vi.mocked(checkbox).mockResolvedValue([] as never);
+		const quarto = vi.fn(async () => "1.4.0");
+		const fake = terminal();
+		const args = ["use", "template", "../sources/needs-quarto", "--all-files"];
+		expect(await run(args, fake.io, handlers({ detectQuarto: () => quarto }))).toBe(ExitCode.Error);
+		expect(vi.mocked(confirm).mock.calls[0][0].message).toContain(">=1.5.0");
+		expect(exists("_extensions")).toBe(false);
+	});
+});
+
 describe("use brand", () => {
 	it("copies the brand files", async () => {
 		const fake = pipe();

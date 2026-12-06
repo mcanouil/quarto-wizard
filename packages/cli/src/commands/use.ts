@@ -18,7 +18,9 @@ import { resolveToken } from "../config/token";
 import { cancelled, CliError, InputNeededError, toCliError } from "../errors";
 import { ExitCode } from "../exitCodes";
 import type { CommandContext, CommandHandler } from "../main";
+import type { CliIO } from "../io";
 import { confirmLocalEdits } from "../localEdits";
+import { createQuartoDetector, createQuartoVersionCheck } from "../quarto";
 import { registryOptions } from "../registry";
 import { ensureTrusted } from "../trustGate";
 import { absoluteLocalSource } from "./install";
@@ -26,9 +28,10 @@ import { absoluteLocalSource } from "./install";
 export interface UseDeps {
 	use: typeof use;
 	useBrand: typeof useBrand;
+	detectQuarto: (io: CliIO) => () => Promise<string | null>;
 }
 
-const defaultDeps: UseDeps = { use, useBrand };
+const defaultDeps: UseDeps = { use, useBrand, detectQuarto: (io) => createQuartoDetector(io) };
 
 interface PreparedSource {
 	input: string;
@@ -132,6 +135,14 @@ export function createUseTemplateCommand(overrides: Partial<UseDeps> = {}): Comm
 			confirmLocalEdits: confirmLocalEdits({ decider, interactive, output }, "Template copy cancelled."),
 			targetSubdir: into,
 			selectExtension: async (found) => found,
+			validateQuartoVersion: createQuartoVersionCheck({
+				detectQuarto: deps.detectQuarto(ctx.io),
+				output,
+				decider,
+				interactive,
+				ignore: ctx.options.ignoreQuartoVersion === true,
+				action: "Install",
+			}),
 			sourceType: prepared.fromRegistry ? "registry" : undefined,
 			onProgress: progress(ctx),
 		};

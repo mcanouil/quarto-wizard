@@ -41,6 +41,7 @@ An `extension` entry names an extension that the check could not reach before it
 Its `directory` is set when the manifest of the extension cannot be read.
 A field that does not apply is `null`.
 A skipped extension with local changes has the reason `local-edits` and lists its `edits`.
+A skipped extension whose `quarto-required` you refused has the reason `quarto-version`.
 
 If a command fails, stdout stays empty and stderr holds one JSON object:
 

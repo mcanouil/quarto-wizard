@@ -188,7 +188,7 @@ export interface InstallOptions extends RegistryOptions {
 	confirmOverwrite?: ConfirmOverwriteCallback;
 	/**
 	 * Callback for validating Quarto version requirement.
-	 * Called when the manifest specifies a quartoRequired field.
+	 * Called before anything is written, once for each selected extension whose manifest specifies a quartoRequired field.
 	 * Return true to proceed, false to cancel.
 	 */
 	validateQuartoVersion?: ValidateQuartoVersionCallback;
@@ -583,30 +583,25 @@ export async function install(source: InstallSource, options: InstallOptions): P
 			throw new ExtensionError("Failed to read extension manifest");
 		}
 
-		// Validate Quarto version requirement if callback provided
-		const quartoRequired = manifestResult.manifest.quartoRequired;
-		if (quartoRequired && options.validateQuartoVersion) {
-			const proceed = await options.validateQuartoVersion(quartoRequired, manifestResult.manifest);
-			if (!proceed) {
-				// User cancelled due to version mismatch
-				const manifestPath = path.join(
-					getExtensionInstallPath(projectDir, selectedExtensions[0].id),
-					manifestResult.filename,
-				);
-				return {
-					success: false,
-					cancelled: true,
-					extension: {
-						id: selectedExtensions[0].id,
-						manifest: manifestResult.manifest,
-						manifestPath,
-						directory: getExtensionInstallPath(projectDir, selectedExtensions[0].id),
-						...NO_SOURCE_RECORD,
-					},
-					filesCreated: [],
-					source: recordData.source,
-				};
-			}
+		if (!(await confirmQuartoRequirements(selectedExtensions, options.validateQuartoVersion))) {
+			// User cancelled due to version mismatch
+			const manifestPath = path.join(
+				getExtensionInstallPath(projectDir, selectedExtensions[0].id),
+				manifestResult.filename,
+			);
+			return {
+				success: false,
+				cancelled: true,
+				extension: {
+					id: selectedExtensions[0].id,
+					manifest: manifestResult.manifest,
+					manifestPath,
+					directory: getExtensionInstallPath(projectDir, selectedExtensions[0].id),
+					...NO_SOURCE_RECORD,
+				},
+				filesCreated: [],
+				source: recordData.source,
+			};
 		}
 
 		onProgress?.({ phase: "installing", message: dryRun ? "Checking installation..." : "Installing extension..." });
@@ -773,6 +768,29 @@ export async function selectExtensionsFromSource(
 		return selected;
 	}
 	return allExtensions.length === 1 ? allExtensions : [allExtensions[0]];
+}
+
+/**
+ * Ask `validateQuartoVersion` about each extension whose manifest has `quarto-required`.
+ *
+ * @param extensions - The extensions to install
+ * @param validateQuartoVersion - Callback that accepts or refuses one requirement; without it, every requirement passes
+ * @returns False as soon as the callback refuses a requirement, true otherwise
+ */
+export async function confirmQuartoRequirements(
+	extensions: readonly DiscoveredExtension[],
+	validateQuartoVersion?: ValidateQuartoVersionCallback,
+): Promise<boolean> {
+	if (!validateQuartoVersion) {
+		return true;
+	}
+	for (const extension of extensions) {
+		const manifest = readManifest(extension.path)?.manifest;
+		if (manifest?.quartoRequired && !(await validateQuartoVersion(manifest.quartoRequired, manifest))) {
+			return false;
+		}
+	}
+	return true;
 }
 
 /**

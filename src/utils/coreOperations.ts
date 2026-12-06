@@ -724,6 +724,7 @@ export async function useQuartoExtension(
 			selectExtension: wrapWithCancellation(showExtensionSelectionQuickPick, cancellationToken, null),
 			confirmExtensionOverwrite: showExtensionOverwriteConfirmation,
 			confirmLocalEdits: createConfirmLocalEditsCallback(prefix, cancellationToken),
+			validateQuartoVersion: createValidateQuartoVersionCallback(prefix),
 			auth: authConfig,
 			sourceType,
 			track: configuredInstallTrack(workspaceFolder),

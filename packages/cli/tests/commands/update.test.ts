@@ -111,6 +111,8 @@ function fakeCheck(latest: Record<string, string>, extra: Extra = {}) {
 interface ApplyBehaviour {
 	fail?: string[];
 	edited?: string[];
+	/** Extensions whose new manifest has quarto-required >=99.0.0, checked as core does. */
+	needsQuarto?: string[];
 	before?: (options: UpdateOptions) => void;
 }
 
@@ -123,6 +125,14 @@ function fakeApply(behaviour: ApplyBehaviour = {}) {
 			const id = formatExtensionId(update.extension.id);
 			if (behaviour.fail?.includes(id)) {
 				result.failed.push({ extension: update.extension, error: "download failed" });
+				continue;
+			}
+			if (
+				behaviour.needsQuarto?.includes(id) &&
+				options.validateQuartoVersion &&
+				!(await options.validateQuartoVersion(">=99.0.0", update.extension.manifest))
+			) {
+				result.skipped.push({ extension: update.extension, reason: "quarto-version" });
 				continue;
 			}
 			if (behaviour.edited?.includes(id)) {
@@ -246,6 +256,44 @@ describe("update: which projects", () => {
 		const fake = pipe();
 		expect(await run(["update"], fake.io, command({ checkForUpdates: fakeCheck({}) }))).toBe(ExitCode.Error);
 		expect(fake.stderr()).toContain("No installed extensions");
+	});
+});
+
+describe("update: Quarto check", () => {
+	function setup() {
+		writeExtension(project, "acme/top", "1.0.0", "acme/quarto-top@v1.0.0");
+		const quarto = vi.fn(async () => "1.4.0");
+		const deps = {
+			checkForUpdates: fakeCheck({ "acme/top": "1.1.0" }),
+			applyUpdates: fakeApply({ needsQuarto: ["acme/top"] }),
+			detectQuarto: () => quarto,
+		};
+		return { quarto, deps };
+	}
+
+	it("a mismatch without a TTY exits 3, names --ignore-quarto-version and writes nothing", async () => {
+		const { deps } = setup();
+		const fake = pipe();
+		expect(await run(["update", "--yes"], fake.io, command(deps))).toBe(ExitCode.InputNeeded);
+		expect(fake.stderr()).toContain("--ignore-quarto-version");
+		expect(manifestVersion(project, "acme/top")).toBe("1.0.0");
+	});
+
+	it("--ignore-quarto-version updates and never runs quarto", async () => {
+		const { quarto, deps } = setup();
+		expect(await run(["update", "--yes", "--ignore-quarto-version"], pipe().io, command(deps))).toBe(0);
+		expect(quarto).not.toHaveBeenCalled();
+		expect(manifestVersion(project, "acme/top")).toBe("1.1.0");
+	});
+
+	it("asks in a terminal, and a refusal skips the update", async () => {
+		const { deps } = setup();
+		vi.mocked(confirm).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+		const fake = terminal();
+		expect(await run(["update"], fake.io, command(deps))).toBe(0);
+		expect(vi.mocked(confirm).mock.calls[1][0].message).toContain(">=99.0.0");
+		expect(fake.stdout()).toContain("acme/top skipped: Quarto does not satisfy quarto-required");
+		expect(manifestVersion(project, "acme/top")).toBe("1.0.0");
 	});
 });
 

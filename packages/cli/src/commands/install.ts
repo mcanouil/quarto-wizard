@@ -17,7 +17,6 @@ import {
 	type InstallSource,
 	type InstallTrack,
 } from "@quarto-wizard/core";
-import * as semver from "semver";
 import { userConfigDir } from "../config/paths";
 import { loadSettings } from "../config/settings";
 import { resolveToken } from "../config/token";
@@ -25,7 +24,7 @@ import { cancelled, CliError, errorMessage, InputNeededError, toCliError } from 
 import { ExitCode } from "../exitCodes";
 import type { CliIO } from "../io";
 import type { CommandContext, CommandHandler } from "../main";
-import { createQuartoDetector } from "../quarto";
+import { createQuartoDetector, createQuartoVersionCheck } from "../quarto";
 import { registryOptions } from "../registry";
 import { confirmLocalEdits } from "../localEdits";
 import { ensureTrusted } from "../trustGate";
@@ -225,36 +224,14 @@ export function createInstallCommand(overrides: Partial<InstallDeps> = {}): Comm
 			return auth;
 		};
 
-		const detectQuarto = deps.detectQuarto(io);
-		let warnedNoQuarto = false;
-		const validateQuartoVersion = async (required: string): Promise<boolean> => {
-			if (flags.ignoreQuartoVersion) {
-				return true;
-			}
-			const found = await detectQuarto();
-			if (found === null) {
-				if (!warnedNoQuarto) {
-					output.warn("Quarto was not found, so the check of quarto-required was skipped.");
-					warnedNoQuarto = true;
-				}
-				return true;
-			}
-			const version = semver.coerce(found)?.version;
-			if (!version || !semver.validRange(required)) {
-				output.warn(`Cannot compare Quarto ${found} with quarto-required "${required}", so the check was skipped.`);
-				return true;
-			}
-			if (semver.satisfies(version, required)) {
-				return true;
-			}
-			if (!interactive) {
-				throw new InputNeededError(`Installing for Quarto ${required} (found ${found})`, "--ignore-quarto-version");
-			}
-			return decider.confirm(
-				`This extension needs Quarto ${required}, and Quarto ${found} is installed. Install it anyway?`,
-				"--ignore-quarto-version",
-			);
-		};
+		const validateQuartoVersion = createQuartoVersionCheck({
+			detectQuarto: deps.detectQuarto(io),
+			output,
+			decider,
+			interactive,
+			ignore: flags.ignoreQuartoVersion,
+			action: "Install",
+		});
 
 		const selectExtension = async (found: DiscoveredExtension[]): Promise<DiscoveredExtension[] | null> => {
 			if (flags.all) {
