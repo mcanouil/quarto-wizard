@@ -305,8 +305,8 @@ attributes:
   Header:
     toc-depth:
       type: number
-      min: 1
-      max: 6
+      minimum: 1
+      maximum: 6
       description: "Override table-of-contents depth for this heading."
   CodeBlock:
     filename:
@@ -347,7 +347,7 @@ cells:
     options:
       dpi:
         type: integer
-        min: 72
+        minimum: 72
         description: "Resolution of the rendered image."
       layout:
         type: string
@@ -608,8 +608,8 @@ options:
     description: "Enable or disable the extension."
   threshold:
     type: number
-    min: 0
-    max: 1
+    minimum: 0
+    maximum: 1
     default: 0.5
     description: "Detection threshold value."
 ```
@@ -699,7 +699,7 @@ cells:
     options:
       dpi:
         type: integer
-        min: 72
+        minimum: 72
         description: "Resolution of the rendered image."
       transparent:
         type: boolean
@@ -727,7 +727,7 @@ options:
     type: string
     default: ""
     enum: ["", sm, lg, xl]
-    enum-case-insensitive: true
+    enumCaseInsensitive: true
     description: "Default modal dialog size."
   fade:
     type: boolean
@@ -756,7 +756,7 @@ attributes:
     size:
       type: string
       enum: ["", sm, lg, xl]
-      enum-case-insensitive: true
+      enumCaseInsensitive: true
       description: "Modal dialog size override."
     fade:
       type: boolean
