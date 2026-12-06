@@ -90,6 +90,7 @@
 - fix: Check the shape of the extension registry when it is downloaded, and use the cached registry when it is malformed. Before, an entry without a title or an owner was cached and made every search fail until the cache expired.
 - fix: Ignore a `.DS_Store`, `Thumbs.db` or `desktop.ini` file that the operating system adds to an installed extension, so Update no longer skips the extension for local changes.
 - fix: Name an extension whose manifest is at the root of its repository or archive after the repository, or after the archive folder without its version, so each version installs into the same folder. Before, the folder took the name of the archive wrapper, such as `repo-v1.0.0`.
+- fix: Copy the logos and fonts of a brand extension from the folder of its brand file, as Quarto reads them, and report each referenced file that does not exist. Before, a brand file in a subfolder lost its assets without a message.
 
 ### Documentation
 
