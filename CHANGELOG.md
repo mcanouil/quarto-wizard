@@ -91,6 +91,7 @@
 - fix: Send the custom `httpHeaders` of `@quarto-wizard/core` only to the host of a URL source, and drop them on a redirect to another host. Before, they went to GitHub, the registry and every redirect target.
 - fix: Refuse a download larger than 200 MB, and a URL source that serves an HTML page or another file that is not an archive. A URL source is now read as a ZIP or TAR archive from its content, whatever its URL ends with.
 - fix: Count the real size of each ZIP entry as it is extracted, and stop it at the size and compression limits. Before, an entry that declared a false size was inflated whole in memory, so a small archive could use gigabytes of memory.
+- fix: Report a download that cannot be saved to disk as a write error, with the reason.
 
 ### Documentation
 

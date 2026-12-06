@@ -325,6 +325,8 @@ export async function downloadArchive(
 		await new Promise<void>((resolve, reject) => {
 			fileStream.on("finish", resolve);
 			fileStream.on("error", reject);
+		}).catch((error: Error) => {
+			throw new NetworkError(`Write error during download: ${error.message}`, { cause: error });
 		});
 
 		const extension = archiveExtensionOf(head);
