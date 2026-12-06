@@ -48,14 +48,18 @@ jobs:
         with:
           version: pre-release
 
+      # The latest release, and not the highest version tag. A pre-release
+      # carries a plain version tag too, and the site root renders the stable
+      # release. The release workflow marks only a stable release as latest.
       - name: Get latest tag
         if: inputs.use-main-as-release != true
         id: latest-tag
         shell: bash
         run: |
-          LATEST_TAG=$(git tag -l --sort=-v:refname '[0-9]*' | head -n 1)
+          set -euo pipefail
+          LATEST_TAG=$(gh release view --repo "${GITHUB_REPOSITORY}" --json tagName --jq '.tagName')
           if [ -z "${LATEST_TAG}" ]; then
-            echo "::error::No version tags found"
+            echo "::error::No latest release found"
             exit 1
           fi
           echo "tag=${LATEST_TAG}" >> "${GITHUB_OUTPUT}"

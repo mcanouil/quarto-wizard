@@ -915,8 +915,8 @@ jobs:
           fi
           gh release edit "${VERSION}" --draft=false --latest="${LATEST}"
 
-  # The documentation site reads the latest tag, which the publish above has
-  # just created. It is also the one step of the release that repeats freely,
+  # The documentation site reads the tag of the latest release, which the
+  # publish above has just created. It is also the one step of the release that repeats freely,
   # and `deploy.yml` carries a `workflow_dispatch` for that, so a deployment
   # that fails does not warrant holding the release in a draft.
   deploy:
