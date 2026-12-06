@@ -34,7 +34,7 @@ import {
 } from "@quarto-wizard/core";
 import { logMessage } from "./log";
 import { withAbortSignal } from "./cancellation";
-import { handleAuthError, GITHUB_SCOPES, usesEnvironmentToken, type HandleAuthErrorOptions } from "./auth";
+import { handleAuthError, GITHUB_SCOPES, type GitHubAuth, type HandleAuthErrorOptions } from "./auth";
 import { formatExtensionId, resolveLocalSourcePath } from "./extensions";
 import { getQuartoVersionInfo } from "../services/quartoVersion";
 import { validateQuartoRequirement } from "./versionValidation";
@@ -72,7 +72,7 @@ export type UseStatus = { status: "used"; result: UseResult } | { status: "cance
  * Optional parameters for {@link installQuartoExtension}.
  */
 export interface InstallOptions {
-	auth?: AuthConfig;
+	auth?: GitHubAuth;
 	sourceDisplay?: string;
 	skipOverwritePrompt?: boolean;
 	cancellationToken?: vscode.CancellationToken;
@@ -112,7 +112,7 @@ export interface InstallOptions {
 export interface UseOptions {
 	selectFiles?: FileSelectionCallback;
 	selectTargetSubdir?: SelectTargetSubdirCallback;
-	auth?: AuthConfig;
+	auth?: GitHubAuth;
 	sourceDisplay?: string;
 	cancellationToken?: vscode.CancellationToken;
 	sourceType?: SourceType;
@@ -133,7 +133,7 @@ export interface UseOptions {
  * Optional parameters for {@link useQuartoBrand}.
  */
 export interface BrandOptions {
-	auth?: AuthConfig;
+	auth?: GitHubAuth;
 	sourceDisplay?: string;
 	cancellationToken?: vscode.CancellationToken;
 	/**
@@ -220,13 +220,13 @@ async function retryWithFreshAuth<T>(
  */
 async function runWithParsedSourceAndAuthRetry<T>(
 	sourceInput: string | ParsedInstallSource,
-	initialAuth: AuthConfig | undefined,
+	initialAuth: GitHubAuth | undefined,
 	prefix: string,
 	cancellationToken: vscode.CancellationToken | undefined,
 	run: (source: ParsedInstallSource, authConfig?: AuthConfig) => Promise<T>,
 	fallbackValue: T,
 	cancelledValue: T,
-	retryFlags: Omit<HandleAuthErrorOptions, "hadAuth" | "environmentToken"> = {},
+	retryFlags: HandleAuthErrorOptions = {},
 ): Promise<T> {
 	const parse = () => (typeof sourceInput === "string" ? parseInstallSource(sourceInput) : sourceInput);
 	try {
@@ -238,15 +238,10 @@ async function runWithParsedSourceAndAuthRetry<T>(
 			return cancelledValue;
 		}
 		logMessage(`${prefix} Error: ${getErrorMessage(error)}.`, "error");
-		const flags: HandleAuthErrorOptions = {
-			...retryFlags,
-			hadAuth: Boolean(initialAuth?.githubToken),
-			environmentToken: usesEnvironmentToken(initialAuth),
-		};
 		return retryWithFreshAuth(
 			prefix,
 			error,
-			flags,
+			{ ...retryFlags, auth: initialAuth },
 			cancellationToken,
 			async (freshAuth) => run(parse(), freshAuth),
 			fallbackValue,
@@ -906,7 +901,7 @@ export async function useQuartoBrand(
 			return retryWithFreshAuth(
 				prefix,
 				error,
-				{ context, hadAuth: Boolean(auth?.githubToken), environmentToken: usesEnvironmentToken(auth) },
+				{ context, auth },
 				cancellationToken,
 				(freshAuth) => doBrand(signal, freshAuth),
 				null,

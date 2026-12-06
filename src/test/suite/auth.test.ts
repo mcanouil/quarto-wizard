@@ -18,6 +18,8 @@ interface MockLogOutputChannel {
 	debug: (message: string) => void;
 }
 
+const SIGNED_IN = { githubToken: "token", httpHeaders: [] };
+
 suite("Auth Utils Test Suite", () => {
 	let originalShowErrorMessage: typeof vscode.window.showErrorMessage;
 	let originalShowWarningMessage: typeof vscode.window.showWarningMessage;
@@ -143,8 +145,7 @@ suite("Auth Utils Test Suite", () => {
 	suite("handleAuthError", () => {
 		test("names the environment token when GitHub refuses it, and offers only Set Token", async () => {
 			await handleAuthError("test", new Error("Request failed with status 401"), {
-				hadAuth: true,
-				environmentToken: true,
+				auth: { githubToken: "expired", httpHeaders: [], tokenSource: "environment" },
 			});
 			assert.deepStrictEqual(errorMessages, [
 				"GitHub refused the token from QUARTO_WIZARD_TOKEN, GH_TOKEN or GITHUB_TOKEN. Update the variable, or set a token in Quarto Wizard, which takes precedence.",
@@ -477,14 +478,14 @@ suite("Auth Utils Test Suite", () => {
 		const rateLimit = new RateLimitError("HTTP 403: rate limit exceeded", { statusCode: 403 });
 
 		test("RateLimitError without auth shows the rate limit dialog, not the auth dialog", async () => {
-			const result = await handleAuthError("test", rateLimit, { hadAuth: false });
+			const result = await handleAuthError("test", rateLimit, {});
 			assert.strictEqual(result, false);
 			assert.deepStrictEqual(errorMessages, [RATE_LIMIT_SIGN_IN]);
 			assert.deepStrictEqual(actionItems, [["Sign In", "Set Token"]]);
 		});
 
 		test("RateLimitError with auth shows a warning only and returns false", async () => {
-			const result = await handleAuthError("test", rateLimit, { hadAuth: true });
+			const result = await handleAuthError("test", rateLimit, { auth: SIGNED_IN });
 			assert.strictEqual(result, false);
 			assert.deepStrictEqual(errorMessages, []);
 			assert.deepStrictEqual(warnings, [RATE_LIMIT_LATER]);
@@ -499,7 +500,7 @@ suite("Auth Utils Test Suite", () => {
 				scopes: ["repo"],
 			});
 			const context = makeMockContext();
-			const result = await handleAuthError("test", rateLimit, { context, hadAuth: false });
+			const result = await handleAuthError("test", rateLimit, { context });
 			assert.strictEqual(result, true);
 			assert.strictEqual(context.globalState.get(STORAGE_KEY_USE_VSCODE_GITHUB_SESSION), true);
 		});
@@ -511,19 +512,19 @@ suite("Auth Utils Test Suite", () => {
 				errorMessages.push(message);
 				return "Set Token";
 			};
-			const result = await handleAuthError("test", rateLimit, { hadAuth: false });
+			const result = await handleAuthError("test", rateLimit, {});
 			assert.strictEqual(result, false);
 			assert.deepStrictEqual(executedCommands, ["quartoWizard.setGitHubToken"]);
 		});
 
 		test("a 429 RateLimitError never opens the auth dialog", async () => {
 			const tooMany = new RateLimitError("HTTP 429: too many requests", { statusCode: 429 });
-			await handleAuthError("test", tooMany, { hadAuth: false });
+			await handleAuthError("test", tooMany, {});
 			assert.strictEqual(errorMessages[0], RATE_LIMIT_SIGN_IN);
 		});
 
 		test("RateLimitError wins over the private-repo not-found dialog", async () => {
-			await handleAuthError("test", rateLimit, { hadAuth: false, offerSessionOnNotFound: true });
+			await handleAuthError("test", rateLimit, { offerSessionOnNotFound: true });
 			assert.deepStrictEqual(errorMessages, [RATE_LIMIT_SIGN_IN]);
 		});
 
@@ -653,35 +654,33 @@ suite("Auth Utils Test Suite", () => {
 		// (offerSessionOnNotFound: true) when the failing attempt used no auth.
 		const PRIVATE_REPO_MESSAGE = "Repository not found. If it is private, sign in to GitHub to access it.";
 
-		test("should show private-repo dialog for RepositoryNotFoundError when offerSessionOnNotFound and !hadAuth", async () => {
+		test("should show private-repo dialog for RepositoryNotFoundError when offerSessionOnNotFound and the attempt had no token", async () => {
 			const context = makeMockContext();
 			await handleAuthError("test", new RepositoryNotFoundError("Repository not found: owner/repo"), {
 				context,
 				offerSessionOnNotFound: true,
-				hadAuth: false,
 			});
 			assert.strictEqual(errorMessages.length, 1);
 			assert.strictEqual(errorMessages[0], PRIVATE_REPO_MESSAGE);
 			assert.deepStrictEqual(actionItems[0], ["Sign In", "Set Token"]);
 		});
 
-		test("should show private-repo dialog for NetworkError statusCode 404 when offerSessionOnNotFound and !hadAuth", async () => {
+		test("should show private-repo dialog for NetworkError statusCode 404 when offerSessionOnNotFound and the attempt had no token", async () => {
 			const context = makeMockContext();
 			await handleAuthError("test", new NetworkError("Failed to download: HTTP 404", { statusCode: 404 }), {
 				context,
 				offerSessionOnNotFound: true,
-				hadAuth: false,
 			});
 			assert.strictEqual(errorMessages.length, 1);
 			assert.strictEqual(errorMessages[0], PRIVATE_REPO_MESSAGE);
 		});
 
-		test("should NOT show private-repo dialog when hadAuth is true", async () => {
+		test("should NOT show private-repo dialog when the failing attempt had a token", async () => {
 			const context = makeMockContext();
 			await handleAuthError("test", new RepositoryNotFoundError("Repository not found: owner/repo"), {
 				context,
 				offerSessionOnNotFound: true,
-				hadAuth: true,
+				auth: SIGNED_IN,
 			});
 			assert.strictEqual(errorMessages.length, 0);
 		});
@@ -696,7 +695,6 @@ suite("Auth Utils Test Suite", () => {
 			await handleAuthError("test", new NetworkError("Server error: HTTP 500", { statusCode: 500 }), {
 				context,
 				offerSessionOnNotFound: true,
-				hadAuth: false,
 			});
 			assert.strictEqual(errorMessages.length, 0);
 		});
@@ -706,7 +704,6 @@ suite("Auth Utils Test Suite", () => {
 			await handleAuthError("test", new Error("401: Unauthorized"), {
 				context,
 				offerSessionOnNotFound: true,
-				hadAuth: false,
 			});
 			assert.strictEqual(errorMessages.length, 1);
 			// The existing reactive dialog text, not the private-repo one.
@@ -737,7 +734,6 @@ suite("Auth Utils Test Suite", () => {
 			const result = await handleAuthError("test", new RepositoryNotFoundError("Repository not found: owner/repo"), {
 				context,
 				offerSessionOnNotFound: true,
-				hadAuth: false,
 			});
 			assert.strictEqual(result, true, "Expected handleAuthError to report successful sign-in");
 			assert.strictEqual(getSessionCalled, true);
@@ -764,7 +760,6 @@ suite("Auth Utils Test Suite", () => {
 			await handleAuthError("test", new RepositoryNotFoundError("Repository not found: owner/repo"), {
 				context,
 				offerSessionOnNotFound: true,
-				hadAuth: false,
 			});
 			assert.deepStrictEqual(executedCommands, ["quartoWizard.setGitHubToken"]);
 			assert.strictEqual(getSessionCalled, false);
@@ -820,6 +815,7 @@ suite("Auth Utils Test Suite", () => {
 
 			const auth = await getAuthConfig(context);
 			assert.strictEqual(auth.githubToken, "manual");
+			assert.strictEqual(auth.tokenSource, "manual");
 			assert.strictEqual(getSessionCalled, false, "Expected getSession not to be called when manual token is set");
 		});
 
@@ -838,6 +834,7 @@ suite("Auth Utils Test Suite", () => {
 
 			const auth = await getAuthConfig(context);
 			assert.strictEqual(auth.githubToken, "env");
+			assert.strictEqual(auth.tokenSource, "environment");
 			assert.strictEqual(getSessionCalled, false, "Expected getSession not to be called when env var is set");
 		});
 
@@ -861,6 +858,7 @@ suite("Auth Utils Test Suite", () => {
 
 			const auth = await getAuthConfig(context);
 			assert.strictEqual(auth.githubToken, "vscode-token");
+			assert.strictEqual(auth.tokenSource, "session");
 			assert.strictEqual(getSessionCalled, true);
 			assert.deepStrictEqual(getSessionScopes, ["repo"]);
 			assert.strictEqual(getSessionOptions?.silent, true);
