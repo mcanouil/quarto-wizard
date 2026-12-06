@@ -270,7 +270,7 @@ class PatternParser {
 		}
 
 		this.position += 1;
-		return this.parseQuantifier(char === "." ? "." : char.replace(/[\\^$.*+?()[\]{}|/]/, "\\$&"));
+		return this.parseQuantifier(char === "." ? "." : char.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"));
 	}
 }
 
