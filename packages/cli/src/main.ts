@@ -112,7 +112,7 @@ export async function run(argv: string[], io: CliIO, handlers: Partial<CommandHa
 		.option("--no-color", "turn colour off")
 		.option("-q, --quiet", "print no progress")
 		.option("--verbose", "print more detail")
-		.version(versionLine(io), "-v, --version", "print the version")
+		.version(versionLine(io), "-V, --version", "print the version")
 		.helpOption("-h, --help", "show help")
 		.showSuggestionAfterError(true)
 		.exitOverride()
@@ -190,6 +190,7 @@ export async function run(argv: string[], io: CliIO, handlers: Partial<CommandHa
 		.option("--all-files", "copy every template file, except the default exclusions")
 		.option("--into <dir>", "copy the files into this subdirectory of the project")
 		.option("--force", "replace an installed extension even with local changes, or at the same version")
+		.option("--ignore-quarto-version", "install even when Quarto does not satisfy quarto-required")
 		.action(action("useTemplate"));
 	use
 		.command("brand")
@@ -210,6 +211,7 @@ export async function run(argv: string[], io: CliIO, handlers: Partial<CommandHa
 		.option("--yes", "answer yes to the confirmation")
 		.option("--source <id>", "update only extensions installed from this repository (owner/repo or repo)")
 		.option("--refresh", "fetch the registry again before the check")
+		.option("--ignore-quarto-version", "update even when Quarto does not satisfy quarto-required")
 		.action(action("update"));
 	program
 		.command("remove")

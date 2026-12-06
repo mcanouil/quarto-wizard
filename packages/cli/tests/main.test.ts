@@ -59,6 +59,29 @@ describe("run", () => {
 		expect(fake.stdout()).toContain(`quarto-wizard ${packageJson.version} (Node ${process.version})`);
 	});
 
+	it("-V prints the version and returns 0", async () => {
+		const fake = fakeIO();
+		expect(await run(["-V"], fake.io)).toBe(ExitCode.Success);
+		expect(fake.stdout()).toContain(`quarto-wizard ${packageJson.version}`);
+	});
+
+	it("-v after a subcommand is an unknown flag, exits 2 and never runs the command", async () => {
+		for (const name of ["install", "update"] as const) {
+			let called = false;
+			const handlers = {
+				[name]: async () => {
+					called = true;
+					return 0;
+				},
+			};
+			const fake = fakeIO();
+			const args = name === "install" ? ["install", "acme/demo", "-v"] : ["update", "-v"];
+			expect(await run(args, fake.io, handlers)).toBe(ExitCode.Usage);
+			expect(fake.stdout()).not.toContain("quarto-wizard ");
+			expect(called).toBe(false);
+		}
+	});
+
 	it("--help lists every command of the spec and returns 0", async () => {
 		const fake = fakeIO();
 		const code = await run(["--help"], fake.io);

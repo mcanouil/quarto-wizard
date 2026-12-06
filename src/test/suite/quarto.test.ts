@@ -121,7 +121,11 @@ suite("Quarto Utils Test Suite", () => {
 				return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
 			}
 
-			async function buildArchive(names: readonly string[] = ["demo"], version = "1.0.0"): Promise<Buffer> {
+			async function buildArchive(
+				names: readonly string[] = ["demo"],
+				version = "1.0.0",
+				manifestExtra = "",
+			): Promise<Buffer> {
 				const archiveDir = fs.mkdtempSync(path.join(os.tmpdir(), "quarto-wizard-archive-"));
 				try {
 					for (const name of names) {
@@ -129,7 +133,7 @@ suite("Quarto Utils Test Suite", () => {
 						fs.mkdirSync(extensionDir, { recursive: true });
 						fs.writeFileSync(
 							path.join(extensionDir, "_extension.yml"),
-							`title: ${name}\nauthor: Acme\nversion: ${version}\ncontributes: {}\n`,
+							`title: ${name}\nauthor: Acme\nversion: ${version}\ncontributes: {}\n${manifestExtra}`,
 						);
 					}
 					const zipPath = path.join(archiveDir, "demo.zip");
@@ -738,6 +742,57 @@ suite("Quarto Utils Test Suite", () => {
 						const manifest = fs.readFileSync(path.join(installedDir, MANIFEST_NAME), "utf8");
 						assert.match(manifest, /version: 1\.1\.0/);
 						assert.doesNotMatch(manifest, /local edit/);
+					});
+
+					function stubQuartoVersion(version: string): () => void {
+						const originalGetExtension = vscode.extensions.getExtension;
+						(vscode.extensions as { getExtension: unknown }).getExtension = (id: string) =>
+							id === "quarto.quarto"
+								? {
+										activate: async () => ({
+											isQuartoAvailable: () => true,
+											getQuartoVersion: () => version,
+											getQuartoPath: () => "/opt/quarto/bin",
+										}),
+									}
+								: originalGetExtension(id);
+						return () => {
+							(vscode.extensions as { getExtension: unknown }).getExtension = originalGetExtension;
+						};
+					}
+
+					test("checks quarto-required and writes nothing when the user declines", async () => {
+						archiveBody = await buildArchive(["demo"], "1.0.0", "quarto-required: '>=99.0.0'\n");
+						const restore = stubQuartoVersion("1.4.0");
+						try {
+							const result = await useTemplate();
+
+							assert.deepStrictEqual(result, { status: "cancelled" });
+							assert.strictEqual(warnings.length, 1);
+							assert.match(warnings[0], /99\.0\.0/);
+							assert.strictEqual(fs.existsSync(installedDir), false);
+						} finally {
+							restore();
+						}
+					});
+
+					test("asks once for a quarto-required that several extensions share", async () => {
+						archiveBody = await buildArchive(["demo", "extra"], "1.0.0", "quarto-required: '>=99.0.0'\n");
+						warningChoice = "Install Anyway";
+						const restore = stubQuartoVersion("1.4.0");
+						const originalShowQuickPick = vscode.window.showQuickPick;
+						(vscode.window as { showQuickPick: unknown }).showQuickPick = async (items: readonly unknown[]) => items;
+						try {
+							const result = await useTemplate();
+
+							assert.strictEqual(result.status, "used");
+							assert.strictEqual(warnings.filter((message) => /99\.0\.0/.test(message)).length, 1);
+							assert.strictEqual(fs.existsSync(path.join(installedDir, MANIFEST_NAME)), true);
+							assert.strictEqual(fs.existsSync(path.join(testWorkspaceDir, "_extensions", "acme", "extra")), true);
+						} finally {
+							(vscode.window as { showQuickPick: unknown }).showQuickPick = originalShowQuickPick;
+							restore();
+						}
 					});
 
 					test("with local changes is left untouched on Cancel", async () => {

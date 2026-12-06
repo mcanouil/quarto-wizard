@@ -2,7 +2,9 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createQuartoDetector } from "../src/quarto";
+import type { Decider } from "../src/decisions";
+import { Output } from "../src/output";
+import { createQuartoDetector, createQuartoVersionCheck } from "../src/quarto";
 import { fakeIO } from "./helpers";
 
 const quartoFile = process.platform === "win32" ? "quarto.exe" : "quarto";
@@ -72,5 +74,26 @@ describe("createQuartoDetector", () => {
 			["--version"],
 			expect.objectContaining({ shell: false, cwd: os.homedir(), timeout: 5000 }),
 		);
+	});
+});
+
+describe("createQuartoVersionCheck", () => {
+	it("asks once for a requirement that it already accepted in the run", async () => {
+		const confirm = vi.fn(async () => true);
+		const decider = { confirm } as unknown as Decider;
+		const output = new Output(fakeIO().io, { json: false, quiet: true, colour: false });
+		const check = createQuartoVersionCheck({
+			detectQuarto: async () => "1.4.0",
+			output,
+			decider,
+			interactive: true,
+			ignore: false,
+			action: "Install",
+		});
+		const manifest = { title: "a" } as never;
+		expect(await check(">=1.5.0", manifest)).toBe(true);
+		expect(await check(">=1.5.0", manifest)).toBe(true);
+		expect(await check(">=1.6.0", manifest)).toBe(true);
+		expect(confirm).toHaveBeenCalledTimes(2);
 	});
 });

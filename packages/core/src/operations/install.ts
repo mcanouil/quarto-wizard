@@ -173,6 +173,15 @@ export interface InstallOptions extends RegistryOptions {
 	 */
 	expectedExtensionId?: ExtensionId;
 	/**
+	 * Identifiers of the extensions to install from the source.
+	 * The discovered extensions that match one of them (ignoring case, a null owner matches any owner) are installed,
+	 * however many the source holds.
+	 * Installation fails with the code `EXTENSION_NOT_FOUND` before anything is written when one of them matches none.
+	 * When set and not empty, `selectExtension` is not called. An empty list counts as not set.
+	 * `expectedExtensionId` takes precedence.
+	 */
+	extensionIds?: readonly ExtensionId[];
+	/**
 	 * Callback for confirming overwrite when extension already exists.
 	 * Called before an installed copy is replaced. If not provided, overwrites silently.
 	 * Return true to overwrite, false to cancel.
@@ -180,7 +189,7 @@ export interface InstallOptions extends RegistryOptions {
 	confirmOverwrite?: ConfirmOverwriteCallback;
 	/**
 	 * Callback for validating Quarto version requirement.
-	 * Called when the manifest specifies a quartoRequired field.
+	 * Called before anything is written, once for each selected extension whose manifest specifies a quartoRequired field.
 	 * Return true to proceed, false to cancel.
 	 */
 	validateQuartoVersion?: ValidateQuartoVersionCallback;
@@ -447,6 +456,8 @@ export async function install(source: InstallSource, options: InstallOptions): P
 	// Set only when the extraction directory is a temporary one this call created, so a
 	// local directory source is never mistaken for something safe to delete.
 	let temporaryDir: string | undefined;
+	// True once a result hands `temporaryDir` to the caller, which then removes it.
+	let handedOver = false;
 	let tagName: string | undefined;
 	let repoRoot: string | undefined;
 	let commitSha: string | undefined;
@@ -537,11 +548,12 @@ export async function install(source: InstallSource, options: InstallOptions): P
 			throw new ExtensionError(`${formatExtensionId(expected)} is no longer in ${location}`);
 		}
 
-		// An expected extension is already the selection, so the user is not asked to choose.
-		const selectedExtensions = await selectExtensionsFromSource(
-			offered,
-			expected ? undefined : options.selectExtension,
-		);
+		// An expected extension or a list of identifiers is already the selection, so the user is not asked to choose.
+		const wanted = expected ? undefined : options.extensionIds;
+		const selectedExtensions =
+			wanted && wanted.length > 0
+				? pickExtensions(offered, wanted)
+				: await selectExtensionsFromSource(offered, expected ? undefined : options.selectExtension);
 		if (!selectedExtensions) {
 			// User cancelled extension selection
 			return {
@@ -575,31 +587,19 @@ export async function install(source: InstallSource, options: InstallOptions): P
 			throw new ExtensionError("Failed to read extension manifest");
 		}
 
-		// Validate Quarto version requirement if callback provided
-		const quartoRequired = manifestResult.manifest.quartoRequired;
-		if (quartoRequired && options.validateQuartoVersion) {
-			const proceed = await options.validateQuartoVersion(quartoRequired, manifestResult.manifest);
-			if (!proceed) {
-				// User cancelled due to version mismatch
-				const manifestPath = path.join(
-					getExtensionInstallPath(projectDir, selectedExtensions[0].id),
-					manifestResult.filename,
-				);
-				return {
-					success: false,
-					cancelled: true,
-					extension: {
-						id: selectedExtensions[0].id,
-						manifest: manifestResult.manifest,
-						manifestPath,
-						directory: getExtensionInstallPath(projectDir, selectedExtensions[0].id),
-						...NO_SOURCE_RECORD,
-					},
-					filesCreated: [],
-					source: recordData.source,
-				};
-			}
-		}
+		const refusedForQuarto = (): InstallResult => ({
+			success: false,
+			cancelled: true,
+			extension: {
+				id: selectedExtensions[0].id,
+				manifest: manifestResult.manifest,
+				manifestPath: path.join(getExtensionInstallPath(projectDir, selectedExtensions[0].id), manifestResult.filename),
+				directory: getExtensionInstallPath(projectDir, selectedExtensions[0].id),
+				...NO_SOURCE_RECORD,
+			},
+			filesCreated: [],
+			source: recordData.source,
+		});
 
 		onProgress?.({ phase: "installing", message: dryRun ? "Checking installation..." : "Installing extension..." });
 
@@ -611,10 +611,15 @@ export async function install(source: InstallSource, options: InstallOptions): P
 
 		// In dry-run mode, return what would happen without making changes
 		if (dryRun) {
+			const manifests = selectedExtensions.flatMap((extension) => readManifest(extension.path)?.manifest ?? []);
+			if (!(await confirmQuartoRequirements(manifests, options.validateQuartoVersion))) {
+				return refusedForQuarto();
+			}
 			// Collect files that would be created
 			const wouldCreate = await collectExtensionFiles(extensionRoot);
 			const manifestPath = path.join(targetDir, manifestResult.filename);
 
+			handedOver = keepSourceDir;
 			return {
 				success: true,
 				extension: {
@@ -628,7 +633,7 @@ export async function install(source: InstallSource, options: InstallOptions): P
 				source: recordData.source,
 				recordData,
 				sourceRoot: keepSourceDir ? repoRoot : undefined,
-				temporaryDir: keepSourceDir ? temporaryDir : undefined,
+				temporaryDir: handedOver ? temporaryDir : undefined,
 				dryRun: true,
 				wouldCreate,
 				alreadyExists,
@@ -644,6 +649,15 @@ export async function install(source: InstallSource, options: InstallOptions): P
 			replaceSameVersion,
 			options.confirmLocalEdits,
 		);
+		// Asked after the plan, so an extension that local edits refuse is never asked about.
+		if (
+			!(await confirmQuartoRequirements(
+				plans.map((plan) => plan.manifestResult.manifest),
+				options.validateQuartoVersion,
+			))
+		) {
+			return refusedForQuarto();
+		}
 
 		const primary = await installPlannedExtension(plans[0], recordData, onProgress, options.confirmOverwrite);
 		if (primary.cancelled) {
@@ -665,10 +679,11 @@ export async function install(source: InstallSource, options: InstallOptions): P
 			}
 		}
 
+		handedOver = keepSourceDir;
 		return {
 			...primary,
 			sourceRoot: keepSourceDir ? repoRoot : undefined,
-			temporaryDir: keepSourceDir ? temporaryDir : undefined,
+			temporaryDir: handedOver ? temporaryDir : undefined,
 			additionalInstalls: additionalInstalls.length > 0 ? additionalInstalls : undefined,
 			additionalInstallFailures: additionalInstallFailures.length > 0 ? additionalInstallFailures : undefined,
 		};
@@ -680,9 +695,8 @@ export async function install(source: InstallSource, options: InstallOptions): P
 			await fs.promises.unlink(archivePath).catch(() => {});
 		}
 
-		// Only the temporary directory is ours to remove, and only when the caller is not
-		// going to keep reading from it.
-		if (temporaryDir && !keepSourceDir) {
+		// Only the temporary directory is ours to remove, and only when no result handed it to the caller.
+		if (temporaryDir && !handedOver) {
 			await cleanupExtraction(temporaryDir);
 		}
 	}
@@ -765,6 +779,47 @@ export async function selectExtensionsFromSource(
 		return selected;
 	}
 	return allExtensions.length === 1 ? allExtensions : [allExtensions[0]];
+}
+
+/**
+ * Ask `validateQuartoVersion` about each manifest that has `quarto-required`.
+ *
+ * @param manifests - The manifests of the extensions to install
+ * @param validateQuartoVersion - Callback that accepts or refuses one requirement; without it, every requirement passes
+ * @returns False as soon as the callback refuses a requirement, true otherwise
+ */
+export async function confirmQuartoRequirements(
+	manifests: readonly ExtensionManifest[],
+	validateQuartoVersion?: ValidateQuartoVersionCallback,
+): Promise<boolean> {
+	if (!validateQuartoVersion) {
+		return true;
+	}
+	for (const manifest of manifests) {
+		if (manifest.quartoRequired && !(await validateQuartoVersion(manifest.quartoRequired, manifest))) {
+			return false;
+		}
+	}
+	return true;
+}
+
+/**
+ * Keep the discovered extensions that match one of the wanted identifiers.
+ *
+ * @param found - All discovered extensions of the source
+ * @param wanted - Identifiers to keep; a null owner matches any owner
+ * @returns The matching extensions, in the order of the source
+ * @throws ExtensionError with the code `EXTENSION_NOT_FOUND` when an identifier matches no extension
+ */
+function pickExtensions(found: DiscoveredExtension[], wanted: readonly ExtensionId[]): DiscoveredExtension[] {
+	const missing = wanted.filter((id) => !found.some((each) => isSameExtensionId(each.id, id)));
+	if (missing.length > 0) {
+		throw new ExtensionError(
+			`The source has no ${missing.map(formatExtensionId).join(", ")}. It holds ${found.map((each) => formatExtensionId(each.id)).join(", ")}.`,
+			{ code: "EXTENSION_NOT_FOUND" },
+		);
+	}
+	return found.filter((each) => wanted.some((id) => isSameExtensionId(each.id, id)));
 }
 
 /**

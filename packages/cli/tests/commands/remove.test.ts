@@ -71,6 +71,21 @@ describe("remove", () => {
 		expect(fake.stdout()).toContain("Removed acme/demo");
 	});
 
+	it("an invalid id is a bad argument: exit 2, and nothing is removed", async () => {
+		writeExtension(project, "acme/demo");
+		const fake = pipe();
+		expect(await run(["remove", "acme/demo", "../x", "--yes", "--json"], fake.io)).toBe(ExitCode.Usage);
+		expect(JSON.parse(fake.stderr()).error.code).toBe("USAGE");
+		expect(fake.stderr()).toContain("../x");
+		expect(exists("_extensions", "acme", "demo", "_extension.yml")).toBe(true);
+	});
+
+	it("the removal prompt defaults to no", async () => {
+		writeExtension(project, "acme/demo");
+		expect(await run(["remove", "acme/demo"], terminal().io)).toBe(ExitCode.Success);
+		expect(vi.mocked(confirm).mock.calls[0][0]).toMatchObject({ default: false });
+	});
+
 	it("asks once in a terminal, and a refusal deletes nothing", async () => {
 		writeExtension(project, "acme/one");
 		writeExtension(project, "acme/two");
@@ -153,20 +168,20 @@ describe("remove", () => {
 		expect(exists("_extensions", "acme", "two", "_extension.yml")).toBe(true);
 	});
 
-	it("remove ../foo exits 1 and deletes nothing outside _extensions", async () => {
+	it("remove ../foo exits 2 and deletes nothing outside _extensions", async () => {
 		writeExtension(project, "acme/demo");
 		fs.mkdirSync(path.join(project, "foo"));
 		const fake = pipe();
-		expect(await run(["remove", "../foo", "--yes"], fake.io)).toBe(ExitCode.Error);
+		expect(await run(["remove", "../foo", "--yes"], fake.io)).toBe(ExitCode.Usage);
 		expect(fs.existsSync(path.join(root, "keep.txt"))).toBe(true);
 		expect(exists("foo")).toBe(true);
 		expect(exists("_extensions", "acme", "demo", "_extension.yml")).toBe(true);
 	});
 
-	it("remove ./.. exits 1 and the project folder survives", async () => {
+	it("remove ./.. exits 2 and the project folder survives", async () => {
 		writeExtension(project, "acme/demo");
 		const fake = pipe();
-		expect(await run(["remove", "./..", "--yes"], fake.io)).toBe(ExitCode.Error);
+		expect(await run(["remove", "./..", "--yes"], fake.io)).toBe(ExitCode.Usage);
 		expect(fs.existsSync(path.join(root, "keep.txt"))).toBe(true);
 		expect(exists("_quarto.yml")).toBe(true);
 		expect(exists("_extensions", "acme", "demo", "_extension.yml")).toBe(true);

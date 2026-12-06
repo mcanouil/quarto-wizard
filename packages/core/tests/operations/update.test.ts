@@ -2381,6 +2381,26 @@ describe("applyUpdates", () => {
 			expect(result.failed).toEqual([]);
 		});
 
+		it("asks validateQuartoVersion, and a refusal skips that update and continues the others", async () => {
+			const { source, projectDir } = localSource(["x", "y"]);
+			fs.appendFileSync(
+				path.join(source, "_extensions", "quarto-ext", "x", "_extension.yml"),
+				"quarto-required: '>=99.0.0'\n",
+			);
+			const validateQuartoVersion = vi.fn(async () => false);
+			const updates = [
+				{ ...updateOf("x", source), projectDir },
+				{ ...updateOf("y", source), projectDir },
+			];
+
+			const result = await applyUpdates(updates, { projectDirs: [], validateQuartoVersion });
+
+			expect(validateQuartoVersion).toHaveBeenCalledWith(">=99.0.0", expect.objectContaining({ title: "x" }));
+			expect(result.skipped).toEqual([{ extension: updates[0].extension, reason: "quarto-version" }]);
+			expect(result.updated.map((each) => each.extension.id.name)).toEqual(["y"]);
+			expect(installedNames(projectDir)).toEqual(["y"]);
+		});
+
 		it("fails one update when its extension left the source and continues the others", async () => {
 			const { source, projectDir } = localSource(["x", "y"]);
 			const updates = [
@@ -2443,6 +2463,28 @@ describe("applyUpdates", () => {
 			expect(fs.readFileSync(path.join(editedDir, "_extension.yml"), "utf-8")).toBe(
 				"title: x edited\nversion: 1.0.0\n",
 			);
+		});
+
+		it("skips a locally edited extension for its edits without asking about quarto-required", async () => {
+			const { source, projectDir } = localSource(["x"]);
+			fs.appendFileSync(
+				path.join(source, "_extensions", "quarto-ext", "x", "_extension.yml"),
+				"quarto-required: '>=99.0.0'\n",
+			);
+			const dir = path.join(projectDir, "_extensions", "quarto-ext", "x");
+			fs.mkdirSync(dir, { recursive: true });
+			fs.writeFileSync(path.join(dir, "_extension.yml"), "title: x\nversion: 1.0.0\n");
+			writeSourceRecord(dir, { source: "quarto-ext/x@v1.0.0", kind: "github", ref: "v1.0.0" });
+			fs.writeFileSync(path.join(dir, "_extension.yml"), "title: x edited\nversion: 1.0.0\n");
+			const validateQuartoVersion = vi.fn(async () => false);
+			const update = { ...updateOf("x", source), projectDir };
+
+			const result = await applyUpdates([update], { projectDirs: [], validateQuartoVersion });
+
+			expect(validateQuartoVersion).not.toHaveBeenCalled();
+			expect(result.skipped).toEqual([
+				{ extension: update.extension, reason: "local-edits", edits: [{ path: "_extension.yml", change: "modified" }] },
+			]);
 		});
 
 		it("updates an extension installed without an owner in its own folder", async () => {

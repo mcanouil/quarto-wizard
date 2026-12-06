@@ -22,10 +22,12 @@ import {
 	parseInstallSource,
 	applySourceOwner,
 	selectExtensionsFromSource,
+	confirmQuartoRequirements,
 	type InstallSource,
 	type InstallResult,
 	type ExtensionSelectionCallback,
 	type ConfirmLocalEditsCallback,
+	type ValidateQuartoVersionCallback,
 } from "./install.js";
 import { cleanupExtraction, readArchiveExtensions, type DiscoveredExtension } from "../archive/extract.js";
 import { getExtensionInstallPath } from "../filesystem/discovery.js";
@@ -247,6 +249,12 @@ export interface UseOptions {
 	 * A refusal throws `CancellationError`, and nothing is written.
 	 */
 	confirmLocalEdits?: ConfirmLocalEditsCallback;
+	/**
+	 * Asked before anything is written, once for each extension to install whose manifest has `quarto-required`.
+	 * A refusal cancels the operation, and nothing is written.
+	 * Without it, the requirements are not checked.
+	 */
+	validateQuartoVersion?: ValidateQuartoVersionCallback;
 	/**
 	 * Callback for selecting extensions when source contains multiple.
 	 * If not provided and source contains multiple extensions, the first one is installed.
@@ -536,6 +544,20 @@ async function twoPhaseUse(source: InstallSource, options: UseOptions): Promise<
 				false,
 				options.confirmLocalEdits,
 			);
+			const manifests = plans.map((plan) => plan.manifestResult.manifest);
+			if (!(await confirmQuartoRequirements(manifests, options.validateQuartoVersion))) {
+				return {
+					install: {
+						success: false,
+						extension: dryRunResult.extension,
+						filesCreated: [],
+						source: recordData.source,
+					},
+					templateFiles: [],
+					skippedFiles: allFiles,
+					cancelled: true,
+				};
+			}
 
 			for (const plan of plans) {
 				throwIfCancelled(signal);
@@ -631,6 +653,7 @@ export async function use(source: string | InstallSource, options: UseOptions): 
 		auth,
 		force: options.force,
 		confirmLocalEdits: options.confirmLocalEdits,
+		validateQuartoVersion: options.validateQuartoVersion,
 		keepSourceDir: !noTemplate || dryRun,
 		dryRun,
 		signal,

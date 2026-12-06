@@ -618,6 +618,65 @@ describe("install with multiple extensions", () => {
 		expect(fs.existsSync(path.join(projectDir, "_extensions"))).toBe(false);
 	});
 
+	it("checks quarto-required for every selected extension, not only the first", async () => {
+		const { install, parseInstallSource } = await import("../../src/operations/install.js");
+		const manifest = path.join(sourceDir, "_extensions", "testowner", "ext2", "_extension.yml");
+		fs.appendFileSync(manifest, "quarto-required: '>=99.0.0'\n");
+		const validateQuartoVersion = vi.fn(async () => false);
+
+		const result = await install(parseInstallSource(sourceDir), {
+			projectDir,
+			selectExtension: async (found) => found,
+			validateQuartoVersion,
+		});
+
+		expect(validateQuartoVersion).toHaveBeenCalledTimes(1);
+		expect(validateQuartoVersion).toHaveBeenCalledWith(">=99.0.0", expect.objectContaining({ title: "Extension 2" }));
+		expect(result.cancelled).toBe(true);
+		expect(fs.existsSync(path.join(projectDir, "_extensions"))).toBe(false);
+	});
+
+	it("extensionIds keeps the listed extensions and never asks", async () => {
+		const { install, parseInstallSource } = await import("../../src/operations/install.js");
+		const selectExtension = vi.fn();
+
+		const result = await install(parseInstallSource(sourceDir), {
+			projectDir,
+			selectExtension,
+			extensionIds: [{ owner: null, name: "EXT2" }],
+		});
+
+		expect(result.success).toBe(true);
+		expect(selectExtension).not.toHaveBeenCalled();
+		expect(fs.readdirSync(path.join(projectDir, "_extensions", "testowner"))).toEqual(["ext2"]);
+	});
+
+	it("an empty extensionIds is not set, so selectExtension chooses", async () => {
+		const { install, parseInstallSource } = await import("../../src/operations/install.js");
+		const selectExtension = vi.fn(async (found: DiscoveredExtension[]) => found.slice(1));
+
+		const result = await install(parseInstallSource(sourceDir), { projectDir, selectExtension, extensionIds: [] });
+
+		expect(result.success).toBe(true);
+		expect(selectExtension).toHaveBeenCalledTimes(1);
+		expect(fs.readdirSync(path.join(projectDir, "_extensions", "testowner"))).toEqual(["ext2"]);
+	});
+
+	it("extensionIds that a one-extension source lacks fail with EXTENSION_NOT_FOUND before anything is written", async () => {
+		const { install, parseInstallSource } = await import("../../src/operations/install.js");
+		fs.rmSync(path.join(sourceDir, "_extensions", "testowner", "ext2"), { recursive: true });
+
+		const error = await install(parseInstallSource(sourceDir), {
+			projectDir,
+			extensionIds: [{ owner: "other", name: "thing" }],
+		}).catch((caught: unknown) => caught);
+
+		expect(error).toBeInstanceOf(ExtensionError);
+		expect((error as ExtensionError).code).toBe("EXTENSION_NOT_FOUND");
+		expect((error as ExtensionError).message).toBe("The source has no other/thing. It holds testowner/ext1.");
+		expect(fs.existsSync(path.join(projectDir, "_extensions"))).toBe(false);
+	});
+
 	it("should skip additional extension when confirmOverwrite returns false for it", async () => {
 		const { install, parseInstallSource } = await import("../../src/operations/install.js");
 

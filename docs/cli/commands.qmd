@@ -14,7 +14,7 @@ Run `qw <command> --help` to see the flags of one command.
 | `-q, --quiet`           | Print no progress.                                                                  |
 | `--verbose`             | Print more detail.                                                                  |
 | `-h, --help`            | Show help.                                                                          |
-| `-v, --version`         | Print the version, the Node.js version and the path of the user configuration file. |
+| `-V, --version`         | Print the version, the Node.js version and the path of the user configuration file. |
 
 The folder that `-C` names must exist.
 If it does not, the command exits with `2`.
@@ -63,16 +63,19 @@ qw use template quarto-journals/acs --all-files
 qw use template quarto-journals/acs --file "*.qmd" --into drafts
 ```
 
-| Flag            | Meaning                                                                              |
-| --------------- | ------------------------------------------------------------------------------------ |
-| `--trust`       | Trust the author of the source for this run, and save nothing.                       |
-| `--yes`         | Answer yes to confirmations, such as overwriting a file.                             |
-| `--file <glob>` | Copy the template files that match. You can repeat the flag.                         |
-| `--all-files`   | Copy every template file, except the default exclusions.                             |
-| `--into <dir>`  | Copy the files into this subdirectory of the project.                                |
-| `--force`       | Replace an installed extension that has local changes, or that has the same version. |
+| Flag                      | Meaning                                                                              |
+| ------------------------- | ------------------------------------------------------------------------------------ |
+| `--trust`                 | Trust the author of the source for this run, and save nothing.                       |
+| `--yes`                   | Answer yes to confirmations, such as overwriting a file.                             |
+| `--file <glob>`           | Copy the template files that match. You can repeat the flag.                         |
+| `--all-files`             | Copy every template file, except the default exclusions.                             |
+| `--into <dir>`            | Copy the files into this subdirectory of the project.                                |
+| `--force`                 | Replace an installed extension that has local changes, or that has the same version. |
+| `--ignore-quarto-version` | Install even when Quarto does not satisfy `quarto-required`.                         |
 
-With `--file` or `--all-files`, the command installs the extension first, and then copies the files.
+The command installs every extension of the template, because the template needs all of them.
+Before it writes anything, it checks the `quarto-required` of each extension, as `install` does.
+With `--file` or `--all-files`, the command installs the extensions first, and then copies the files.
 If a template file already exists and you did not pass `--yes`, a run without a terminal exits with `3` after it installed the extension.
 Run it again with `--yes` to copy the files.
 Without those flags, the command asks which files to copy, or exits with `3` in a run without a terminal, before it installs anything.
@@ -113,16 +116,21 @@ qw update --dry-run
 qw update -r ~/Projects --yes
 ```
 
-| Flag              | Meaning                                                                               |
-| ----------------- | ------------------------------------------------------------------------------------- |
-| `-r, --recursive` | Update every project below the directory.                                             |
-| `--dry-run`       | Report the available updates and change nothing.                                      |
-| `--yes`           | Answer yes to the confirmation.                                                       |
-| `--source <id>`   | Update only the extensions installed from this repository, as `owner/repo` or `repo`. |
-| `--refresh`       | Fetch the registry again before the check.                                            |
+| Flag                      | Meaning                                                                               |
+| ------------------------- | ------------------------------------------------------------------------------------- |
+| `-r, --recursive`         | Update every project below the directory.                                             |
+| `--dry-run`               | Report the available updates and change nothing.                                      |
+| `--yes`                   | Answer yes to the confirmation.                                                       |
+| `--source <id>`           | Update only the extensions installed from this repository, as `owner/repo` or `repo`. |
+| `--refresh`               | Fetch the registry again before the check.                                            |
+| `--ignore-quarto-version` | Update even when Quarto does not satisfy `quarto-required`.                           |
 
 The command skips an extension that has local changes.
 It also skips an extension that the [project configuration](../reference/project-configuration.qmd) excludes.
+If the new version of an extension declares a `quarto-required` that Quarto does not satisfy, the command asks before it updates that extension.
+A refusal skips the extension.
+In a run without a terminal, the command stops with exit code `3`, unless you pass `--ignore-quarto-version`.
+The updates that were written before the stop stay.
 If the check for a project fails, the command reports the failure and applies nothing to that project.
 When GitHub limits the requests, the message says when the limit resets.
 Set a token to raise the limit.

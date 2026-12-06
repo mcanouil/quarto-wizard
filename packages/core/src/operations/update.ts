@@ -35,7 +35,7 @@ import { isEmbeddedInInstalledParent } from "../filesystem/projects.js";
 import { compareCommits, fetchDefaultBranchHead, fetchLatestCommit, type GitHubOptions } from "../github/releases.js";
 import { fetchRawFile } from "../github/raw.js";
 import { normaliseVersion, resolveLatestTag, type LatestTag } from "../github/latest.js";
-import { install } from "./install.js";
+import { install, type ValidateQuartoVersionCallback } from "./install.js";
 import { githubInstallSource, type InstallTarget } from "./source.js";
 import { installedVersionFloor, readSubdirectoryVersion } from "./versions.js";
 import {
@@ -168,6 +168,12 @@ export interface UpdateOptions extends UpdateCheckOptions {
 	auth?: AuthConfig;
 	/** Progress callback. */
 	onProgress?: (info: { extension: string; phase: string; message: string }) => void;
+	/**
+	 * Asked before an update is written when the new manifest has `quarto-required`.
+	 * A refusal skips that update with the reason `quarto-version`, and the other updates continue.
+	 * Without it, the requirements are not checked.
+	 */
+	validateQuartoVersion?: ValidateQuartoVersionCallback;
 }
 
 /**
@@ -183,6 +189,7 @@ export interface UpdateResult {
 	/**
 	 * Skipped extensions with reasons.
 	 * An extension with local changes has the reason `local-edits` and lists its edits.
+	 * An update that `validateQuartoVersion` refused has the reason `quarto-version`.
 	 */
 	skipped: {
 		extension: InstalledExtension;
@@ -844,7 +851,7 @@ function makeUpdate(
  * @returns Update result
  */
 export async function applyUpdates(updates: UpdateInfo[], options: UpdateOptions): Promise<UpdateResult> {
-	const { auth, onProgress, signal } = options;
+	const { auth, onProgress, signal, validateQuartoVersion } = options;
 
 	const result: UpdateResult = {
 		updated: [],
@@ -871,6 +878,7 @@ export async function applyUpdates(updates: UpdateInfo[], options: UpdateOptions
 				replaceSameVersion: true,
 				signal,
 				expectedExtensionId: update.extension.id,
+				validateQuartoVersion,
 				onProgress: (p) => {
 					onProgress?.({
 						extension: extName,
@@ -879,6 +887,11 @@ export async function applyUpdates(updates: UpdateInfo[], options: UpdateOptions
 					});
 				},
 			});
+
+			if (installResult.cancelled) {
+				result.skipped.push({ extension: update.extension, reason: "quarto-version" });
+				continue;
+			}
 
 			result.updated.push({
 				extension: installResult.extension,

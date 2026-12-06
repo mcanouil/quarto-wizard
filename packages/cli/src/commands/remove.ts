@@ -5,13 +5,12 @@ import {
 	findInstalledExtension,
 	findProjectRoot,
 	formatExtensionId,
-	parseExtensionId,
 	pluralise,
 	remove,
 	type ExtensionId,
 	type InstalledExtension,
 } from "@quarto-wizard/core";
-import { cancelled, CliError, errorMessage, InputNeededError } from "../errors";
+import { cancelled, CliError, errorMessage, InputNeededError, parseIdArgument } from "../errors";
 import { ExitCode } from "../exitCodes";
 import type { CommandHandler } from "../main";
 
@@ -36,7 +35,9 @@ async function findEmbeddingParent(parents: DiscoveredProject[], id: ExtensionId
 }
 
 export const removeCommand: CommandHandler = async ({ io, cwd, args, options, output, decider, interactive }) => {
-	const inputs = (args[0] as string[]).map((input) => input.trim());
+	const inputs = (args[0] as string[])
+		.map((input) => input.trim())
+		.map((input) => ({ input, id: parseIdArgument(input, "extension id") }));
 	const yes = options.yes === true;
 	const projectDir = findProjectRoot(cwd);
 	io.interrupt.arm();
@@ -44,9 +45,8 @@ export const removeCommand: CommandHandler = async ({ io, cwd, args, options, ou
 	let embeddingProjects: DiscoveredProject[] | undefined;
 	const failed: FailedItem[] = [];
 	const targets: InstalledExtension[] = [];
-	for (const input of inputs) {
+	for (const { input, id } of inputs) {
 		try {
-			const id = parseExtensionId(input);
 			const extension = await findInstalledExtension(projectDir, id);
 			if (extension) {
 				if (!targets.some((target) => target.directory === extension.directory)) {
@@ -78,6 +78,7 @@ export const removeCommand: CommandHandler = async ({ io, cwd, args, options, ou
 		const confirmed = await decider.confirm(
 			`Remove ${names}? This deletes the folders, local edits included.`,
 			"--yes",
+			{ default: false },
 		);
 		if (!confirmed) {
 			throw cancelled("Removal cancelled.");

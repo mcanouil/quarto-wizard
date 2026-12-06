@@ -135,6 +135,16 @@ describe("resolveSettings", () => {
 		expect(settings.warnings.some((warning) => warning.includes("colour"))).toBe(true);
 	});
 
+	it("a key named like an Object.prototype member is an unknown key, not a crash", () => {
+		userFile("constructor:\n  x: 1\n__proto__:\n  y: 2\ntoString:\n  z: 3\n");
+		const settings = settingsWith();
+		for (const key of ["constructor", "__proto__", "toString"]) {
+			expect(settings.warnings).toContain(
+				`${path.join(configHome, "quarto-wizard", "config.yml")}: ignored unknown key ${key}.`,
+			);
+		}
+	});
+
 	it("invalid YAML in the user file is an error that names the file", () => {
 		userFile("a: [\n");
 		expect(() => settingsWith()).toThrow(/config\.yml/);

@@ -136,6 +136,19 @@ describe("install from a local source", () => {
 		expect(fs.existsSync(installed("acme/one"))).toBe(true);
 	});
 
+	it("--extension that a single-extension source lacks fails before anything is written", async () => {
+		for (const args of [[], ["--json"]]) {
+			const fake = pipe();
+			const code = await run(["install", "../sources/demo", "--extension", "other/thing", ...args], fake.io, command());
+			expect(code).toBe(ExitCode.Error);
+			expect(fake.stderr()).toContain(args.length > 0 ? "EXTENSION_NOT_FOUND" : "other/thing");
+			expect(fake.stdout()).toBe("");
+			expect(fs.existsSync(path.join(project, "_extensions"))).toBe(false);
+		}
+		expect(await run(["install", "../sources/demo", "--extension", "demo"], pipe().io, command())).toBe(0);
+		expect(fs.existsSync(installed("acme/demo"))).toBe(true);
+	});
+
 	it("--force reinstalls an edited copy at the same version", async () => {
 		await run(["install", "../sources/demo"], pipe().io, command());
 		fs.writeFileSync(path.join(installed("acme/demo"), "demo.lua"), "-- edited\n");
@@ -199,6 +212,22 @@ describe("local edits", () => {
 			expect.objectContaining({ message: expect.stringContaining("Replace the edited copy") }),
 			expect.anything(),
 		);
+	});
+
+	it("the replacement prompts default to no, and the install prompt does not", async () => {
+		const edits = [{ path: "demo.lua", change: "modified" as const }];
+		const extension = { id: { owner: "acme", name: "demo" } } as never;
+		const fake = vi.fn(async (source: InstallSource, options: InstallOptions) => {
+			await options.confirmLocalEdits?.([{ id: { owner: "acme", name: "demo" }, edits }]);
+			await options.confirmOverwrite?.(extension);
+			return fakeResult(source);
+		});
+		expect(await run(["install", "../sources/demo"], terminal().io, command({ install: fake }))).toBe(0);
+		const prompts = vi.mocked(confirm).mock.calls.map((call) => call[0]);
+		expect(prompts).toHaveLength(3);
+		expect(prompts[0]).not.toHaveProperty("default");
+		expect(prompts[1]).toMatchObject({ message: expect.stringContaining("edited copy"), default: false });
+		expect(prompts[2]).toMatchObject({ message: expect.stringContaining("Replace the installed"), default: false });
 	});
 
 	it("a refused replacement cancels the install and exits 1", async () => {

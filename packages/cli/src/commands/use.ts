@@ -19,6 +19,7 @@ import { cancelled, CliError, InputNeededError, toCliError } from "../errors";
 import { ExitCode } from "../exitCodes";
 import type { CommandContext, CommandHandler } from "../main";
 import { confirmLocalEdits } from "../localEdits";
+import { createQuartoDetector, createQuartoVersionCheck, type QuartoDetectorFactory } from "../quarto";
 import { registryOptions } from "../registry";
 import { ensureTrusted } from "../trustGate";
 import { absoluteLocalSource } from "./install";
@@ -26,9 +27,10 @@ import { absoluteLocalSource } from "./install";
 export interface UseDeps {
 	use: typeof use;
 	useBrand: typeof useBrand;
+	detectQuarto: QuartoDetectorFactory;
 }
 
-const defaultDeps: UseDeps = { use, useBrand };
+const defaultDeps: UseDeps = { use, useBrand, detectQuarto: (io) => createQuartoDetector(io) };
 
 interface PreparedSource {
 	input: string;
@@ -103,7 +105,7 @@ export function createUseTemplateCommand(overrides: Partial<UseDeps> = {}): Comm
 			if (!interactive) {
 				throw new InputNeededError(`Overwriting ${files.join(", ")}`, "--yes");
 			}
-			return (await decider.confirm(`Overwrite ${files.join(", ")}?`, "--yes")) ? "all" : "none";
+			return (await decider.confirm(`Overwrite ${files.join(", ")}?`, "--yes", { default: false })) ? "all" : "none";
 		};
 
 		const selectFiles: FileSelectionCallback = async (available, existing) => {
@@ -118,7 +120,9 @@ export function createUseTemplateCommand(overrides: Partial<UseDeps> = {}): Comm
 			const clashes = picked.filter((file) => existing.includes(file));
 			conflicts.push(...clashes);
 			const overwriteExisting =
-				clashes.length === 0 || yes || (await decider.confirm(`Overwrite ${clashes.join(", ")}?`, "--yes"));
+				clashes.length === 0 ||
+				yes ||
+				(await decider.confirm(`Overwrite ${clashes.join(", ")}?`, "--yes", { default: false }));
 			return { selectedFiles: picked, overwriteExisting };
 		};
 
@@ -129,6 +133,15 @@ export function createUseTemplateCommand(overrides: Partial<UseDeps> = {}): Comm
 			force: ctx.options.force === true,
 			confirmLocalEdits: confirmLocalEdits({ decider, interactive, output }, "Template copy cancelled."),
 			targetSubdir: into,
+			selectExtension: async (found) => found,
+			validateQuartoVersion: createQuartoVersionCheck({
+				detectQuarto: deps.detectQuarto(ctx.io),
+				output,
+				decider,
+				interactive,
+				ignore: ctx.options.ignoreQuartoVersion === true,
+				action: "Install",
+			}),
 			sourceType: prepared.fromRegistry ? "registry" : undefined,
 			onProgress: progress(ctx),
 		};
@@ -192,7 +205,7 @@ export function createUseBrandCommand(overrides: Partial<UseDeps> = {}): Command
 				if (!interactive) {
 					throw new InputNeededError(`Overwriting ${files.join(", ")}`, "--yes");
 				}
-				return decider.confirm(`Overwrite ${files.join(", ")}?`, "--yes");
+				return decider.confirm(`Overwrite ${files.join(", ")}?`, "--yes", { default: false });
 			},
 			cleanupExtra: async () => prune,
 		};

@@ -38,6 +38,7 @@
 - feat: Read the update policy of a project from `.quarto-wizard.yml`, and hide the updates that it skips in the Extensions Installed view and in Update All. (#560)
 - feat: Add the `quarto-wizard` command-line tool, also available as `qw`, to install, update and remove extensions from a terminal. (#566)
 - feat: Add `confirmLocalEdits` to `InstallOptions` and `UseOptions` in `@quarto-wizard/core`, with the `EditedExtension` type that it receives. It is called once with every extension of the selection that has local changes, before any of them is replaced, so the source is downloaded once. Without it, `LocalEditsError` is thrown as before. (#576)
+- feat: Add `extensionIds` to `InstallOptions`, and `validateQuartoVersion` to `UseOptions` and `UpdateOptions`, in `@quarto-wizard/core`. `applyUpdates()` skips an update refused for `quarto-required` with the reason `quarto-version`. (#587)
 - feat: Show where the update check looked, in a message at the top of the Extensions Installed view and in the tooltip and details of each extension. Update and Update All now check GitHub when you click them, and install the tag that their messages name.
 - feat: Add a Use Brand link to the welcome message of the Extensions Installed view, next to Install Extensions and Use Template.
 - feat: Add a Detected Projects view, collapsed by default, to show or hide projects, with the `quartoWizard.projectVisibility` setting to share the choice. Extensions that hold other extensions now appear as projects, and those of an installed parent are read-only.
@@ -76,6 +77,7 @@
 - fix: Leave the release notes file and local tool files out of the published extension package. (#585)
 - fix: Refuse a link that names a local path in place of a GitHub repository, such as `repo=../x`, so a link installs or uses a template from GitHub only. (#586)
 - fix: Show the diagnostics of every open document, and check a document as soon as it opens. Before, a sweep kept the findings of the last document only, and a document showed nothing until its first edit. (#586)
+- fix: Check `quarto-required` for every extension that an install or a template use selects, and ask once for a requirement that several extensions share. Before, only the first extension was checked, and Use Template never checked. (#587)
 - fix: Recognise a full commit of 40 characters as a commit pin.
 - fix: Check YAML options and inline attribute values the same way as the Lua validator. The diagnostic codes `schema-enum-invalid`, `schema-range` and `schema-length` are now `schema-enum`, `schema-min` or `schema-max`, and `schema-min-length` or `schema-max-length`.
 - fix: Install and update the default branch of an extension from the archive GitHub serves for it, so the real default branch is installed and its commit recorded, even when the GitHub API is not available. Quarto Wizard no longer guesses `main`.

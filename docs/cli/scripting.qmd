@@ -41,6 +41,7 @@ An `extension` entry names an extension that the check could not reach before it
 Its `directory` is set when the manifest of the extension cannot be read.
 A field that does not apply is `null`.
 A skipped extension with local changes has the reason `local-edits` and lists its `edits`.
+A skipped extension whose `quarto-required` you refused has the reason `quarto-version`.
 
 If a command fails, stdout stays empty and stderr holds one JSON object:
 
@@ -80,6 +81,7 @@ For `update`, the first matching rule wins:
 
 A dry run with updates in one project and a failed check in another exits with `4`.
 An extension whose manifest cannot be read is listed as `unchecked`, and the run exits with `4`.
+An update that you refused because Quarto does not satisfy its `quarto-required` is listed in `skipped` and does not change the exit code.
 
 ## Runs Without a Terminal
 
@@ -109,6 +111,14 @@ Each decision has exactly one flag:
 
 The flag `--yes` answers confirmations only.
 It never implies `--trust`, `--force` or `--prune`.
+
+In a terminal, Enter answers no to these questions:
+
+- The confirmation of `remove`.
+- The replacement of an installed extension, or of an extension with local changes.
+- The overwrite of template or brand files.
+
+Enter answers yes to the other confirmations, such as the confirmation of `install` and `update`.
 
 ## Interrupts and Closed Pipes
 

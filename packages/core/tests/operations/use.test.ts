@@ -8,7 +8,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
 import * as tar from "tar";
-import { getTemplateFiles, use } from "../../src/operations/use.js";
+import { getTemplateFiles, use, type UseOptions } from "../../src/operations/use.js";
 import { readSourceRecord, writeSourceRecord, type SourceRecord } from "../../src/filesystem/sourceRecord.js";
 import { CancellationError, LocalEditsError } from "../../src/errors.js";
 import { downloadGitHubArchive } from "../../src/github/download.js";
@@ -623,6 +623,62 @@ describe("use over a locally edited extension", () => {
 	});
 });
 
+describe("use with quarto-required", () => {
+	let tempDir: string;
+	let projectDir: string;
+	let source: string;
+
+	beforeEach(() => {
+		tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "qw-use-quarto-required-"));
+		projectDir = path.join(tempDir, "project");
+		fs.mkdirSync(projectDir);
+		source = path.join(tempDir, "source");
+		for (const [name, extra] of [
+			["plain", ""],
+			["modern", "quarto-required: '>=99.0.0'\n"],
+		]) {
+			const dir = path.join(source, "_extensions", "owner", name);
+			fs.mkdirSync(dir, { recursive: true });
+			fs.writeFileSync(path.join(dir, "_extension.yml"), `title: ${name}\nversion: 1.0.0\n${extra}`);
+		}
+		fs.writeFileSync(path.join(source, "template.qmd"), "---\ntitle: Template\n---");
+	});
+
+	afterEach(() => {
+		fs.rmSync(tempDir, { recursive: true, force: true });
+	});
+
+	it("asks validateQuartoVersion for every extension, and a refusal writes nothing", async () => {
+		const flows: Partial<UseOptions>[] = [
+			{},
+			{ selectFilesFirst: true, selectFiles: async (files) => ({ selectedFiles: files, overwriteExisting: false }) },
+		];
+		for (const flow of flows) {
+			const validateQuartoVersion = vi.fn(async () => false);
+
+			const result = await use(
+				{ type: "local", path: source },
+				{ projectDir, selectExtension: async (found) => found, validateQuartoVersion, ...flow },
+			);
+
+			expect(validateQuartoVersion).toHaveBeenCalledTimes(1);
+			expect(validateQuartoVersion).toHaveBeenCalledWith(">=99.0.0", expect.objectContaining({ title: "modern" }));
+			expect(result.cancelled).toBe(true);
+			expect(fs.readdirSync(projectDir)).toEqual([]);
+		}
+	});
+
+	it("installs every extension when validateQuartoVersion accepts", async () => {
+		const result = await use(
+			{ type: "local", path: source },
+			{ projectDir, selectExtension: async (found) => found, validateQuartoVersion: async () => true },
+		);
+
+		expect(result.cancelled).toBeUndefined();
+		expect(fs.readdirSync(path.join(projectDir, "_extensions", "owner")).sort()).toEqual(["modern", "plain"]);
+	});
+});
+
 describe("use with a local archive source", () => {
 	let sourceDir: string;
 	let projectDir: string;
@@ -679,6 +735,25 @@ describe("use with a local archive source", () => {
 
 		expect(result.install.success).toBe(true);
 		expect(result.templateFiles).toContain("template.qmd");
+		expect(listExtractionDirs()).toEqual(before);
+	});
+
+	it("removes the temporary extraction directory when quarto-required is refused", async () => {
+		const contents = path.join(sourceDir, "contents");
+		const extDir = path.join(contents, "_extensions", "owner", "my-ext");
+		fs.mkdirSync(extDir, { recursive: true });
+		fs.writeFileSync(path.join(extDir, "_extension.yml"), "title: Test\nquarto-required: '>=99.0.0'\n");
+		fs.writeFileSync(path.join(contents, "template.qmd"), "---\ntitle: Template\n---");
+		const archivePath = path.join(sourceDir, "source.tar.gz");
+		await tar.create({ gzip: true, file: archivePath, cwd: sourceDir }, ["contents"]);
+		const before = listExtractionDirs();
+
+		const result = await use(
+			{ type: "local", path: archivePath },
+			{ projectDir, validateQuartoVersion: async () => false },
+		);
+
+		expect(result.cancelled).toBe(true);
 		expect(listExtractionDirs()).toEqual(before);
 	});
 });

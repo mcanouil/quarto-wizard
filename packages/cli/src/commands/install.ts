@@ -6,34 +6,30 @@ import {
 	formatExtensionId,
 	install,
 	isBareName,
-	isSameExtensionId,
-	parseExtensionId,
 	parseInstallSource,
 	resolveInstallSource,
 	type AuthConfig,
 	type DiscoveredExtension,
-	type ExtensionId,
 	type InstallOptions,
 	type InstallResult,
 	type InstallSource,
 	type InstallTrack,
 } from "@quarto-wizard/core";
-import * as semver from "semver";
 import { userConfigDir } from "../config/paths";
 import { loadSettings } from "../config/settings";
 import { resolveToken } from "../config/token";
-import { cancelled, CliError, errorMessage, InputNeededError, toCliError } from "../errors";
+import { cancelled, CliError, errorMessage, InputNeededError, parseIdArgument, toCliError } from "../errors";
 import { ExitCode } from "../exitCodes";
 import type { CliIO } from "../io";
 import type { CommandContext, CommandHandler } from "../main";
-import { createQuartoDetector } from "../quarto";
+import { createQuartoDetector, createQuartoVersionCheck, type QuartoDetectorFactory } from "../quarto";
 import { registryOptions } from "../registry";
 import { confirmLocalEdits } from "../localEdits";
 import { ensureTrusted } from "../trustGate";
 
 export interface InstallDeps {
 	install: typeof install;
-	detectQuarto: (io: CliIO) => () => Promise<string | null>;
+	detectQuarto: QuartoDetectorFactory;
 }
 
 const defaultDeps: InstallDeps = {
@@ -103,21 +99,6 @@ export function absoluteLocalSource(input: string, cwd: string): string {
 	return path.resolve(cwd, expanded);
 }
 
-function parseIds(values: string[]): ExtensionId[] {
-	return values.map((value) => {
-		try {
-			return parseExtensionId(value);
-		} catch (error) {
-			throw new CliError(
-				`Invalid --extension "${value}": ${(error as Error).message}`,
-				ExitCode.Usage,
-				undefined,
-				"USAGE",
-			);
-		}
-	});
-}
-
 /** An interrupt, a cancelled prompt or a missing answer stops the whole run, not only one source. */
 function stopsTheRun(io: CliIO, error: unknown): boolean {
 	return (
@@ -166,7 +147,7 @@ export function createInstallCommand(overrides: Partial<InstallDeps> = {}): Comm
 		const { io, cwd, output, decider, interactive } = ctx;
 		const inputs = (ctx.args[0] as string[]).map((input) => input.trim());
 		const flags = readFlags(ctx.options);
-		const wantedIds = parseIds(flags.extension);
+		const wantedIds = flags.extension.map((value) => parseIdArgument(value, "--extension"));
 		const settings = loadSettings(io, cwd, output);
 		const projectDir = findProjectRoot(cwd);
 		io.interrupt.arm();
@@ -226,52 +207,18 @@ export function createInstallCommand(overrides: Partial<InstallDeps> = {}): Comm
 			return auth;
 		};
 
-		const detectQuarto = deps.detectQuarto(io);
-		let warnedNoQuarto = false;
-		const validateQuartoVersion = async (required: string): Promise<boolean> => {
-			if (flags.ignoreQuartoVersion) {
-				return true;
-			}
-			const found = await detectQuarto();
-			if (found === null) {
-				if (!warnedNoQuarto) {
-					output.warn("Quarto was not found, so the check of quarto-required was skipped.");
-					warnedNoQuarto = true;
-				}
-				return true;
-			}
-			const version = semver.coerce(found)?.version;
-			if (!version || !semver.validRange(required)) {
-				output.warn(`Cannot compare Quarto ${found} with quarto-required "${required}", so the check was skipped.`);
-				return true;
-			}
-			if (semver.satisfies(version, required)) {
-				return true;
-			}
-			if (!interactive) {
-				throw new InputNeededError(`Installing for Quarto ${required} (found ${found})`, "--ignore-quarto-version");
-			}
-			return decider.confirm(
-				`This extension needs Quarto ${required}, and Quarto ${found} is installed. Install it anyway?`,
-				"--ignore-quarto-version",
-			);
-		};
+		const validateQuartoVersion = createQuartoVersionCheck({
+			detectQuarto: deps.detectQuarto(io),
+			output,
+			decider,
+			interactive,
+			ignore: flags.ignoreQuartoVersion,
+			action: "Install",
+		});
 
 		const selectExtension = async (found: DiscoveredExtension[]): Promise<DiscoveredExtension[] | null> => {
 			if (flags.all) {
 				return found;
-			}
-			if (wantedIds.length > 0) {
-				const missing = wantedIds.filter((id) => !found.some((each) => isSameExtensionId(each.id, id)));
-				if (missing.length > 0) {
-					throw new CliError(
-						`The source has no ${missing.map(formatExtensionId).join(", ")}. It holds ${found.map((each) => formatExtensionId(each.id)).join(", ")}.`,
-						ExitCode.Error,
-						undefined,
-						"EXTENSION_NOT_FOUND",
-					);
-				}
-				return found.filter((each) => wantedIds.some((id) => isSameExtensionId(each.id, id)));
 			}
 			const picked = await decider.select(
 				"Which extensions do you want to install?",
@@ -284,7 +231,7 @@ export function createInstallCommand(overrides: Partial<InstallDeps> = {}): Comm
 		const confirmOverwrite = async (extension: DiscoveredExtension): Promise<boolean> =>
 			flags.yes || !interactive
 				? true
-				: decider.confirm(`Replace the installed ${formatExtensionId(extension.id)}?`, "--yes");
+				: decider.confirm(`Replace the installed ${formatExtensionId(extension.id)}?`, "--yes", { default: false });
 
 		const installOne = async (item: ResolvedSource): Promise<InstallResult> => {
 			let lastPhase: string | undefined;
@@ -302,6 +249,7 @@ export function createInstallCommand(overrides: Partial<InstallDeps> = {}): Comm
 					}
 				},
 				selectExtension,
+				extensionIds: !flags.all && wantedIds.length > 0 ? wantedIds : undefined,
 				confirmOverwrite,
 				confirmLocalEdits: confirmLocalEdits({ decider, interactive, output }, "Installation cancelled."),
 				validateQuartoVersion,
