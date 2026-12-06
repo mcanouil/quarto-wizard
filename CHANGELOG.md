@@ -92,6 +92,7 @@
 - fix: Refuse a download larger than 200 MB, and a URL source that serves an HTML page or another file that is not an archive. A URL source is now read as a ZIP or TAR archive from its content, whatever its URL ends with.
 - fix: Count the real size of each ZIP entry as it is extracted, and stop it at the size and compression limits. Before, an entry that declared a false size was inflated whole in memory, so a small archive could use gigabytes of memory.
 - fix: Report a download that cannot be saved to disk as a write error, with the reason.
+- fix: Stop an install or an update that is cancelled after its download, before the extension is extracted or replaced. Before, the extension was still replaced.
 
 ### Documentation
 
