@@ -956,6 +956,41 @@ describe("install record", () => {
 		return result.record;
 	}
 
+	/** Write a tar archive of a repository that is itself an extension, wrapped in `wrapper/`. */
+	async function rootExtensionArchive(wrapper: string, version: string): Promise<string> {
+		const workDir = fs.mkdtempSync(path.join(tempDir, "archive-"));
+		writeFiles(path.join(workDir, wrapper), {
+			"_extension.yml": `title: Demo\nversion: ${version}\n`,
+			"demo.lua": `-- ${version}\n`,
+		});
+		const archivePath = path.join(workDir, `${wrapper}.tar.gz`);
+		await tar.create({ gzip: true, file: archivePath, cwd: workDir }, [wrapper]);
+		return archivePath;
+	}
+
+	it("names a GitHub extension at the repository root after the repository, not the archive wrapper", async () => {
+		const archivePath = await rootExtensionArchive("demo-1.1.0", "1.1.0");
+		vi.mocked(downloadGitHubArchive).mockResolvedValue({
+			archivePath,
+			format: "tarball",
+			tagName: "v1.1.0",
+			commitSha: FED_SHA,
+			fromTag: true,
+		});
+
+		await install(parseInstallSource("owner/demo"), { projectDir });
+
+		expect(fs.readdirSync(path.join(projectDir, "_extensions", "owner"))).toEqual(["demo"]);
+	});
+
+	it("installs two versions of a root extension archive into the same folder", async () => {
+		await install(parseInstallSource(await rootExtensionArchive("myext-1.0.0", "1.0.0")), { projectDir });
+		await install(parseInstallSource(await rootExtensionArchive("myext-v1.1.0", "1.1.0")), { projectDir });
+
+		expect(fs.readdirSync(path.join(projectDir, "_extensions"))).toEqual(["myext"]);
+		expect(fs.readFileSync(path.join(projectDir, "_extensions", "myext", "demo.lua"), "utf-8")).toBe("-- 1.1.0\n");
+	});
+
 	it("install writes a record and leaves _extension.yml as the archive had it", async () => {
 		const source = extensionSource(path.join(tempDir, "source"));
 

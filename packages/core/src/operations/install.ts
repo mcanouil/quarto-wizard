@@ -531,6 +531,14 @@ export async function install(source: InstallSource, options: InstallOptions): P
 			});
 		}
 
+		// The wrapper folder of an archive is named after a version or a commit, not after the extension.
+		if (temporaryDir !== undefined && searchRoot === extractDir && archiveRoot !== extractDir) {
+			for (const extension of allExtensions) {
+				if (extension.path === archiveRoot) {
+					extension.id.name = wrapperExtensionName(source, path.basename(archiveRoot));
+				}
+			}
+		}
 		applySourceOwner(allExtensions, source);
 
 		const expected = options.expectedExtensionId;
@@ -742,6 +750,22 @@ export function resolveExtensionId(source: InstallSource, extensionRoot: string)
 	throw new ExtensionError("Invalid extension structure: missing _extensions directory", {
 		suggestion: "Extension source must contain _extensions/owner/name or _extensions/name structure",
 	});
+}
+
+/** A version or a commit at the end of an archive wrapper folder name, such as `-1.2.0`, `-v1.2` or `-abc1234`. */
+const WRAPPER_SUFFIX_PATTERN = /-(?:v?\d+(?:\.\d+)+(?:[-+][0-9A-Za-z.-]+)?|[vV]\d+|[0-9a-f]{7,40})$/;
+
+/**
+ * Name of an extension whose manifest is at the top of the archive wrapper folder.
+ * A GitHub archive names the wrapper `<repo>-<ref>`, so the name is the repository.
+ * Another archive gives the wrapper name without a trailing version or commit.
+ */
+function wrapperExtensionName(source: InstallSource, wrapper: string): string {
+	if (source.type === "github") {
+		return source.repo;
+	}
+	const name = wrapper.replace(WRAPPER_SUFFIX_PATTERN, "");
+	return name === "" ? wrapper : name;
 }
 
 /**
