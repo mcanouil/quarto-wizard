@@ -497,12 +497,13 @@ export function getFenceGuardRanges(blocks: readonly FencedBlock[]): TextRange[]
 export function getInlineCodeSpanRanges(text: string, fencedRanges: readonly TextRange[]): TextRange[] {
 	const ranges: TextRange[] = [];
 	const len = text.length;
+	const fenced = new RangeCursor(fencedRanges);
 	let i = 0;
 
 	while (i < len) {
-		const fenced = findContainingRange(fencedRanges, i);
-		if (fenced) {
-			i = fenced.end;
+		const fencedEnd = fenced.coveringEnd(i);
+		if (fencedEnd !== undefined) {
+			i = fencedEnd;
 			continue;
 		}
 
@@ -521,9 +522,10 @@ export function getInlineCodeSpanRanges(text: string, fencedRanges: readonly Tex
 		// cannot outlive its paragraph, so the search stops at a blank line or
 		// at a fenced block.  When no matching run is found, `i` already
 		// points past the opening run and the outer loop resumes from there.
+		const limit = Math.min(len, fenced.nextStart());
 		let j = i;
-		while (j < len) {
-			if (findContainingRange(fencedRanges, j) || startsBlankLine(text, j)) {
+		while (j < limit) {
+			if (startsBlankLine(text, j)) {
 				break;
 			}
 			if (text[j] !== "`") {
@@ -531,7 +533,7 @@ export function getInlineCodeSpanRanges(text: string, fencedRanges: readonly Tex
 				continue;
 			}
 			const closeStart = j;
-			while (j < len && text[j] === "`") {
+			while (j < limit && text[j] === "`") {
 				j++;
 			}
 			if (j - closeStart === runLen) {
@@ -543,6 +545,40 @@ export function getInlineCodeSpanRanges(text: string, fencedRanges: readonly Tex
 	}
 
 	return ranges;
+}
+
+/**
+ * Answers "which range covers this offset" for offsets that never decrease,
+ * in one pass over the ranges rather than one pass per offset.
+ *
+ * The ranges must be sorted by start offset.  They may overlap, as a fenced
+ * block found inside the front matter overlaps the front matter range.
+ */
+export class RangeCursor {
+	private next = 0;
+	private coveredTo = 0;
+
+	constructor(private readonly ranges: readonly TextRange[]) {}
+
+	/**
+	 * The end of the ranges that cover `offset`, or `undefined` when no range
+	 * covers it.  Each call must pass an offset no lower than the call before.
+	 */
+	coveringEnd(offset: number): number | undefined {
+		while (this.next < this.ranges.length && this.ranges[this.next].start <= offset) {
+			this.coveredTo = Math.max(this.coveredTo, this.ranges[this.next].end);
+			this.next++;
+		}
+		return this.coveredTo > offset ? this.coveredTo : undefined;
+	}
+
+	/**
+	 * The start of the first range after the offset of the last
+	 * `coveringEnd` call, or `Infinity` when none is left.
+	 */
+	nextStart(): number {
+		return this.next < this.ranges.length ? this.ranges[this.next].start : Infinity;
+	}
 }
 
 /**

@@ -633,6 +633,28 @@ suite("YAML Position Utils Test Suite", () => {
 			);
 		});
 
+		test("should scan many fenced blocks in linear time", () => {
+			// This took minutes when each offset searched the ranges from the
+			// first one, so the suite timeout fails a quadratic scan.
+			const text = "```\nx\n```\n\n".repeat(100_000) + "`a`";
+			const ranges = getInlineCodeSpanRanges(text, getCodeBlockRanges(text));
+			assert.deepStrictEqual(
+				ranges.map((range) => text.slice(range.start, range.end)),
+				["`a`"],
+			);
+		});
+
+		test("should skip a fenced block that overlaps an earlier range", () => {
+			const text = "---\na: |\n  ```\n---\n`b`\n```\n`c`";
+			const yaml = { start: 0, end: text.indexOf("`b`") - 1 };
+			const fence = { start: text.indexOf("```"), end: text.lastIndexOf("```") + 3 };
+			const ranges = getInlineCodeSpanRanges(text, [yaml, fence]);
+			assert.deepStrictEqual(
+				ranges.map((range) => text.slice(range.start, range.end)),
+				["`c`"],
+			);
+		});
+
 		test("should not pair across a fenced code block", () => {
 			const text = "a ` b\n```\nx\n```\nc ` d";
 			const fenced = getCodeBlockRanges(text);

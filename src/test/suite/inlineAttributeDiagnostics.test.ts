@@ -790,6 +790,44 @@ suite("Inline Attribute Diagnostics", () => {
 		});
 	});
 
+	suite("extractBlocks (large input)", () => {
+		// Each input took minutes with a scan that restarts at every opening
+		// delimiter, so the suite timeout fails a quadratic scan.
+		const count = 200_000;
+
+		test("should scan braces with no closing brace in linear time", () => {
+			assert.deepStrictEqual(extractBlocks("[a]{ ".repeat(count)), []);
+		});
+
+		test("should scan shortcode openings with no closing delimiter in linear time", () => {
+			assert.deepStrictEqual(extractBlocks("{{<".repeat(count)), []);
+		});
+
+		test("should scan many attributes between many fenced blocks in linear time", () => {
+			const text = "```{r}\nx\n```\n\n[a]{.b} `c`\n\n".repeat(count / 10);
+			const blocks = extractBlocks(text);
+			assert.strictEqual(blocks.filter((block) => block.content === ".b").length, count / 10);
+		});
+
+		test("should read an attribute with a brace inside up to the first closing brace", () => {
+			const text = "[a]{b{c} d}";
+			const blocks = extractBlocks(text);
+			assert.deepStrictEqual(
+				blocks.map((block) => [block.content, block.contentOffset]),
+				[["b{c", 4]],
+			);
+		});
+
+		test("should skip a shortcode whose first > does not close it", () => {
+			const text = "{{< a > b >}} {{< c >}}";
+			const blocks = extractBlocks(text).filter((block) => block.type === "shortcode");
+			assert.deepStrictEqual(
+				blocks.map((block) => block.content),
+				[" c "],
+			);
+		});
+	});
+
 	suite("extractBlocks (escaped shortcodes)", () => {
 		test("should not return an escaped shortcode", () => {
 			const text = "Write {{{< var name >}}} to show the shortcode.";
