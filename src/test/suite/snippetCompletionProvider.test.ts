@@ -57,6 +57,18 @@ suite("Snippet Completion Provider", () => {
 		assert.deepStrictEqual(items?.map(labelOf).sort(), ["acme-demo:box", "acme-demo:demo-box", "acme-demo:widget"]);
 	});
 
+	test("Offers the snippets of every project in an untitled buffer", async () => {
+		// A new reprex opens as an untitled buffer, which no project owns.
+		const document = await vscode.workspace.openTextDocument({ language: "quarto", content: "\n" });
+		const items = (await registered[0].provideCompletionItems(
+			document,
+			new vscode.Position(0, 0),
+			new vscode.CancellationTokenSource().token,
+			{ triggerKind: vscode.CompletionTriggerKind.Invoke, triggerCharacter: undefined },
+		)) as vscode.CompletionItem[] | null;
+		assert.deepStrictEqual(items?.map(labelOf).sort(), ["acme-demo:box", "acme-demo:demo-box", "acme-demo:widget"]);
+	});
+
 	test("Builds snippet items from the snippet definition", async () => {
 		const items = await complete((d) => positionAfter(d, "# Snippets\n"));
 		const widget = items?.find((item) => labelOf(item) === "acme-demo:widget");

@@ -42,7 +42,7 @@ export interface RemoveResult {
 /**
  * Remove an installed extension.
  *
- * @param extensionId - Extension to remove
+ * @param target - Extension to remove: its identifier, or the installed extension a lookup already found
  * @param options - Removal options
  * @returns Removal result
  *
@@ -55,10 +55,15 @@ export interface RemoveResult {
  * console.log(`Removed ${result.filesRemoved.length} files`);
  * ```
  */
-export async function remove(extensionId: ExtensionId, options: RemoveOptions): Promise<RemoveResult> {
+export async function remove(target: ExtensionId | InstalledExtension, options: RemoveOptions): Promise<RemoveResult> {
 	const { projectDir, cleanupEmpty = true } = options;
+	if ("directory" in target) {
+		return removeFound(target, projectDir, cleanupEmpty);
+	}
+	const extensionId = target;
 
-	const extension = await findInstalledExtension(projectDir, extensionId);
+	// A folder whose manifest cannot be read is still removed, since it may be the reason to remove it.
+	const extension = await findInstalledExtension(projectDir, extensionId, { includeInvalid: true });
 
 	if (!extension) {
 		throw new ExtensionError(`Extension not found: ${formatExtensionId(extensionId)}`, {
@@ -66,6 +71,15 @@ export async function remove(extensionId: ExtensionId, options: RemoveOptions): 
 		});
 	}
 
+	return removeFound(extension, projectDir, cleanupEmpty);
+}
+
+/** Delete the folder of an installed extension, and the parent folders it leaves empty when `cleanupEmpty` is set. */
+async function removeFound(
+	extension: InstalledExtension,
+	projectDir: string,
+	cleanupEmpty: boolean,
+): Promise<RemoveResult> {
 	const filesRemoved = await collectFiles(extension.directory);
 	const directoriesRemoved: string[] = [];
 

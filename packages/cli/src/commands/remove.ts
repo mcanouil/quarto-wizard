@@ -47,7 +47,7 @@ export const removeCommand: CommandHandler = async ({ io, cwd, args, options, ou
 	const targets: InstalledExtension[] = [];
 	for (const { input, id } of inputs) {
 		try {
-			const extension = await findInstalledExtension(projectDir, id);
+			const extension = await findInstalledExtension(projectDir, id, { includeInvalid: true });
 			if (extension) {
 				if (!targets.some((target) => target.directory === extension.directory)) {
 					targets.push(extension);
@@ -92,7 +92,7 @@ export const removeCommand: CommandHandler = async ({ io, cwd, args, options, ou
 		}
 		const id = formatExtensionId(extension.id);
 		try {
-			await remove(extension.id, { projectDir });
+			await remove(extension, { projectDir });
 			removed.push({ id, path: path.relative(projectDir, extension.directory) });
 		} catch (error) {
 			failed.push({ id, error: errorMessage(error) });

@@ -29,8 +29,14 @@ export class TypstPreviewWatchers implements vscode.Disposable {
 	private readonly disposables: vscode.Disposable[] = [];
 	private watching = false;
 
-	/** @param onChange Called when any watched file is created, changed or deleted. */
-	constructor(private readonly onChange: () => void) {}
+	/**
+	 * @param onChange Called when any watched file is created, changed or deleted.
+	 * @param onTypstFileChange Called first when the file is a `.typ` file.
+	 */
+	constructor(
+		private readonly onChange: () => void,
+		private readonly onTypstFileChange: () => void,
+	) {}
 
 	/**
 	 * Watch the files a preview reads beside the block, once.
@@ -47,7 +53,7 @@ export class TypstPreviewWatchers implements vscode.Disposable {
 		// One glob covers `_brand/_brand.yml` as well, because a leading `**/`
 		// matches the directory as readily as any other.
 		this.watch(CONTEXT_FILE_GLOB);
-		this.watch(TYPST_FILE_GLOB);
+		this.watch(TYPST_FILE_GLOB, this.onTypstFileChange);
 		// The gate answer is held with the rest of the context, so a project that
 		// installs the extension while the preview is open stops reporting a cell as
 		// unpreviewable without waiting for a cache to expire.
@@ -62,9 +68,12 @@ export class TypstPreviewWatchers implements vscode.Disposable {
 	}
 
 	/** Rebuild the preview when a file it reads beside the block changes. */
-	private watch(glob: string): void {
+	private watch(glob: string, before?: () => void): void {
 		const watcher = vscode.workspace.createFileSystemWatcher(glob);
-		const changed = (): void => this.onChange();
+		const changed = (): void => {
+			before?.();
+			this.onChange();
+		};
 		this.disposables.push(watcher.onDidCreate(changed));
 		this.disposables.push(watcher.onDidChange(changed));
 		this.disposables.push(watcher.onDidDelete(changed));

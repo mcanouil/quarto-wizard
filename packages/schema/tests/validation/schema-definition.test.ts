@@ -634,7 +634,7 @@ describe("validateSchemaDefinition integration", () => {
 			"  html:",
 			"    colour:",
 			"      type: string",
-			'      pattern: "^#[0-9a-fA-F]{6}$"',
+			'      pattern: "^#[0-9a-fA-F]+$"',
 			"shortcodes:",
 			"  mysc:",
 			"    description: A shortcode.",
@@ -943,5 +943,88 @@ describe("optionsKey validation (v2)", () => {
 		const findings = check(value);
 		expect(findings.length).toBeGreaterThan(0);
 		expect(findings.some((f) => f.keyPath === "optionsKey" && f.severity === "error")).toBe(true);
+	});
+});
+
+describe("keyword value types", () => {
+	const V2 = "https://m.canouil.dev/quarto-wizard/assets/schema/v2/extension-schema.json";
+
+	function keywordFindings(descriptor: Record<string, unknown>): { keyPath?: string; message: string }[] {
+		return validateSchemaDefinitionStructure({ $schema: V2, options: { x: descriptor } })
+			.filter((finding) => finding.code === "invalid-keyword-type")
+			.map(({ keyPath, message }) => ({ keyPath, message }));
+	}
+
+	it("reports a keyword whose value does not have the type of the meta-schema", () => {
+		expect(
+			keywordFindings({ type: "string", enum: "light", minimum: "5", aliases: "sz", minLength: 2.5, pattern: 3 }),
+		).toEqual([
+			{ keyPath: "options.x.enum", message: '"enum" is "light"; write an array.' },
+			{ keyPath: "options.x.minimum", message: '"minimum" is "5"; write a number.' },
+			{ keyPath: "options.x.aliases", message: '"aliases" is "sz"; write an array of strings.' },
+			{ keyPath: "options.x.minLength", message: '"minLength" is 2.5; write a whole number.' },
+			{ keyPath: "options.x.pattern", message: '"pattern" is 3; write a string.' },
+		]);
+	});
+
+	it("accepts keywords whose values have the right type", () => {
+		expect(
+			keywordFindings({
+				type: "string",
+				enum: ["a"],
+				minimum: 1,
+				aliases: ["b"],
+				minLength: 2,
+				pattern: "^a$",
+				dependentRequired: { a: ["b"] },
+			}),
+		).toEqual([]);
+	});
+
+	it("reports an alias entry that is not a string", () => {
+		expect(keywordFindings({ aliases: ["b", 3] })).toEqual([
+			{ keyPath: "options.x.aliases", message: '"aliases" is ["b",3]; write an array of strings.' },
+		]);
+	});
+});
+
+describe("YAML aliases", () => {
+	const chained = ["a: &a [x, x]", "b: &b [*a, *a]", "c: &c [*b, *b]", "options: {}", ""].join("\n");
+	const selfReference = "options:\n  x: &x\n    type: object\n    properties:\n      y: *x\n";
+
+	it("are refused, as the Lua validator refuses them", () => {
+		for (const content of [chained, selfReference]) {
+			const findings = validateSchemaDefinition(content, "yaml");
+			expect(findings).toHaveLength(1);
+			expect(findings[0]).toMatchObject({
+				code: "syntax-error",
+				message: "aliases are not supported in a schema file",
+			});
+			expect(findings[0].line).toBeTypeOf("number");
+		}
+	});
+});
+
+describe("patterns the Lua validator cannot compile", () => {
+	it("are reported with the reason of the Lua validator", () => {
+		const findings = validateSchemaDefinitionStructure({
+			options: {
+				colour: { type: "string", pattern: "^(?!#)" },
+				map: { type: "object", propertyNames: "^(a+)+$" },
+			},
+		});
+		expect(findings.map(({ code, keyPath, message }) => ({ code, keyPath, message }))).toEqual([
+			{
+				code: "invalid-pattern",
+				keyPath: "options.colour.pattern",
+				message: 'The validator cannot compile "pattern" "^(?!#)": unsupported lookahead or lookbehind.',
+			},
+			{
+				code: "invalid-property-names",
+				keyPath: "options.map.propertyNames",
+				message:
+					'The validator cannot compile "propertyNames" "^(a+)+$": unsupported unbounded quantifier applied to a group.',
+			},
+		]);
 	});
 });

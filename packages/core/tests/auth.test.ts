@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { createAuthConfig, getAuthHeaders, resolveEnvToken } from "../src/types/auth.js";
+import { createAuthConfig, getAuthHeaders, getCustomHttpHeaders, resolveEnvToken } from "../src/types/auth.js";
 
 describe("createAuthConfig", () => {
 	const originalEnv = process.env;
@@ -130,27 +130,29 @@ describe("getAuthHeaders", () => {
 		expect(headers["Authorization"]).toBeUndefined();
 	});
 
-	it("includes custom HTTP headers", () => {
+	it("leaves out custom HTTP headers", () => {
 		const auth = {
-			githubToken: undefined,
-			httpHeaders: [{ name: "X-Custom", value: "value" }],
+			githubToken: "test-token",
+			httpHeaders: [{ name: "PRIVATE-TOKEN", value: "secret" }],
 		};
 
-		const headers = getAuthHeaders(auth, false);
-
-		expect(headers["X-Custom"]).toBe("value");
+		expect(getAuthHeaders(auth, false)).toEqual({});
+		expect(getAuthHeaders(auth, true)).toEqual({ Authorization: "Bearer test-token" });
 	});
+});
 
-	it("combines GitHub token and custom headers", () => {
+describe("getCustomHttpHeaders", () => {
+	it("returns the custom HTTP headers and never the token", () => {
 		const auth = {
 			githubToken: "test-token",
 			httpHeaders: [{ name: "X-Custom", value: "value" }],
 		};
 
-		const headers = getAuthHeaders(auth, true);
+		expect(getCustomHttpHeaders(auth)).toEqual({ "X-Custom": "value" });
+	});
 
-		expect(headers["Authorization"]).toBe("Bearer test-token");
-		expect(headers["X-Custom"]).toBe("value");
+	it("returns an empty object with no auth", () => {
+		expect(getCustomHttpHeaders(undefined)).toEqual({});
 	});
 });
 

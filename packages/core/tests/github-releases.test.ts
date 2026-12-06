@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const mockReleases = [
 	{
@@ -425,6 +425,89 @@ describe("compareCommits", () => {
 	});
 });
 
+describe("resolveVersion when the ref is not of the kind its shape suggests", () => {
+	const BRANCH_SHA = "beef123456789beef123456789beef123456789b";
+	const notFound = () => Promise.reject(new NetworkError("HTTP 404: Not Found", { statusCode: 404 }));
+
+	/** Answer the tag, branch and commit lookups of one ref that is `kind`, or nothing. */
+	function refMock(ref: string, kind: "tag" | "branch" | "none") {
+		return (url: string) => {
+			if (url.includes("/releases") || url.includes("/tags?")) return Promise.resolve([]);
+			if (url.endsWith(`/git/ref/tags/${ref}`)) {
+				return kind === "tag" ? Promise.resolve({ ref: `refs/tags/${ref}` }) : notFound();
+			}
+			if (url.endsWith(`/branches/${ref}`)) {
+				return kind === "branch" ? Promise.resolve({ name: ref }) : notFound();
+			}
+			if (url.includes("/commits?")) return Promise.resolve([{ sha: BRANCH_SHA }]);
+			return Promise.reject(new Error(`Unknown URL ${url}`));
+		};
+	}
+
+	let defaultFetchJson: ((url: string) => Promise<unknown>) | undefined;
+
+	beforeEach(async () => {
+		vi.clearAllMocks();
+		const { fetchJson } = vi.mocked(await import("../src/registry/http.js"));
+		defaultFetchJson = fetchJson.getMockImplementation() as typeof defaultFetchJson;
+	});
+
+	afterEach(async () => {
+		const { fetchJson } = vi.mocked(await import("../src/registry/http.js"));
+		fetchJson.mockImplementation(defaultFetchJson as never);
+	});
+
+	it("resolves a ref that looks like a version but is a branch as that branch", async () => {
+		const { fetchJson } = vi.mocked(await import("../src/registry/http.js"));
+		fetchJson.mockImplementation(refMock("v2-dev", "branch"));
+
+		const result = await resolveVersion("owner", "repo", { type: "tag", tag: "v2-dev" });
+
+		expect(result).toMatchObject({ tagName: "v2-dev", commitSha: BRANCH_SHA, fromTag: false });
+	});
+
+	it("resolves a ref that looks like a branch but is a tag as that tag", async () => {
+		const { fetchJson } = vi.mocked(await import("../src/registry/http.js"));
+		fetchJson.mockImplementation(refMock("stable", "tag"));
+
+		const result = await resolveVersion("owner", "repo", { type: "branch", branch: "stable" });
+
+		expect(result).toEqual({
+			tagName: "stable",
+			zipballUrl: "https://github.com/owner/repo/archive/refs/tags/stable.zip",
+			tarballUrl: "https://github.com/owner/repo/archive/refs/tags/stable.tar.gz",
+			fromTag: true,
+		});
+	});
+
+	it("resolves a tag that the tag list does not reach", async () => {
+		const { fetchJson } = vi.mocked(await import("../src/registry/http.js"));
+		fetchJson.mockImplementation(refMock("v0.0.1", "tag"));
+
+		const result = await resolveVersion("owner", "repo", { type: "tag", tag: "v0.0.1" });
+
+		expect(result).toMatchObject({ tagName: "v0.0.1", fromTag: true });
+	});
+
+	it("reports the tag as missing when the ref is neither a tag nor a branch", async () => {
+		const { fetchJson } = vi.mocked(await import("../src/registry/http.js"));
+		fetchJson.mockImplementation(refMock("v9.9.9", "none"));
+
+		await expect(resolveVersion("owner", "repo", { type: "tag", tag: "v9.9.9" })).rejects.toThrow(
+			'Version "v9.9.9" not found',
+		);
+	});
+
+	it("reports the branch as missing when the ref is neither a branch nor a tag", async () => {
+		const { fetchJson } = vi.mocked(await import("../src/registry/http.js"));
+		fetchJson.mockImplementation(refMock("nope", "none"));
+
+		await expect(resolveVersion("owner", "repo", { type: "branch", branch: "nope" })).rejects.toThrow(
+			'Branch "nope" not found',
+		);
+	});
+});
+
 describe("resolveVersion", () => {
 	const HEAD_SHA = "911b18ae14e559d8aaa1f7ba5e8305bd71b03a7e";
 
@@ -462,10 +545,6 @@ describe("resolveVersion", () => {
 			"https://github.com/owner/repo/archive/beef123456789beef123456789beef123456789b.tar.gz",
 		);
 		expect(result.commitSha).toBe("beef123456789beef123456789beef123456789b");
-	});
-
-	it("throws for unknown tag", async () => {
-		await expect(resolveVersion("owner", "repo", { type: "tag", tag: "v999.0.0" })).rejects.toThrow("not found");
 	});
 
 	it("resolves commit version", async () => {

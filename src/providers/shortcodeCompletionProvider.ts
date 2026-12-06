@@ -3,8 +3,7 @@ import type { ShortcodeSchema, FieldDescriptor, SchemaCache } from "@quarto-wiza
 import { typeIncludes } from "@quarto-wizard/schema";
 import { getErrorMessage } from "@quarto-wizard/core";
 import * as vscode from "vscode";
-import { getInstalledExtensionsCached } from "../utils/installedExtensionsCache";
-import { ensureProjectRoots } from "../utils/projectRootsRegistry";
+import { getDocumentSchemas, type SchemaEntry } from "../utils/workspaceSchemaIndex";
 import { parseShortcodeAtPosition } from "../utils/shortcodeParser";
 import { getWordAtOffset, hasCompletableValues, buildAttributeDoc } from "../utils/schemaDocumentation";
 import { isFilePathDescriptor, buildFilePathCompletions } from "../utils/filePathCompletion";
@@ -47,7 +46,7 @@ export class ShortcodeCompletionProvider implements vscode.CompletionItemProvide
 				return null;
 			}
 
-			const schemas = await this.collectShortcodeSchemas();
+			const schemas = collectShortcodeSchemas(await getDocumentSchemas(document.uri, this.schemaCache));
 			if (schemas.size === 0) {
 				return null;
 			}
@@ -410,50 +409,24 @@ export class ShortcodeCompletionProvider implements vscode.CompletionItemProvide
 			}
 		}
 	}
-
-	/**
-	 * Discover all shortcode schemas from installed extensions in the workspace.
-	 */
-	private async collectShortcodeSchemas(): Promise<Map<string, ShortcodeSchema>> {
-		return collectShortcodeSchemas(this.schemaCache);
-	}
 }
 
 /**
- * Discover all shortcode schemas from installed extensions in the workspace.
+ * The shortcode schemas of a set of extensions, where the first extension to
+ * declare a shortcode wins.
  *
- * @param schemaCache - Shared schema cache instance.
+ * @param entries - The schemas of the extensions, from `getDocumentSchemas`.
  * @returns A map of shortcode name to schema.
  */
-export async function collectShortcodeSchemas(schemaCache: SchemaCache): Promise<Map<string, ShortcodeSchema>> {
+export function collectShortcodeSchemas(entries: readonly SchemaEntry[]): Map<string, ShortcodeSchema> {
 	const result = new Map<string, ShortcodeSchema>();
-	const roots = await ensureProjectRoots();
-	const perRoot = await Promise.all(
-		roots.map(async (root) => {
-			try {
-				return await getInstalledExtensionsCached(root.fsPath);
-			} catch (error) {
-				logMessage(`Failed to discover shortcode schemas in ${root.fsPath}: ${getErrorMessage(error)}.`, "warn");
-				return [];
-			}
-		}),
-	);
-
-	for (const extensions of perRoot) {
-		for (const ext of extensions) {
-			const schema = schemaCache.get(ext.directory);
-			if (!schema?.shortcodes) {
-				continue;
-			}
-
-			for (const [name, shortcodeSchema] of Object.entries(schema.shortcodes)) {
-				if (!result.has(name)) {
-					result.set(name, shortcodeSchema);
-				}
+	for (const { schema } of entries) {
+		for (const [name, shortcodeSchema] of Object.entries(schema.shortcodes ?? {})) {
+			if (!result.has(name)) {
+				result.set(name, shortcodeSchema);
 			}
 		}
 	}
-
 	return result;
 }
 
@@ -494,7 +467,7 @@ export class ShortcodeHoverProvider implements vscode.HoverProvider {
 				return null;
 			}
 
-			const schemas = await collectShortcodeSchemas(this.schemaCache);
+			const schemas = collectShortcodeSchemas(await getDocumentSchemas(document.uri, this.schemaCache));
 			if (schemas.size === 0) {
 				return null;
 			}

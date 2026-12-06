@@ -98,5 +98,13 @@ export function installedVersionFloor(installedVersion: string, recordedRef: str
 	if (extended) {
 		return normaliseVersion(extended[1]);
 	}
+	return recordedRefVersion(recordedRef);
+}
+
+/**
+ * Version of a tag recorded in a manifest source, such as `V1.2.0` or `v1.2`, or null when
+ * there is no ref or the ref is not a version.
+ */
+export function recordedRefVersion(recordedRef: string | null): string | null {
 	return recordedRef === null ? null : normaliseVersion(recordedRef.replace(/^V/, "v"));
 }

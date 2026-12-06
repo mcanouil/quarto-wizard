@@ -36,10 +36,14 @@ interface Probe {
 	findings: LuaFinding[] | Record<string, never>;
 }
 
-// The Lua keywords that `validateFieldValue` checks. The other keywords,
-// such as `const` and `multipleOf`, are left to the callers or not checked.
+// The Lua keywords that `validateFieldValue` reports on the field itself. The
+// type check is left to the callers.
 const KEYWORD_CODES: Record<string, FieldFindingCode> = {
+	const: "schema-const",
 	enum: "schema-enum",
+	multipleOf: "schema-multiple-of",
+	uniqueItems: "schema-unique-items",
+	dependentRequired: "schema-dependent-required",
 	minimum: "schema-min",
 	exclusiveMinimum: "schema-min",
 	maximum: "schema-max",

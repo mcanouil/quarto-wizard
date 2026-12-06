@@ -609,6 +609,57 @@ suite("YAML Position Utils Test Suite", () => {
 			const ranges = getInlineCodeSpanRanges(text, []);
 			assert.strictEqual(ranges.length, 3);
 		});
+
+		test("should not pair an unmatched backtick with a run after a blank line", () => {
+			const text = "Press the ` key.\n\nSee [a]{.b}.\n\nUse `code` here.";
+			const ranges = getInlineCodeSpanRanges(text, []);
+			assert.deepStrictEqual(
+				ranges.map((range) => text.slice(range.start, range.end)),
+				["`code`"],
+			);
+		});
+
+		test("should not pair across a whitespace-only line", () => {
+			const text = "a ` b\n \t\r\nc ` d";
+			assert.deepStrictEqual(getInlineCodeSpanRanges(text, []), []);
+		});
+
+		test("should pair across a single line break inside a paragraph", () => {
+			const text = "a `b\nc` d";
+			const ranges = getInlineCodeSpanRanges(text, []);
+			assert.deepStrictEqual(
+				ranges.map((range) => text.slice(range.start, range.end)),
+				["`b\nc`"],
+			);
+		});
+
+		test("should scan many fenced blocks in linear time", () => {
+			// This took minutes when each offset searched the ranges from the
+			// first one, so the suite timeout fails a quadratic scan.
+			const text = "```\nx\n```\n\n".repeat(100_000) + "`a`";
+			const ranges = getInlineCodeSpanRanges(text, getCodeBlockRanges(text));
+			assert.deepStrictEqual(
+				ranges.map((range) => text.slice(range.start, range.end)),
+				["`a`"],
+			);
+		});
+
+		test("should skip a fenced block that overlaps an earlier range", () => {
+			const text = "---\na: |\n  ```\n---\n`b`\n```\n`c`";
+			const yaml = { start: 0, end: text.indexOf("`b`") - 1 };
+			const fence = { start: text.indexOf("```"), end: text.lastIndexOf("```") + 3 };
+			const ranges = getInlineCodeSpanRanges(text, [yaml, fence]);
+			assert.deepStrictEqual(
+				ranges.map((range) => text.slice(range.start, range.end)),
+				["`c`"],
+			);
+		});
+
+		test("should not pair across a fenced code block", () => {
+			const text = "a ` b\n```\nx\n```\nc ` d";
+			const fenced = getCodeBlockRanges(text);
+			assert.deepStrictEqual(getInlineCodeSpanRanges(text, fenced), []);
+		});
 	});
 
 	suite("getYamlFrontMatterRange", () => {
@@ -659,6 +710,20 @@ suite("YAML Position Utils Test Suite", () => {
 
 		test("should return undefined for empty text", () => {
 			assert.strictEqual(getYamlFrontMatterRange(""), undefined);
+		});
+
+		test("should accept a line of three dots as the closing delimiter", () => {
+			const text = "---\ntitle: Test\n...\nbody\n\n---\n";
+			const range = getYamlFrontMatterRange(text);
+			assert.ok(range);
+			assert.strictEqual(text.slice(range!.start, range!.end), "---\ntitle: Test\n...");
+		});
+
+		test("should accept a CRLF line of three dots as the closing delimiter", () => {
+			const text = "---\r\ntitle: Test\r\n...\r\nbody\r\n";
+			const range = getYamlFrontMatterRange(text);
+			assert.ok(range);
+			assert.strictEqual(text.slice(range!.start, range!.end), "---\r\ntitle: Test\r\n...\r");
 		});
 
 		test("should handle CRLF line endings", () => {

@@ -497,12 +497,13 @@ export function getFenceGuardRanges(blocks: readonly FencedBlock[]): TextRange[]
 export function getInlineCodeSpanRanges(text: string, fencedRanges: readonly TextRange[]): TextRange[] {
 	const ranges: TextRange[] = [];
 	const len = text.length;
+	const fenced = new RangeCursor(fencedRanges);
 	let i = 0;
 
 	while (i < len) {
-		const fenced = findContainingRange(fencedRanges, i);
-		if (fenced) {
-			i = fenced.end;
+		const fencedEnd = fenced.coveringEnd(i);
+		if (fencedEnd !== undefined) {
+			i = fencedEnd;
 			continue;
 		}
 
@@ -517,22 +518,22 @@ export function getInlineCodeSpanRanges(text: string, fencedRanges: readonly Tex
 		}
 		const runLen = i - openStart;
 
-		// Search forward for a closing run of the same length.  When no
-		// matching run is found, `i` already points past the opening run
-		// and the outer loop resumes scanning from there.
+		// Search forward for a closing run of the same length.  A code span
+		// cannot outlive its paragraph, so the search stops at a blank line or
+		// at a fenced block.  When no matching run is found, `i` already
+		// points past the opening run and the outer loop resumes from there.
+		const limit = Math.min(len, fenced.nextStart());
 		let j = i;
-		while (j < len) {
-			const innerFenced = findContainingRange(fencedRanges, j);
-			if (innerFenced) {
-				j = innerFenced.end;
-				continue;
+		while (j < limit) {
+			if (startsBlankLine(text, j)) {
+				break;
 			}
 			if (text[j] !== "`") {
 				j++;
 				continue;
 			}
 			const closeStart = j;
-			while (j < len && text[j] === "`") {
+			while (j < limit && text[j] === "`") {
 				j++;
 			}
 			if (j - closeStart === runLen) {
@@ -544,6 +545,55 @@ export function getInlineCodeSpanRanges(text: string, fencedRanges: readonly Tex
 	}
 
 	return ranges;
+}
+
+/**
+ * Answers "which range covers this offset" for offsets that never decrease,
+ * in one pass over the ranges rather than one pass per offset.
+ *
+ * The ranges must be sorted by start offset.  They may overlap, as a fenced
+ * block found inside the front matter overlaps the front matter range.
+ */
+export class RangeCursor {
+	private next = 0;
+	private coveredTo = 0;
+
+	constructor(private readonly ranges: readonly TextRange[]) {}
+
+	/**
+	 * The end of the ranges that cover `offset`, or `undefined` when no range
+	 * covers it.  Each call must pass an offset no lower than the call before.
+	 */
+	coveringEnd(offset: number): number | undefined {
+		while (this.next < this.ranges.length && this.ranges[this.next].start <= offset) {
+			this.coveredTo = Math.max(this.coveredTo, this.ranges[this.next].end);
+			this.next++;
+		}
+		return this.coveredTo > offset ? this.coveredTo : undefined;
+	}
+
+	/**
+	 * The start of the first range after the offset of the last
+	 * `coveringEnd` call, or `Infinity` when none is left.
+	 */
+	nextStart(): number {
+		return this.next < this.ranges.length ? this.ranges[this.next].start : Infinity;
+	}
+}
+
+/**
+ * Whether the character at `offset` is a line feed that ends the line before a
+ * blank line, so a paragraph ends there.
+ */
+function startsBlankLine(text: string, offset: number): boolean {
+	if (text[offset] !== "\n") {
+		return false;
+	}
+	let k = offset + 1;
+	while (k < text.length && (text[k] === " " || text[k] === "\t" || text[k] === "\r")) {
+		k++;
+	}
+	return k < text.length && text[k] === "\n";
 }
 
 /**
@@ -592,8 +642,8 @@ function opensFrontMatter(secondLine: string): boolean {
 /**
  * Find the YAML front-matter range in a Quarto document.
  *
- * The front matter must open with `---` on line 0 and close with another
- * `---` on a subsequent line.  The returned
+ * The front matter must open with `---` on line 0 and close with `---` or
+ * `...` on a subsequent line, as Pandoc and Quarto accept both.  The returned
  * range starts at offset 0 and ends at the last character of the closing
  * delimiter line (the trailing newline is excluded), so that any `{...}`
  * content within is fully enclosed.
@@ -633,7 +683,8 @@ export function getYamlFrontMatterRange(text: string): TextRange | undefined {
 	while (lineStart <= text.length) {
 		const nextNewline = text.indexOf("\n", lineStart);
 		const lineEnd = nextNewline === -1 ? text.length : nextNewline;
-		if (text.slice(lineStart, lineEnd).trim() === "---") {
+		const line = text.slice(lineStart, lineEnd).trim();
+		if (line === "---" || line === "...") {
 			return { start: 0, end: lineEnd };
 		}
 		if (nextNewline === -1) {
@@ -651,7 +702,7 @@ export function getYamlFrontMatterRange(text: string): TextRange | undefined {
  * Built on `getYamlFrontMatterRange` so that the metadata a reader sees and the
  * blocks a scanner finds agree on where the front matter ends.  A rule of its
  * own here would close on any line starting `---`, while the scanner needs a
- * line that trims to exactly `---`, and the two would disagree on the same
+ * line that trims to exactly `---` or `...`, and the two would disagree on the same
  * document.
  *
  * @param text - The full document text.

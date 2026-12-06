@@ -218,6 +218,15 @@ function deriveExtensionIdFromPath(extensionPath: string, extractDir: string): {
 	return { owner: null, name: relativePath === "" ? path.basename(extensionPath) : parts[parts.length - 1] };
 }
 
+/** A version or a commit at the end of an archive folder name, such as `-1.2.0`, `-v1.2` or `-abc1234`. */
+const ARCHIVE_FOLDER_SUFFIX_PATTERN = /-(?:v?\d+(?:\.\d+)+(?:[-+][0-9A-Za-z.-]+)?|[vV]\d+|[0-9a-f]{7,40})$/;
+
+/** Name of an archive folder without a trailing version or commit, such as `myext` for `myext-1.2.0`. */
+function archiveFolderName(folder: string): string {
+	const name = folder.replace(ARCHIVE_FOLDER_SUFFIX_PATTERN, "");
+	return name === "" ? folder : name;
+}
+
 /**
  * Resolve the repository root inside an extraction directory.
  *
@@ -353,12 +362,14 @@ export interface ArchiveExtensions {
  * @param extractDir - Extraction directory
  * @param options - Set `stripWrapper` to false when `extractDir` is already the repository
  *   root, such as a subdirectory from `resolveSubdirectoryRoot`, so a sole child directory
- *   is not mistaken for an archive wrapper
+ *   is not mistaken for an archive wrapper. Set `archive` when the files come from an
+ *   archive, whose root folder is named after a ref: an extension at the top of the root is
+ *   then named after `archive.repo`, or after the folder without a trailing version or commit
  * @returns The repository root and the extensions on offer
  */
 export async function readArchiveExtensions(
 	extractDir: string,
-	options: { stripWrapper?: boolean } = {},
+	options: { stripWrapper?: boolean; archive?: { repo?: string } } = {},
 ): Promise<ArchiveExtensions> {
 	const results: DiscoveredExtension[] = [];
 
@@ -392,6 +403,14 @@ export async function readArchiveExtensions(
 
 	if (results.length === 0) {
 		return { root, extensions: [] };
+	}
+
+	if (options.archive) {
+		for (const extension of results) {
+			if (extension.path === root) {
+				extension.id = { owner: null, name: options.archive.repo ?? archiveFolderName(path.basename(root)) };
+			}
+		}
 	}
 
 	const ignorePatterns = readQuartoIgnore(root);

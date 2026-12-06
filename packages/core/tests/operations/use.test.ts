@@ -738,6 +738,29 @@ describe("use with a local archive source", () => {
 		expect(listExtractionDirs()).toEqual(before);
 	});
 
+	it("names an extension at the root of the archive after the folder without its version", async () => {
+		const contents = path.join(sourceDir, "flat-1.2.0");
+		fs.mkdirSync(contents, { recursive: true });
+		fs.writeFileSync(path.join(contents, "_extension.yml"), "title: Flat\ncontributes:\n  shortcodes:\n    - flat.lua");
+		fs.writeFileSync(path.join(contents, "flat.lua"), "-- flat");
+		fs.writeFileSync(path.join(contents, "template.qmd"), "---\ntitle: Template\n---");
+		const archivePath = path.join(sourceDir, "flat.tar.gz");
+		await tar.create({ gzip: true, file: archivePath, cwd: sourceDir }, ["flat-1.2.0"]);
+
+		const selectFiles = async (files: string[]) => ({ selectedFiles: files, overwriteExisting: true });
+
+		const direct = await use({ type: "local", path: archivePath }, { projectDir });
+		fs.rmSync(path.join(projectDir, "_extensions"), { recursive: true });
+		const selectedFirst = await use(
+			{ type: "local", path: archivePath },
+			{ projectDir, selectFiles, selectFilesFirst: true },
+		);
+
+		expect(direct.install.success).toBe(true);
+		expect(selectedFirst.install.success).toBe(true);
+		expect(fs.readdirSync(path.join(projectDir, "_extensions"))).toEqual(["flat"]);
+	});
+
 	it("removes the temporary extraction directory when quarto-required is refused", async () => {
 		const contents = path.join(sourceDir, "contents");
 		const extDir = path.join(contents, "_extensions", "owner", "my-ext");

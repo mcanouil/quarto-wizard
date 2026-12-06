@@ -146,6 +146,20 @@ export async function findOwningProjectRoot(documentUri: vscode.Uri): Promise<st
 }
 
 /**
+ * The project roots whose extensions apply to a document.
+ *
+ * The root that owns the document, or every known root when none owns it, as
+ * for an untitled buffer such as a new reprex.
+ */
+export async function findDocumentProjectRoots(documentUri: vscode.Uri): Promise<string[]> {
+	const owning = await findOwningProjectRoot(documentUri);
+	if (owning !== undefined) {
+		return [owning];
+	}
+	return (await ensureProjectRoots()).map((root) => root.fsPath);
+}
+
+/**
  * Synchronous best-effort lookup against the current snapshot. Returns
  * undefined when the snapshot is empty or the path is outside every
  * owning root.

@@ -14,6 +14,7 @@ import {
 import { findSchemaFile, parseSchemaContent, parseSchemaFile, readSchema } from "../../src/filesystem/schema.js";
 import { SchemaCache } from "../../src/filesystem/schema-cache.js";
 import { SchemaError } from "../../src/errors.js";
+import { validateFieldValue } from "../../src/validation/field-value.js";
 
 describe("normaliseFieldDescriptor", () => {
 	it("reads a boolean keyword only from a boolean or the string true or false", () => {
@@ -209,6 +210,31 @@ describe("normaliseShortcodeSchema", () => {
 		expect(result.description).toBeUndefined();
 		expect(result.arguments).toBeUndefined();
 		expect(result.attributes).toBeUndefined();
+	});
+
+	it("folds the shortcode-level required list into the attributes", () => {
+		const result = normaliseShortcodeSchema({
+			required: ["size", "font_family", "label", "undeclared", 3],
+			attributes: {
+				size: { type: "number" },
+				"font-family": { type: "string" },
+				caption: { type: "string", aliases: ["label"] },
+				colour: { type: "string" },
+			},
+		});
+
+		expect(result.attributes!["size"].required).toBe(true);
+		expect(result.attributes!["font-family"].required).toBe(true);
+		expect(result.attributes!["caption"].required).toBe(true);
+		expect(result.attributes!["colour"].required).toBeUndefined();
+		expect(result.attributes!["undeclared"]).toEqual({ required: true });
+		expect(Object.keys(result.attributes!)).toHaveLength(5);
+	});
+
+	it("reads a required list on a shortcode that declares no attributes", () => {
+		const result = normaliseShortcodeSchema({ required: ["src"] });
+
+		expect(result.attributes).toEqual({ src: { required: true } });
 	});
 
 	it("preserves file-path completion spec on arguments", () => {
@@ -439,6 +465,10 @@ shortcodes:
 
 	it("throws SchemaError on empty content", () => {
 		expect(() => parseSchemaContent("")).toThrow(SchemaError);
+	});
+
+	it("reads content with comments only as empty content", () => {
+		expect(() => parseSchemaContent("# no options yet\n")).toThrow("Schema file is empty or invalid");
 	});
 
 	it("throws SchemaError on invalid YAML", () => {
@@ -1135,5 +1165,123 @@ describe("SchemaCache error caching for JSON", () => {
 		const error = cache.getError(tempDir);
 		expect(error).not.toBeNull();
 		expect(error).toContain("Failed to parse schema");
+	});
+});
+
+describe("a key named __proto__", () => {
+	it("is kept as an own option in a map with no prototype", () => {
+		const schema = parseSchemaContent("options:\n  __proto__:\n    type: string\n  size:\n    type: number\n");
+		const options = schema.options!;
+		expect(Object.getPrototypeOf(options)).toBeNull();
+		expect(Object.keys(options)).toEqual(["__proto__", "size"]);
+		expect(Object.getOwnPropertyDescriptor(options, "__proto__")?.value).toEqual({ type: "string" });
+	});
+
+	it("is kept as an own key of a descriptor and of every section map", () => {
+		const schema = parseSchemaContent(
+			[
+				"options:",
+				"  size:",
+				"    __proto__: { type: string }",
+				"    type: number",
+				"formats:",
+				"  __proto__: { opt: { type: string } }",
+				"attributes:",
+				"  __proto__: { opt: { type: string } }",
+				"classes:",
+				"  __proto__: { description: x }",
+				"cells:",
+				"  __proto__: { description: x }",
+				"shortcodes:",
+				"  __proto__: { description: x }",
+				"",
+			].join("\n"),
+		);
+		expect(schema.options!["size"].type).toBe("number");
+		expect(Object.getPrototypeOf(schema.options!["size"])).toBeNull();
+		for (const map of [schema.formats, schema.attributes, schema.classes, schema.cells, schema.shortcodes]) {
+			expect(Object.getPrototypeOf(map)).toBeNull();
+			expect(Object.keys(map!)).toEqual(["__proto__"]);
+		}
+	});
+});
+
+describe("a keyword with the wrong type", () => {
+	it("is dropped, and a numeric bound written as text is read as a number, as the Lua validator does", () => {
+		const result = normaliseFieldDescriptor({
+			type: "string",
+			enum: "light",
+			aliases: ["sz", 3],
+			minimum: "5",
+			maximum: "five",
+			pattern: 3,
+			dependentRequired: ["a"],
+		});
+		expect(result).toEqual({ type: "string", aliases: ["sz"], min: 5 });
+	});
+
+	it("does not break value validation", () => {
+		const schema = parseSchemaContent("options:\n  theme:\n    type: string\n    enum: light\n    aliases: sz\n");
+		expect(validateFieldValue("theme", "dark", schema.options!["theme"])).toEqual([]);
+	});
+});
+
+describe("v1 spellings in a v2 schema", () => {
+	const V2 = "https://m.canouil.dev/quarto-wizard/assets/schema/v2/extension-schema.json";
+
+	it("are not read, as the Lua validator ignores them", () => {
+		const descriptor = {
+			type: "string",
+			min: 3,
+			max: 9,
+			"pattern-exact": true,
+			patternExact: true,
+			"max-length": 2,
+			pattern: "a",
+			items: { type: "number", max: 2, "min-items": 1 },
+			deprecated: { "replace-with": "y" },
+		};
+		const result = normaliseSchema({
+			$schema: V2,
+			options: { x: descriptor, y: { type: "number", minimum: 1, maximum: 5 } },
+			shortcodes: { sc: { attributes: { a: { type: "number", min: 2 } } } },
+		});
+		expect(result.options!["x"]).toEqual({
+			type: "string",
+			pattern: "a",
+			items: { type: "number" },
+			deprecated: { "replace-with": "y" },
+		});
+		expect(result.options!["y"]).toEqual({ type: "number", min: 1, max: 5 });
+		expect(result.shortcodes!["sc"].attributes!["a"]).toEqual({ type: "number" });
+	});
+
+	it("are still read in a v1 schema", () => {
+		const result = normaliseSchema({
+			options: { x: { type: "string", min: 3, "pattern-exact": true, "max-length": 2 } },
+		});
+		expect(result.options!["x"]).toEqual({ type: "string", min: 3, patternExact: true, maxLength: 2 });
+	});
+});
+
+describe("YAML aliases in a schema file", () => {
+	it("are refused before the schema is read", () => {
+		const selfReference = "options:\n  x: &x\n    type: object\n    properties:\n      y: *x\n";
+		expect(() => parseSchemaContent(selfReference)).toThrow(SchemaError);
+		expect(() => parseSchemaContent(selfReference)).toThrow(/aliases are not supported in a schema file/);
+	});
+});
+
+describe("the $schema URI", () => {
+	it("is accepted with a trailing slash, with no warning", () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+		try {
+			parseSchemaContent(
+				"$schema: https://m.canouil.dev/quarto-wizard/assets/schema/v2/extension-schema.json/\noptions: {}\n",
+			);
+			expect(warn).not.toHaveBeenCalled();
+		} finally {
+			warn.mockRestore();
+		}
 	});
 });

@@ -170,6 +170,40 @@ function nextResult(controller: TypstPreviewController, timeoutMs = 2000): Promi
 	});
 }
 
+/**
+ * Replace the file watchers the controller raises, so a test can say that a
+ * file changed without writing one inside the workspace.
+ */
+function captureWatchers(): { change(glob: string): void; restore(): void } {
+	const workspace = vscode.workspace as unknown as Record<string, unknown>;
+	const original = workspace.createFileSystemWatcher;
+	const changed = new Map<string, vscode.EventEmitter<vscode.Uri>>();
+	workspace.createFileSystemWatcher = (glob: vscode.GlobPattern) => {
+		const emitter = new vscode.EventEmitter<vscode.Uri>();
+		changed.set(String(glob), emitter);
+		const never = new vscode.EventEmitter<vscode.Uri>().event;
+		return {
+			ignoreCreateEvents: false,
+			ignoreChangeEvents: false,
+			ignoreDeleteEvents: false,
+			onDidCreate: never,
+			onDidChange: emitter.event,
+			onDidDelete: never,
+			dispose: () => emitter.dispose(),
+		} satisfies vscode.FileSystemWatcher;
+	};
+	return {
+		change(glob: string): void {
+			const emitter = changed.get(glob);
+			assert.ok(emitter, `no watcher for ${glob}: ${[...changed.keys()].join(", ")}`);
+			emitter.fire(vscode.Uri.file("/changed"));
+		},
+		restore(): void {
+			workspace.createFileSystemWatcher = original;
+		},
+	};
+}
+
 /** Edit the one block of a document, so the next request cannot answer from the cache. */
 async function editBlock(document: vscode.TextDocument, text = "#"): Promise<void> {
 	const edit = new vscode.WorkspaceEdit();
@@ -270,6 +304,56 @@ suite("Typst Preview Lifecycle Test Suite", () => {
 		controller.dispose();
 	});
 
+	test("Should publish a panel compile that a hover started during", async () => {
+		// The hover and the panel are two surfaces, so the hover must not drop the
+		// compile of the block the panel follows.
+		const compiler = new StubCompiler();
+		const { controller } = makeController(compiler);
+		const document = await plainDocument("#circle()");
+		const other = await plainDocument("#square()");
+
+		controller.request(document, INSIDE_BLOCK);
+		await settle();
+		const hovered = controller.previewRaster(other, INSIDE_BLOCK, 96);
+		await settle();
+		assert.strictEqual(compiler.sources.length, 2);
+		compiler.answer(1, { svg: SVG, stderr: "" });
+		assert.strictEqual((await hovered)?.uri.toString(), other.uri.toString());
+
+		const published = nextResult(controller);
+		compiler.answer(0, { svg: SVG, stderr: "" });
+		assert.strictEqual((await published)?.uri.toString(), document.uri.toString());
+		assert.strictEqual(controller.shown()?.uri.toString(), document.uri.toString());
+		controller.dispose();
+	});
+
+	test("Should give the hover a compiler of its own", async () => {
+		// One compiler runs one process, and a new compile stops the one running.
+		const created: StubCompiler[] = [];
+		const controller = new TypstPreviewController({
+			hasSurface: () => true,
+			show: () => undefined,
+			resolveBinary: () => Promise.resolve("/typst"),
+			createCompiler: () => {
+				const compiler = new StubCompiler({ svg: SVG, stderr: "" });
+				created.push(compiler);
+				return compiler;
+			},
+		});
+		const document = await plainDocument("#circle()");
+		const other = await plainDocument("#square()");
+
+		await nextResultFor(controller, document);
+		await controller.previewRaster(other, INSIDE_BLOCK, 96);
+		assert.strictEqual(created.length, 2);
+		assert.deepStrictEqual(
+			created.map((compiler) => compiler.sources.length),
+			[1, 1],
+		);
+		controller.dispose();
+		assert.ok(created.every((compiler) => compiler.disposed));
+	});
+
 	test("Should keep the last good image behind a failure of the same block", async () => {
 		const compiler = new StubCompiler();
 		const { controller } = makeController(compiler);
@@ -293,6 +377,113 @@ suite("Typst Preview Lifecycle Test Suite", () => {
 		assert.strictEqual(result?.svg, SVG, "the last good image stays on screen");
 		assert.ok(result?.error?.startsWith("error"), `unexpected error text: ${result?.error}`);
 		controller.dispose();
+	});
+
+	test("Should compile again once an imported Typst file changes", async () => {
+		// An imported `.typ` file decides the image as much as the block does, and
+		// it is not part of the key the image is remembered under.
+		const watchers = captureWatchers();
+		try {
+			const compiler = new StubCompiler({ svg: SVG, stderr: "" });
+			const { controller } = makeController(compiler);
+			const document = await plainDocument();
+
+			await nextResultFor(controller, document);
+			assert.strictEqual(compiler.sources.length, 1);
+
+			const recompiled = nextResult(controller);
+			watchers.change("**/*.typ");
+			await recompiled;
+			assert.strictEqual(compiler.sources.length, 2, "the image was not answered from the cache");
+			controller.dispose();
+		} finally {
+			watchers.restore();
+		}
+	});
+
+	test("Should not remember an image compiled before an imported Typst file changed", async () => {
+		// The second change lands while the first recompile runs. Its image was
+		// read from the file as it was before, so it must not answer later.
+		const watchers = captureWatchers();
+		try {
+			const compiler = new StubCompiler();
+			const { controller } = makeController(compiler);
+			const document = await plainDocument();
+
+			const first = nextResultFor(controller, document);
+			await settle();
+			compiler.answer(0, { svg: SVG, stderr: "" });
+			await first;
+
+			watchers.change("**/*.typ");
+			await settle(400);
+			assert.strictEqual(compiler.sources.length, 2, "the first change recompiled");
+			watchers.change("**/*.typ");
+			compiler.answer(1, { svg: "<svg id='before'/>", stderr: "" });
+			await settle(400);
+			assert.strictEqual(compiler.sources.length, 3, "the second change compiled again");
+			controller.dispose();
+		} finally {
+			watchers.restore();
+		}
+	});
+
+	test("Should remember a failure until an imported Typst file changes", async () => {
+		// An unchanged broken block is the normal state halfway through an edit, so
+		// it answers from the cache, until a file it reads changes.
+		const watchers = captureWatchers();
+		try {
+			const compiler = new StubCompiler({ stderr: "error: expected expression" });
+			const { controller } = makeController(compiler);
+			const document = await plainDocument();
+
+			await nextResultFor(controller, document);
+			await nextResultFor(controller, document);
+			assert.strictEqual(compiler.sources.length, 1);
+
+			const recompiled = nextResult(controller);
+			watchers.change("**/*.typ");
+			await recompiled;
+			assert.strictEqual(compiler.sources.length, 2);
+			controller.dispose();
+		} finally {
+			watchers.restore();
+		}
+	});
+
+	test("Should compile again a block that failed on a missing file", async () => {
+		// Nothing watches an image such as `plot.png`, so a remembered failure
+		// would stay after the file appears.
+		const compiler = new StubCompiler({
+			stderr: "error: file not found (searched at /project/plot.png)\n  ┌─ <stdin>:1:8\n",
+		});
+		const { controller } = makeController(compiler);
+		const document = await plainDocument();
+
+		await nextResultFor(controller, document);
+		await nextResultFor(controller, document);
+		assert.strictEqual(compiler.sources.length, 2);
+		controller.dispose();
+	});
+
+	test("Should keep the remembered images when a metadata file changes", async () => {
+		// A metadata file changes the source or the command when it changes the
+		// image, so the key already tells the two images apart.
+		const watchers = captureWatchers();
+		try {
+			const compiler = new StubCompiler({ svg: SVG, stderr: "" });
+			const { controller } = makeController(compiler);
+			const document = await plainDocument();
+
+			await nextResultFor(controller, document);
+			const recompiled = nextResult(controller);
+			watchers.change("**/_{quarto,metadata,brand}.{yml,yaml}");
+			await recompiled;
+			assert.strictEqual(compiler.sources.length, 1);
+			controller.dispose();
+		} finally {
+			watchers.restore();
+		}
 	});
 
 	test("Should drop the last good image when the block under the cursor changes", async () => {
@@ -469,7 +660,9 @@ suite("Typst Preview Lifecycle Test Suite", () => {
 		controller.dispose();
 	});
 
-	test("Should say once that there is no Typst binary", async () => {
+	test("Should say that there is no Typst binary each time the user asks", async () => {
+		// A click that does nothing visible looks broken, so every request the
+		// user made answers, while a background compile stays quiet.
 		const compiler = new StubCompiler({ svg: SVG, stderr: "" });
 		const { controller, messages } = makeController(compiler, { binary: undefined });
 		const document = await plainDocument();
@@ -479,8 +672,8 @@ suite("Typst Preview Lifecycle Test Suite", () => {
 		controller.request(document, INSIDE_BLOCK);
 		await settle();
 
-		assert.strictEqual(messages.length, 1, `unexpected messages: ${messages.join(" | ")}`);
-		assert.ok(messages[0].includes("Typst binary"));
+		assert.strictEqual(messages.length, 2, `unexpected messages: ${messages.join(" | ")}`);
+		assert.ok(messages.every((message) => message.includes("Typst binary")));
 		assert.strictEqual(compiler.sources.length, 0);
 		controller.dispose();
 	});
