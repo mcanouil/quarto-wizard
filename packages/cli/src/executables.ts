@@ -14,7 +14,7 @@ export function findExecutable(name: string, env: NodeJS.ProcessEnv, platform: N
 	const isAbsolute = platform === "win32" ? isWin32FullPath : path.posix.isAbsolute;
 	const delimiter = platform === "win32" ? ";" : path.delimiter;
 	for (const entry of (env.PATH ?? env.Path ?? "").split(delimiter)) {
-		if (entry === "" || entry === "." || !isAbsolute(entry)) {
+		if (!isAbsolute(entry)) {
 			continue;
 		}
 		const candidate = path.join(entry, file);
@@ -52,7 +52,7 @@ export function childProcessCwd(): string {
 	return isDirectory(home) ? home : os.tmpdir();
 }
 
-function isDirectory(directory: string): boolean {
+export function isDirectory(directory: string): boolean {
 	try {
 		return fs.statSync(directory).isDirectory();
 	} catch {

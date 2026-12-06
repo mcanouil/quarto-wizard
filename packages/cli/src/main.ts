@@ -1,4 +1,3 @@
-import * as fs from "node:fs";
 import * as path from "node:path";
 import { Command, CommanderError, Option } from "commander";
 import packageJson from "../package.json";
@@ -13,6 +12,7 @@ import { useBrandCommand, useTemplateCommand } from "./commands/use";
 import { userConfigFile } from "./config/paths";
 import { createDecider, type Decider } from "./decisions";
 import { CliError, errorMessage, toCliError } from "./errors";
+import { isDirectory } from "./executables";
 import { ExitCode } from "./exitCodes";
 import { isInteractive, type CliIO } from "./io";
 import { Output, resolveColour } from "./output";
@@ -277,12 +277,4 @@ export async function run(argv: string[], io: CliIO, handlers: Partial<CommandHa
 	}
 
 	return io.interrupt.exitCode() ?? exitCode;
-}
-
-function isDirectory(directory: string): boolean {
-	try {
-		return fs.statSync(directory).isDirectory();
-	} catch {
-		return false;
-	}
 }

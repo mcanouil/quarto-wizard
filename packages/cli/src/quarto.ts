@@ -39,8 +39,7 @@ const runProgram: RunProgram = (file, args, options) =>
 
 /**
  * Returns a function that finds the Quarto version.
- * It runs `quarto --version` once, on the first call, with no shell, a 5 second timeout, the home directory as `cwd`
- * (the temporary folder when the home folder does not exist),
+ * It runs `quarto --version` once, on the first call, with no shell, a 5 second timeout, `childProcessCwd()` as `cwd`,
  * and the first `quarto` in the absolute entries of `PATH`.
  * The function resolves with the version, or null when Quarto is not found or its output is not a version.
  */
