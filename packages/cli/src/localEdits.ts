@@ -33,7 +33,7 @@ export function confirmLocalEdits(context: LocalEditsContext, cancelMessage: str
 			context.output.warn(`${name} has local changes: ${files}.`);
 		}
 		const question = edited.length === 1 ? "Replace the edited copy?" : "Replace the edited copies?";
-		if (!(await context.decider.confirm(question, "--force"))) {
+		if (!(await context.decider.confirm(question, "--force", { default: false }))) {
 			throw cancelled(cancelMessage);
 		}
 		return true;

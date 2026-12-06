@@ -78,6 +78,7 @@ export const removeCommand: CommandHandler = async ({ io, cwd, args, options, ou
 		const confirmed = await decider.confirm(
 			`Remove ${names}? This deletes the folders, local edits included.`,
 			"--yes",
+			{ default: false },
 		);
 		if (!confirmed) {
 			throw cancelled("Removal cancelled.");

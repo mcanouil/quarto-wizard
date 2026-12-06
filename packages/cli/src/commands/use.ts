@@ -103,7 +103,7 @@ export function createUseTemplateCommand(overrides: Partial<UseDeps> = {}): Comm
 			if (!interactive) {
 				throw new InputNeededError(`Overwriting ${files.join(", ")}`, "--yes");
 			}
-			return (await decider.confirm(`Overwrite ${files.join(", ")}?`, "--yes")) ? "all" : "none";
+			return (await decider.confirm(`Overwrite ${files.join(", ")}?`, "--yes", { default: false })) ? "all" : "none";
 		};
 
 		const selectFiles: FileSelectionCallback = async (available, existing) => {
@@ -118,7 +118,9 @@ export function createUseTemplateCommand(overrides: Partial<UseDeps> = {}): Comm
 			const clashes = picked.filter((file) => existing.includes(file));
 			conflicts.push(...clashes);
 			const overwriteExisting =
-				clashes.length === 0 || yes || (await decider.confirm(`Overwrite ${clashes.join(", ")}?`, "--yes"));
+				clashes.length === 0 ||
+				yes ||
+				(await decider.confirm(`Overwrite ${clashes.join(", ")}?`, "--yes", { default: false }));
 			return { selectedFiles: picked, overwriteExisting };
 		};
 
@@ -192,7 +194,7 @@ export function createUseBrandCommand(overrides: Partial<UseDeps> = {}): Command
 				if (!interactive) {
 					throw new InputNeededError(`Overwriting ${files.join(", ")}`, "--yes");
 				}
-				return decider.confirm(`Overwrite ${files.join(", ")}?`, "--yes");
+				return decider.confirm(`Overwrite ${files.join(", ")}?`, "--yes", { default: false });
 			},
 			cleanupExtra: async () => prune,
 		};

@@ -71,6 +71,12 @@ describe("remove", () => {
 		expect(fake.stdout()).toContain("Removed acme/demo");
 	});
 
+	it("the removal prompt defaults to no", async () => {
+		writeExtension(project, "acme/demo");
+		expect(await run(["remove", "acme/demo"], terminal().io)).toBe(ExitCode.Success);
+		expect(vi.mocked(confirm).mock.calls[0][0]).toMatchObject({ default: false });
+	});
+
 	it("asks once in a terminal, and a refusal deletes nothing", async () => {
 		writeExtension(project, "acme/one");
 		writeExtension(project, "acme/two");

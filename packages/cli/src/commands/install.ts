@@ -284,7 +284,7 @@ export function createInstallCommand(overrides: Partial<InstallDeps> = {}): Comm
 		const confirmOverwrite = async (extension: DiscoveredExtension): Promise<boolean> =>
 			flags.yes || !interactive
 				? true
-				: decider.confirm(`Replace the installed ${formatExtensionId(extension.id)}?`, "--yes");
+				: decider.confirm(`Replace the installed ${formatExtensionId(extension.id)}?`, "--yes", { default: false });
 
 		const installOne = async (item: ResolvedSource): Promise<InstallResult> => {
 			let lastPhase: string | undefined;

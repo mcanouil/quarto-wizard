@@ -114,6 +114,39 @@ describe("use template", () => {
 		expect(accepted.stdout()).toContain("Overwritten");
 	});
 
+	it("every overwrite prompt defaults to no", async () => {
+		const fake = vi.fn(async (_source: unknown, options: UseOptions) => {
+			await options.confirmOverwriteBatch?.(["template.qmd"]);
+			await options.confirmLocalEdits?.([{ id: { owner: "acme", name: "demo" }, edits: [] }]);
+			return { install: {} as never, templateFiles: [], skippedFiles: [] };
+		});
+		const args = ["use", "template", "../sources/template", "--all-files"];
+		expect(await run(args, terminal().io, handlers({ use: fake as never }))).toBe(0);
+
+		vi.mocked(checkbox).mockResolvedValue(["template.qmd"] as never);
+		const picked = vi.fn(async (_source: unknown, options: UseOptions) => {
+			await options.selectFiles?.(["template.qmd"], ["template.qmd"], []);
+			return { install: {} as never, templateFiles: [], skippedFiles: [] };
+		});
+		expect(
+			await run(["use", "template", "../sources/template"], terminal().io, handlers({ use: picked as never })),
+		).toBe(0);
+
+		const brand = vi.fn(async (_source: unknown, options: UseBrandOptions) => {
+			await options.confirmOverwrite?.(["_brand/_brand.yml"]);
+			return { success: true, created: [], overwritten: [], skipped: [], cleaned: [], source: "x" };
+		});
+		expect(await run(["use", "brand", "../sources/brand"], terminal().io, handlers({ useBrand: brand as never }))).toBe(
+			0,
+		);
+
+		const prompts = vi.mocked(confirm).mock.calls.map((call) => call[0]);
+		expect(prompts).toHaveLength(4);
+		for (const prompt of prompts) {
+			expect(prompt).toMatchObject({ default: false });
+		}
+	});
+
 	it("passes --force to core as UseOptions.force", async () => {
 		const fake = vi.fn(async (_source: unknown, _options: UseOptions) => ({
 			install: {} as never,

@@ -10,8 +10,14 @@ export type TrustAnswer = "once" | "always" | "no";
  * Each decision names the flag that answers it, so a non-interactive run can say which flag to pass.
  * Callers check their flags before they ask.
  */
+/** Options of a yes or no question. */
+export interface ConfirmOptions {
+	/** The answer that Enter gives. Without it, Enter answers yes. */
+	default?: boolean;
+}
+
 export interface Decider {
-	confirm(question: string, flag: string): Promise<boolean>;
+	confirm(question: string, flag: string, options?: ConfirmOptions): Promise<boolean>;
 	select<T>(question: string, choices: { name: string; value: T }[], flag: string): Promise<T[]>;
 	/** `always` is false when remembering the author would trust too much, such as every URL on a host. */
 	trust(author: string, options?: { always: boolean }): Promise<TrustAnswer>;
@@ -52,7 +58,10 @@ export function createDecider(io: CliIO, interactive: boolean): Decider {
 	};
 
 	return {
-		confirm: (question) => ask(() => confirm({ message: question }, context)),
+		confirm: (question, _flag, options = {}) =>
+			ask(() =>
+				confirm({ message: question, ...(options.default === undefined ? {} : { default: options.default }) }, context),
+			),
 		select: (question, choices) => ask(() => checkbox({ message: question, choices }, context)),
 		trust: (author, options = { always: true }) =>
 			ask(() =>

@@ -1,3 +1,4 @@
+import { confirm } from "@inquirer/prompts";
 import { describe, expect, it, vi } from "vitest";
 import { createDecider } from "../src/decisions";
 import { CliError, InputNeededError } from "../src/errors";
@@ -41,6 +42,14 @@ describe("interactive decider", () => {
 		const error = await decider.confirm("Go on?", "--yes").catch((e: unknown) => e);
 		expect(error).toBeInstanceOf(CliError);
 		expect((error as CliError).exitCode).toBe(ExitCode.Interrupted);
+	});
+
+	it("passes the default answer to the prompt, and leaves the prompt default without one", async () => {
+		vi.mocked(confirm).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+		expect(await decider.confirm("Remove acme/demo?", "--yes", { default: false })).toBe(false);
+		expect(vi.mocked(confirm).mock.calls.at(-1)?.[0]).toEqual({ message: "Remove acme/demo?", default: false });
+		expect(await decider.confirm("Install acme/demo?", "--yes")).toBe(true);
+		expect(vi.mocked(confirm).mock.calls.at(-1)?.[0]).toEqual({ message: "Install acme/demo?" });
 	});
 
 	it("returns the answers of the prompts", async () => {
