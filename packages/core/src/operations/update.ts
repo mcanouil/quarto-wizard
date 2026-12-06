@@ -693,6 +693,9 @@ async function buildSubdirectoryUpdate(
 	if (!comparable && !isNewerThanRecordedRef(candidate, latest)) {
 		return null;
 	}
+	if (isInstalledTag(candidate, latest.tagName)) {
+		return null;
+	}
 	return makeUpdate(
 		candidate,
 		{ type: "tag", tag: latest.tagName },
@@ -732,7 +735,8 @@ function buildTagUpdate(
 	// gives, and an install that gives no floor is offered the latest stable tag.
 	const floor = currentVersion ?? installedVersionFloor(installedVersion, recordedRef(candidate));
 	const isUpdate = floor ? semver.gt(latestVersion, floor) : !isInstalledTag(candidate, latestTag);
-	if (!isUpdate) {
+	// A manifest version can lag its tag, so the recorded tag has the last word.
+	if (!isUpdate || isAtOrPastRecordedRef(candidate, latestTag, latestVersion)) {
 		return null;
 	}
 	return makeUpdate(
@@ -740,6 +744,18 @@ function buildTagUpdate(
 		{ type: "tag", tag: latestTag },
 		{ currentVersion: currentVersion ?? installedVersion, latestVersion, checkedOn, releaseUrl },
 	);
+}
+
+/**
+ * Whether the ref recorded in the manifest source is the latest tag, or a version not lower than it.
+ */
+function isAtOrPastRecordedRef(candidate: UpdateCandidate, latestTag: string, latestVersion: string): boolean {
+	if (isInstalledTag(candidate, latestTag)) {
+		return true;
+	}
+	const ref = recordedRef(candidate);
+	const recordedVersion = ref === null ? null : normaliseVersion(ref.replace(/^V/, "v"));
+	return recordedVersion !== null && !semver.gt(latestVersion, recordedVersion);
 }
 
 /**

@@ -85,6 +85,7 @@
 - fix: Show an error when a template use fails, and when an install or a template use opened from a link fails. Before, both ended without a message.
 - fix: Keep the installed copy of an extension when an install or an update over it fails. Before, the copy was deleted first, so a failed copy left no extension.
 - fix: Remove an extension whose manifest cannot be read, and report it when an update check names it. Before, the removal failed and the check stopped with an error.
+- fix: Stop offering the installed tag again as an update when the manifest version of the extension is lower than its tag.
 
 ### Documentation
 

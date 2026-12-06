@@ -840,6 +840,36 @@ describe("checkForUpdates", () => {
 			expect(result.updates).toHaveLength(0);
 		});
 
+		it("does not offer the installed tag again when the manifest version lags the tag", async () => {
+			setupRecordedExtension(
+				"quarto-ext",
+				"fontawesome",
+				"1.1.0",
+				githubRecord("quarto-ext/fontawesome@v1.2.0", "tag"),
+			);
+
+			vi.mocked(fetchTags).mockResolvedValue([tag("v1.2.0"), tag("v1.1.0")]);
+
+			const result = await checkForUpdates({ projectDirs: [tempDir], source: "github" });
+
+			expect(result.updates).toHaveLength(0);
+		});
+
+		it("offers a newer tag when the manifest version lags the installed tag", async () => {
+			setupRecordedExtension(
+				"quarto-ext",
+				"fontawesome",
+				"1.1.0",
+				githubRecord("quarto-ext/fontawesome@v1.2.0", "tag"),
+			);
+
+			vi.mocked(fetchTags).mockResolvedValue([tag("v1.3.0"), tag("v1.2.0")]);
+
+			const result = await checkForUpdates({ projectDirs: [tempDir], source: "github" });
+
+			expect(result.updates.map((u) => u.latestRef)).toEqual(["v1.3.0"]);
+		});
+
 		it("does not offer a tag equal to the first three parts of a four-part version", async () => {
 			setupExtension("quarto-ext", "fontawesome", "1.0.0.9000", "quarto-ext/fontawesome", "github");
 
@@ -946,6 +976,17 @@ describe("checkForUpdates", () => {
 				const result = await checkForUpdates({ projectDirs: [tempDir], source: "github" });
 
 				expect(fetchRawFile).toHaveBeenCalled();
+				expect(result.updates).toHaveLength(0);
+			});
+
+			it("offers no update when the installed tag is the latest tag", async () => {
+				setupExtension("quarto-ext", "sub", "0.3.0", "quarto-ext/monorepo/sub/dir@v2.0.0", "github");
+
+				vi.mocked(fetchTags).mockResolvedValue([tag("v2.0.0")]);
+				vi.mocked(fetchRawFile).mockResolvedValue("title: Sub\nversion: 0.4.0\n");
+
+				const result = await checkForUpdates({ projectDirs: [tempDir], source: "github" });
+
 				expect(result.updates).toHaveLength(0);
 			});
 
