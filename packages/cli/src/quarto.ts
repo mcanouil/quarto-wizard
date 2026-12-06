@@ -1,10 +1,9 @@
 import { execFile } from "node:child_process";
-import * as os from "node:os";
 import type { ValidateQuartoVersionCallback } from "@quarto-wizard/core";
 import * as semver from "semver";
 import type { Decider } from "./decisions";
 import { InputNeededError } from "./errors";
-import { findExecutable } from "./executables";
+import { childProcessCwd, findExecutable } from "./executables";
 import type { CliIO } from "./io";
 import type { Output } from "./output";
 
@@ -40,7 +39,7 @@ const runProgram: RunProgram = (file, args, options) =>
 
 /**
  * Returns a function that finds the Quarto version.
- * It runs `quarto --version` once, on the first call, with no shell, a 5 second timeout, the home directory as `cwd`,
+ * It runs `quarto --version` once, on the first call, with no shell, a 5 second timeout, `childProcessCwd()` as `cwd`,
  * and the first `quarto` in the absolute entries of `PATH`.
  * The function resolves with the version, or null when Quarto is not found or its output is not a version.
  */
@@ -55,7 +54,9 @@ export function createQuartoDetector(io: CliIO, options: QuartoDetectorOptions =
 			return null;
 		}
 		try {
-			const version = (await run(quarto, ["--version"], { shell: false, timeout: 5000, cwd: os.homedir() })).trim();
+			const version = (
+				await run(quarto, ["--version"], { shell: false, timeout: 5000, cwd: childProcessCwd() })
+			).trim();
 			return VERSION_PATTERN.test(version) ? version : null;
 		} catch {
 			return null;

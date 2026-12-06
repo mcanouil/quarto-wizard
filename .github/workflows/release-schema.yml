@@ -48,7 +48,7 @@ jobs:
 
       - name: Get the token
         id: token
-        uses: mcanouil/release-actions/token@v1
+        uses: mcanouil/release-actions/token@12c5a6d7abf287640000cce2ff8e93f802963e93 # v1.7.2
         with:
           app-id: ${{ vars.APP_ID }}
           app-key: ${{ secrets.APP_KEY }}
@@ -60,14 +60,13 @@ jobs:
       # `main` is the one that `--target` names later, so the tag, the assets
       # and the attestation all agree.
       #
-      # The checkout keeps the token, so the push below runs as the app, which
-      # the ruleset exempts. That is what lets the bump reach `main` with no
-      # pull request.
+      # The checkout keeps no token: the push below receives the app token as
+      # an input.
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
-          token: ${{ steps.token.outputs.token }}
+          persist-credentials: false
 
       # The version is an input and the module is stamped from it, so the two
       # can no longer disagree. The stamped version is read all the same, to
@@ -227,18 +226,20 @@ jobs:
           fi
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.x
 
       - name: Set up Quarto CLI
-        uses: quarto-dev/quarto-actions/setup@v2
+        uses: quarto-dev/quarto-actions/setup@8a96df13519ee81fd526f2dfca5962811136661b # v2.2.0
         with:
           version: pre-release
 
+      # No lifecycle script runs: the suites need none, and this job holds the
+      # app token.
       - name: Install dependencies
         shell: bash
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       # The stamp is written before the suites and pushed after them. A change
       # to `schema.lua` is a change to a source file, so it cannot take the
@@ -311,7 +312,7 @@ jobs:
       - name: Push the bump to main
         id: push
         if: ${{ steps.version.outputs.bump == 'true' }}
-        uses: mcanouil/release-actions/land@v1
+        uses: mcanouil/release-actions/land@12c5a6d7abf287640000cce2ff8e93f802963e93 # v1.7.2
         with:
           mode: push
           files: |
@@ -380,7 +381,7 @@ jobs:
       # withdraw, so it must not name artefacts that end up in a draft which
       # is deleted rather than published.
       - name: Generate artifact attestation
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: ${{ runner.temp }}/assets/*
 

@@ -1,4 +1,3 @@
-import * as fs from "node:fs";
 import * as path from "node:path";
 import { Command, CommanderError, Option } from "commander";
 import packageJson from "../package.json";
@@ -13,6 +12,7 @@ import { useBrandCommand, useTemplateCommand } from "./commands/use";
 import { userConfigFile } from "./config/paths";
 import { createDecider, type Decider } from "./decisions";
 import { CliError, errorMessage, toCliError } from "./errors";
+import { isDirectory } from "./executables";
 import { ExitCode } from "./exitCodes";
 import { isInteractive, type CliIO } from "./io";
 import { Output, resolveColour } from "./output";
@@ -57,6 +57,8 @@ export type CommandName =
 	| "configList";
 
 export type CommandHandlers = Record<CommandName, CommandHandler>;
+
+const OFFLINE_COMMANDS: ReadonlySet<CommandName> = new Set(["list", "remove", "configPath", "configList"]);
 
 const defaultHandlers: CommandHandlers = {
 	install: installCommand,
@@ -148,7 +150,9 @@ export async function run(argv: string[], io: CliIO, handlers: Partial<CommandHa
 			if (options.directory && !isDirectory(cwd)) {
 				throw new CliError(`Not a folder: ${cwd}.`, ExitCode.Usage, "Check the folder that -C names.", "USAGE");
 			}
-			enableEnvProxy(io.env);
+			if (!OFFLINE_COMMANDS.has(name)) {
+				enableEnvProxy(io.env);
+			}
 			const ctx: CommandContext = {
 				io,
 				cwd,
@@ -273,12 +277,4 @@ export async function run(argv: string[], io: CliIO, handlers: Partial<CommandHa
 	}
 
 	return io.interrupt.exitCode() ?? exitCode;
-}
-
-function isDirectory(directory: string): boolean {
-	try {
-		return fs.statSync(directory).isDirectory();
-	} catch {
-		return false;
-	}
 }
