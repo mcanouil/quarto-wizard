@@ -160,6 +160,15 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 			}),
 		);
 
+		// Validate when a document opens.
+		this.disposables.push(
+			vscode.workspace.onDidOpenTextDocument((document) => {
+				if (this.isRelevantDocument(document)) {
+					this.validateDocument(document);
+				}
+			}),
+		);
+
 		// Validate on change (debounced).
 		this.disposables.push(
 			vscode.workspace.onDidChangeTextDocument((event) => {

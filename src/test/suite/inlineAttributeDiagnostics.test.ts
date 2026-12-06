@@ -1763,6 +1763,13 @@ suite("Inline Attribute Diagnostics Provider many documents", () => {
 		await diagnosticsSettle([first, second]);
 	});
 
+	test("Validates a document when it opens", async () => {
+		provider = new InlineAttributeDiagnosticsProvider(new RealSchemaCache());
+		const file = qmd(invalid);
+		await vscode.workspace.openTextDocument(file);
+		await diagnosticsSettle([file]);
+	});
+
 	test("Validates two documents edited within one debounce window", async () => {
 		const first = await vscode.workspace.openTextDocument(qmd(valid));
 		const second = await vscode.workspace.openTextDocument(qmd(valid));

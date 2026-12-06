@@ -106,6 +106,12 @@ suite("Schema Diagnostics Provider", () => {
 			return vscode.Uri.file(path.join(directory, "_schema.yml"));
 		}
 
+		test("Validates a document when it opens", async () => {
+			const file = schemaFile(invalid);
+			await vscode.workspace.openTextDocument(file);
+			await diagnosticsSettle([file]);
+		});
+
 		test("Validates two documents edited within one debounce window", async () => {
 			const first = await vscode.workspace.openTextDocument(schemaFile(valid));
 			const second = await vscode.workspace.openTextDocument(schemaFile(valid));
