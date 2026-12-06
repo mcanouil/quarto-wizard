@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
@@ -16,7 +16,7 @@ import {
 } from "../src/archive/extract.js";
 import { extractZip } from "../src/archive/zip.js";
 import { extractTar } from "../src/archive/tar.js";
-import { SecurityError } from "../src/errors.js";
+import { ExtensionError, SecurityError } from "../src/errors.js";
 
 /**
  * Create a ZIP archive from a source directory.
@@ -49,6 +49,15 @@ async function createTarArchive(sourceDir: string, tarPath: string): Promise<voi
 		},
 		["."],
 	);
+}
+
+/** Write a TAR.GZ archive from entries held in memory, whatever their paths. */
+async function writeTarEntries(tarPath: string, entries: { path: string; body: string }[]): Promise<void> {
+	const archive = tar.create(
+		{ gzip: true },
+		entries.map((entry) => new tar.WriteEntry({ path: entry.path, type: "File" }, entry.body)),
+	);
+	await fs.promises.writeFile(tarPath, Buffer.from(await new Response(archive).arrayBuffer()));
 }
 
 /** Byte offsets and widths of the ustar header fields this helper writes. */
@@ -496,6 +505,24 @@ describe("TAR extraction", () => {
 		await expect(extractTar(symlinkTarPath, destDir)).rejects.toThrow(SecurityError);
 	});
 
+	it("rejects a tar entry that cannot be written, and names it", async () => {
+		const longName = `${"x".repeat(300)}.txt`;
+		const unwritableTarPath = path.join(tempDir, "unwritable.tar.gz");
+		await writeTarEntries(unwritableTarPath, [
+			{ path: "first.txt", body: "1" },
+			{ path: longName, body: "2" },
+			{ path: "last.txt", body: "3" },
+		]);
+
+		const destDir = path.join(tempDir, "dest-unwritable");
+
+		const error = await extractTar(unwritableTarPath, destDir).catch((e: unknown) => e);
+
+		expect(error).toBeInstanceOf(ExtensionError);
+		expect((error as ExtensionError).message).toContain(longName);
+		expect((error as ExtensionError).message).toContain("ENAMETOOLONG");
+	});
+
 	it("rejects tar archives exceeding max size", async () => {
 		const destDir = path.join(tempDir, "dest-oversize");
 
@@ -532,6 +559,35 @@ describe("extractArchive", () => {
 		} finally {
 			await cleanupExtraction(result.extractDir);
 		}
+	});
+});
+
+describe("extractArchive of a tar entry that cannot be written", () => {
+	let tempDir: string;
+
+	beforeEach(async () => {
+		tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "extract-unwritable-"));
+	});
+
+	afterEach(async () => {
+		vi.unstubAllEnvs();
+		await fs.promises.rm(tempDir, { recursive: true, force: true });
+	});
+
+	it("rejects and removes its temporary folder", async () => {
+		const archivePath = path.join(tempDir, "unwritable.tar.gz");
+		await writeTarEntries(archivePath, [
+			{ path: "_extension.yml", body: "title: Test" },
+			{ path: `${"x".repeat(300)}.lua`, body: "-- filter" },
+		]);
+		const scratch = path.join(tempDir, "scratch");
+		await fs.promises.mkdir(scratch);
+		vi.stubEnv("TMPDIR", scratch);
+		vi.stubEnv("TMP", scratch);
+		vi.stubEnv("TEMP", scratch);
+
+		await expect(extractArchive(archivePath)).rejects.toThrow(ExtensionError);
+		expect(await fs.promises.readdir(scratch)).toEqual([]);
 	});
 });
 
