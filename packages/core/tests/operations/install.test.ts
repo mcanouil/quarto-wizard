@@ -1243,6 +1243,26 @@ describe("install record", () => {
 			);
 		});
 
+		it("records a ref shaped like a version that resolved to a branch as a branch", async () => {
+			mockGitHubDownload({ tagName: "v2-dev", commitSha: SHA, fromTag: false });
+
+			await install(parseInstallSource("owner/repo@v2-dev"), { projectDir });
+
+			const record = recordOf(installedDir());
+			expect(record.source).toBe("owner/repo@v2-dev");
+			expect(trackAndCommit(record)).toEqual({ track: "branch", commit: SHA });
+		});
+
+		it("records a ref shaped like a branch that resolved to a tag as a tag", async () => {
+			mockGitHubDownload({ tagName: "stable", fromTag: true });
+
+			await install(parseInstallSource("owner/repo@stable"), { projectDir });
+
+			const record = recordOf(installedDir());
+			expect(record.source).toBe("owner/repo@stable");
+			expect(trackAndCommit(record)).toEqual({ track: "tag" });
+		});
+
 		it("branch mode records the default branch head without a ref", async () => {
 			mockGitHubDownload({ tagName: "fed9876", commitSha: SHA, fromTag: false });
 

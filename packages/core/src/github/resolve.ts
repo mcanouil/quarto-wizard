@@ -16,6 +16,7 @@ import {
 	fetchTags,
 	validateBranch,
 	validateCommit,
+	validateTag,
 	type GitHubOptions,
 } from "./releases.js";
 import { resolveLatestTag } from "./latest.js";
@@ -109,9 +110,17 @@ export async function resolveVersion(
 				};
 			}
 
-			throw new VersionError(`Version "${tagName}" not found for ${owner}/${repo}`, {
+			const missing = new VersionError(`Version "${tagName}" not found for ${owner}/${repo}`, {
 				suggestion: `Check available releases at: https://github.com/${owner}/${repo}/releases`,
 			});
+			// The lists stop after a number of pages, and a ref shaped like a version can name a branch.
+			if (await refExists(() => validateTag(owner, repo, tagName, options))) {
+				return tagArchive(owner, repo, tagName);
+			}
+			if (version.type === "tag" && (await refExists(() => validateBranch(owner, repo, tagName, options)))) {
+				return resolveBranchHead(owner, repo, tagName, options);
+			}
+			throw missing;
 		}
 
 		case "commit": {
@@ -127,13 +136,47 @@ export async function resolveVersion(
 		}
 
 		case "branch": {
-			const head = resolveBranchHead(owner, repo, version.branch, options);
-			// The head lookup runs alongside the check that the branch exists, whose error wins.
-			head.catch(() => undefined);
-			await validateBranch(owner, repo, version.branch, options);
-			return head;
+			try {
+				await validateBranch(owner, repo, version.branch, options);
+			} catch (error) {
+				// A ref that is not shaped like a version can still name a tag.
+				if (
+					error instanceof VersionError &&
+					(await refExists(() => validateTag(owner, repo, version.branch, options)))
+				) {
+					return tagArchive(owner, repo, version.branch);
+				}
+				throw error;
+			}
+			return resolveBranchHead(owner, repo, version.branch, options);
 		}
 	}
+}
+
+/**
+ * Whether a ref check passes: true when it resolves, false when it throws `VersionError`.
+ * Any other error, such as a rate limit, propagates.
+ */
+async function refExists(check: () => Promise<void>): Promise<boolean> {
+	try {
+		await check();
+		return true;
+	} catch (error) {
+		if (error instanceof VersionError) {
+			return false;
+		}
+		throw error;
+	}
+}
+
+/** Archive of a tag that the release and tag lists did not give. */
+function tagArchive(owner: string, repo: string, tag: string): ResolvedVersion {
+	return {
+		tagName: tag,
+		zipballUrl: constructArchiveUrl(owner, repo, tag, "tag", "zip"),
+		tarballUrl: constructArchiveUrl(owner, repo, tag, "tag", "tarball"),
+		fromTag: true,
+	};
 }
 
 /**

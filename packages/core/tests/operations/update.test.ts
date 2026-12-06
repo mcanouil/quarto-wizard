@@ -2609,6 +2609,7 @@ describe("applyUpdates", () => {
 			vi.mocked(downloadGitHubArchive).mockImplementationOnce(async () => ({
 				archivePath: await createSubdirectoryRepositoryArchive(tempDir),
 				format: "tarball",
+				fromTag: resolution.commitSha === undefined,
 				...resolution,
 			}));
 			const pending = pendingUpdate("x");

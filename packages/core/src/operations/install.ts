@@ -939,12 +939,11 @@ function githubRecordSource(
 			}
 			return { recorded: base, track: "branch" };
 		}
-		case "branch":
-			return { recorded: formatInstallSource(source), track: "branch" };
 		case "commit":
 			return { recorded: formatInstallSource(source), track: "commit" };
 		default:
-			return { recorded: formatInstallSource(source), track: "tag" };
+			// The shape of a ref only guesses its kind; the download says whether it was a tag.
+			return { recorded: formatInstallSource(source), track: context.fromTag ? "tag" : "branch" };
 	}
 }
 

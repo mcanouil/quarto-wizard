@@ -258,6 +258,43 @@ export async function validateBranch(
 }
 
 /**
+ * Validate that a tag exists in a repository.
+ *
+ * It asks for the tag itself, so it finds a tag that the tag list does not reach.
+ *
+ * @param owner - Repository owner
+ * @param repo - Repository name
+ * @param tag - Tag name
+ * @param options - GitHub options
+ * @throws VersionError if tag does not exist
+ */
+export async function validateTag(
+	owner: string,
+	repo: string,
+	tag: string,
+	options: GitHubOptions = {},
+): Promise<void> {
+	const { auth, timeout, signal } = options;
+	const url = repoApiUrl(owner, repo, "git", "ref", "tags", tag);
+
+	try {
+		await fetchJson(url, {
+			headers: getGitHubHeaders(auth),
+			timeout,
+			retries: 1,
+			signal,
+		});
+	} catch (error) {
+		if (error instanceof NetworkError && error.statusCode === 404) {
+			throw new VersionError(`Tag "${tag}" not found for ${owner}/${repo}`, {
+				suggestion: `Check available tags at: https://github.com/${owner}/${repo}/tags`,
+			});
+		}
+		handleGitHubError(error, owner, repo);
+	}
+}
+
+/**
  * Validate that a commit exists in a repository.
  *
  * @param owner - Repository owner
