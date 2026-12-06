@@ -16,6 +16,7 @@ Provides typed error classes for handling various failure scenarios.
 - [LocalEditsError](errors.qmd#symbol-class-localeditserror)
 - [ManifestError](errors.qmd#symbol-class-manifesterror)
 - [NetworkError](errors.qmd#symbol-class-networkerror)
+- [NoVersionTagError](errors.qmd#symbol-class-noversiontagerror)
 - [QuartoWizardError](errors.qmd#symbol-class-quartowizarderror)
 - [RateLimitError](errors.qmd#symbol-class-ratelimiterror)
 - [RepositoryNotFoundError](errors.qmd#symbol-class-repositorynotfounderror)
@@ -29,15 +30,18 @@ Provides typed error classes for handling various failure scenarios.
 
 ### Functions
 
+- [connectionError](errors.qmd#symbol-function-connectionerror)
 - [getErrorMessage](errors.qmd#symbol-function-geterrormessage)
+- [isAbortError](errors.qmd#symbol-function-isaborterror)
 - [isCancellationError](errors.qmd#symbol-function-iscancellationerror)
 - [isQuartoWizardError](errors.qmd#symbol-function-isquartowizarderror)
 - [isSamlSsoError](errors.qmd#symbol-function-issamlssoerror)
+- [throwIfCancelled](errors.qmd#symbol-function-throwifcancelled)
 - [wrapError](errors.qmd#symbol-function-wraperror)
 
 ## AuthenticationError {#symbol-class-authenticationerror}
 
-Defined in: [packages/core/src/errors.ts:91](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L91)
+Defined in: [packages/core/src/errors.ts:109](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L109)
 
 Error when authentication is required or failed.
 
@@ -53,7 +57,7 @@ Error when authentication is required or failed.
 new AuthenticationError(message, options?): AuthenticationError;
 ```
 
-Defined in: [packages/core/src/errors.ts:92](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L92)
+Defined in: [packages/core/src/errors.ts:110](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L110)
 
 ##### Parameters
 
@@ -91,7 +95,7 @@ Defined in: node\_modules/typescript/lib/lib.es2022.error.d.ts:24
 readonly code: string;
 ```
 
-Defined in: [packages/core/src/errors.ts:29](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L29)
+Defined in: [packages/core/src/errors.ts:29](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L29)
 
 Error code for programmatic handling.
 
@@ -141,7 +145,7 @@ Defined in: node\_modules/typescript/lib/lib.es5.d.ts:1076
 readonly suggestion?: string;
 ```
 
-Defined in: [packages/core/src/errors.ts:31](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L31)
+Defined in: [packages/core/src/errors.ts:31](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L31)
 
 Suggestion for how to resolve the error.
 
@@ -179,7 +183,7 @@ not capture any frames.
 format(): string;
 ```
 
-Defined in: [packages/core/src/errors.ts:48](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L48)
+Defined in: [packages/core/src/errors.ts:48](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L48)
 
 Format the error for display.
 
@@ -287,7 +291,7 @@ https://v8.dev/docs/stack-trace-api#customizing-stack-traces
 
 ## CancellationError {#symbol-class-cancellationerror}
 
-Defined in: [packages/core/src/errors.ts:214](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L214)
+Defined in: [packages/core/src/errors.ts:237](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L237)
 
 Error thrown when an operation is cancelled by the user.
 
@@ -307,7 +311,7 @@ fragile string matching.
 new CancellationError(message?): CancellationError;
 ```
 
-Defined in: [packages/core/src/errors.ts:215](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L215)
+Defined in: [packages/core/src/errors.ts:238](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L238)
 
 ##### Parameters
 
@@ -343,7 +347,7 @@ Defined in: node\_modules/typescript/lib/lib.es2022.error.d.ts:24
 readonly code: string;
 ```
 
-Defined in: [packages/core/src/errors.ts:29](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L29)
+Defined in: [packages/core/src/errors.ts:29](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L29)
 
 Error code for programmatic handling.
 
@@ -393,7 +397,7 @@ Defined in: node\_modules/typescript/lib/lib.es5.d.ts:1076
 readonly suggestion?: string;
 ```
 
-Defined in: [packages/core/src/errors.ts:31](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L31)
+Defined in: [packages/core/src/errors.ts:31](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L31)
 
 Suggestion for how to resolve the error.
 
@@ -431,7 +435,7 @@ not capture any frames.
 format(): string;
 ```
 
-Defined in: [packages/core/src/errors.ts:48](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L48)
+Defined in: [packages/core/src/errors.ts:48](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L48)
 
 Format the error for display.
 
@@ -539,7 +543,7 @@ https://v8.dev/docs/stack-trace-api#customizing-stack-traces
 
 ## ExtensionError {#symbol-class-extensionerror}
 
-Defined in: [packages/core/src/errors.ts:60](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L60)
+Defined in: [packages/core/src/errors.ts:60](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L60)
 
 Error related to extension operations (install, update, remove).
 
@@ -550,6 +554,7 @@ Error related to extension operations (install, update, remove).
 ### Extended by
 
 - [`LocalEditsError`](errors.qmd#symbol-class-localeditserror)
+- [`NoVersionTagError`](errors.qmd#symbol-class-noversiontagerror)
 
 ### Constructors
 
@@ -559,7 +564,7 @@ Error related to extension operations (install, update, remove).
 new ExtensionError(message, options?): ExtensionError;
 ```
 
-Defined in: [packages/core/src/errors.ts:61](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L61)
+Defined in: [packages/core/src/errors.ts:61](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L61)
 
 ##### Parameters
 
@@ -596,7 +601,7 @@ Defined in: node\_modules/typescript/lib/lib.es2022.error.d.ts:24
 readonly code: string;
 ```
 
-Defined in: [packages/core/src/errors.ts:29](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L29)
+Defined in: [packages/core/src/errors.ts:29](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L29)
 
 Error code for programmatic handling.
 
@@ -646,7 +651,7 @@ Defined in: node\_modules/typescript/lib/lib.es5.d.ts:1076
 readonly suggestion?: string;
 ```
 
-Defined in: [packages/core/src/errors.ts:31](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L31)
+Defined in: [packages/core/src/errors.ts:31](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L31)
 
 Suggestion for how to resolve the error.
 
@@ -684,7 +689,7 @@ not capture any frames.
 format(): string;
 ```
 
-Defined in: [packages/core/src/errors.ts:48](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L48)
+Defined in: [packages/core/src/errors.ts:48](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L48)
 
 Format the error for display.
 
@@ -792,7 +797,7 @@ https://v8.dev/docs/stack-trace-api#customizing-stack-traces
 
 ## LocalEditsError {#symbol-class-localeditserror}
 
-Defined in: [packages/core/src/errors.ts:70](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L70)
+Defined in: [packages/core/src/errors.ts:70](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L70)
 
 Error thrown when an install would replace an extension that was edited after it was installed.
 
@@ -808,7 +813,7 @@ Error thrown when an install would replace an extension that was edited after it
 new LocalEditsError(extensionId, edits): LocalEditsError;
 ```
 
-Defined in: [packages/core/src/errors.ts:76](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L76)
+Defined in: [packages/core/src/errors.ts:76](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L76)
 
 ##### Parameters
 
@@ -845,7 +850,7 @@ Defined in: node\_modules/typescript/lib/lib.es2022.error.d.ts:24
 readonly code: string;
 ```
 
-Defined in: [packages/core/src/errors.ts:29](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L29)
+Defined in: [packages/core/src/errors.ts:29](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L29)
 
 Error code for programmatic handling.
 
@@ -859,7 +864,7 @@ Error code for programmatic handling.
 readonly edits: LocalEdit[];
 ```
 
-Defined in: [packages/core/src/errors.ts:74](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L74)
+Defined in: [packages/core/src/errors.ts:74](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L74)
 
 Differences between the installed extension and its install record.
 
@@ -869,7 +874,7 @@ Differences between the installed extension and its install record.
 readonly extensionId: ExtensionId;
 ```
 
-Defined in: [packages/core/src/errors.ts:72](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L72)
+Defined in: [packages/core/src/errors.ts:72](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L72)
 
 Extension that has local changes.
 
@@ -915,7 +920,7 @@ Defined in: node\_modules/typescript/lib/lib.es5.d.ts:1076
 readonly suggestion?: string;
 ```
 
-Defined in: [packages/core/src/errors.ts:31](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L31)
+Defined in: [packages/core/src/errors.ts:31](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L31)
 
 Suggestion for how to resolve the error.
 
@@ -953,7 +958,7 @@ not capture any frames.
 format(): string;
 ```
 
-Defined in: [packages/core/src/errors.ts:48](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L48)
+Defined in: [packages/core/src/errors.ts:48](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L48)
 
 Format the error for display.
 
@@ -1061,7 +1066,7 @@ https://v8.dev/docs/stack-trace-api#customizing-stack-traces
 
 ## ManifestError {#symbol-class-manifesterror}
 
-Defined in: [packages/core/src/errors.ts:183](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L183)
+Defined in: [packages/core/src/errors.ts:206](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L206)
 
 Error when parsing a manifest file fails.
 
@@ -1077,7 +1082,7 @@ Error when parsing a manifest file fails.
 new ManifestError(message, options?): ManifestError;
 ```
 
-Defined in: [packages/core/src/errors.ts:187](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L187)
+Defined in: [packages/core/src/errors.ts:210](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L210)
 
 ##### Parameters
 
@@ -1116,7 +1121,7 @@ Defined in: node\_modules/typescript/lib/lib.es2022.error.d.ts:24
 readonly code: string;
 ```
 
-Defined in: [packages/core/src/errors.ts:29](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L29)
+Defined in: [packages/core/src/errors.ts:29](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L29)
 
 Error code for programmatic handling.
 
@@ -1130,7 +1135,7 @@ Error code for programmatic handling.
 readonly manifestPath?: string;
 ```
 
-Defined in: [packages/core/src/errors.ts:185](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L185)
+Defined in: [packages/core/src/errors.ts:208](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L208)
 
 Path to the manifest file.
 
@@ -1176,7 +1181,7 @@ Defined in: node\_modules/typescript/lib/lib.es5.d.ts:1076
 readonly suggestion?: string;
 ```
 
-Defined in: [packages/core/src/errors.ts:31](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L31)
+Defined in: [packages/core/src/errors.ts:31](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L31)
 
 Suggestion for how to resolve the error.
 
@@ -1214,7 +1219,7 @@ not capture any frames.
 format(): string;
 ```
 
-Defined in: [packages/core/src/errors.ts:48](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L48)
+Defined in: [packages/core/src/errors.ts:48](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L48)
 
 Format the error for display.
 
@@ -1322,7 +1327,7 @@ https://v8.dev/docs/stack-trace-api#customizing-stack-traces
 
 ## NetworkError {#symbol-class-networkerror}
 
-Defined in: [packages/core/src/errors.ts:117](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L117)
+Defined in: [packages/core/src/errors.ts:136](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L136)
 
 Error related to network operations.
 
@@ -1343,16 +1348,17 @@ Error related to network operations.
 new NetworkError(message, options?): NetworkError;
 ```
 
-Defined in: [packages/core/src/errors.ts:121](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L121)
+Defined in: [packages/core/src/errors.ts:140](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L140)
 
 ##### Parameters
 
-| Parameter             | Type                                                |
-| --------------------- | --------------------------------------------------- |
-| `message`             | `string`                                            |
-| `options?`            | \{ `cause?`: `unknown`; `statusCode?`: `number`; \} |
-| `options.cause?`      | `unknown`                                           |
-| `options.statusCode?` | `number`                                            |
+| Parameter             | Type                                                                         |
+| --------------------- | ---------------------------------------------------------------------------- |
+| `message`             | `string`                                                                     |
+| `options?`            | \{ `cause?`: `unknown`; `statusCode?`: `number`; `suggestion?`: `string`; \} |
+| `options.cause?`      | `unknown`                                                                    |
+| `options.statusCode?` | `number`                                                                     |
+| `options.suggestion?` | `string`                                                                     |
 
 ##### Returns
 
@@ -1382,7 +1388,7 @@ Defined in: node\_modules/typescript/lib/lib.es2022.error.d.ts:24
 readonly code: string;
 ```
 
-Defined in: [packages/core/src/errors.ts:29](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L29)
+Defined in: [packages/core/src/errors.ts:29](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L29)
 
 Error code for programmatic handling.
 
@@ -1432,7 +1438,7 @@ Defined in: node\_modules/typescript/lib/lib.es5.d.ts:1076
 readonly statusCode?: number;
 ```
 
-Defined in: [packages/core/src/errors.ts:119](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L119)
+Defined in: [packages/core/src/errors.ts:138](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L138)
 
 HTTP status code if available.
 
@@ -1442,7 +1448,7 @@ HTTP status code if available.
 readonly suggestion?: string;
 ```
 
-Defined in: [packages/core/src/errors.ts:31](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L31)
+Defined in: [packages/core/src/errors.ts:31](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L31)
 
 Suggestion for how to resolve the error.
 
@@ -1480,7 +1486,7 @@ not capture any frames.
 format(): string;
 ```
 
-Defined in: [packages/core/src/errors.ts:48](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L48)
+Defined in: [packages/core/src/errors.ts:48](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L48)
 
 Format the error for display.
 
@@ -1586,9 +1592,267 @@ https://v8.dev/docs/stack-trace-api#customizing-stack-traces
 
 [`QuartoWizardError`](errors.qmd#symbol-class-quartowizarderror).[`prepareStackTrace`](errors.qmd#symbol-class-quartowizarderror-preparestacktrace)
 
+## NoVersionTagError {#symbol-class-noversiontagerror}
+
+Defined in: [packages/core/src/errors.ts:91](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L91)
+
+Error thrown when a change to tag mode finds no version tag in the repository.
+
+### Extends
+
+- [`ExtensionError`](errors.qmd#symbol-class-extensionerror)
+
+### Constructors
+
+#### Constructor {#symbol-class-noversiontagerror-constructor}
+
+```{.ts filename="TypeScript"}
+new NoVersionTagError(repository): NoVersionTagError;
+```
+
+Defined in: [packages/core/src/errors.ts:95](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L95)
+
+##### Parameters
+
+| Parameter    | Type     |
+| ------------ | -------- |
+| `repository` | `string` |
+
+##### Returns
+
+`NoVersionTagError`
+
+##### Overrides
+
+[`ExtensionError`](errors.qmd#symbol-class-extensionerror).[`constructor`](errors.qmd#symbol-class-extensionerror-constructor)
+
+### Properties
+
+#### cause? {#symbol-class-noversiontagerror-cause}
+
+```{.ts filename="TypeScript"}
+cause?: unknown;
+```
+
+Defined in: node\_modules/typescript/lib/lib.es2022.error.d.ts:24
+
+##### Inherited from
+
+[`ExtensionError`](errors.qmd#symbol-class-extensionerror).[`cause`](errors.qmd#symbol-class-extensionerror-cause)
+
+#### code {#symbol-class-noversiontagerror-code}
+
+```{.ts filename="TypeScript"}
+readonly code: string;
+```
+
+Defined in: [packages/core/src/errors.ts:29](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L29)
+
+Error code for programmatic handling.
+
+##### Inherited from
+
+[`ExtensionError`](errors.qmd#symbol-class-extensionerror).[`code`](errors.qmd#symbol-class-extensionerror-code)
+
+#### message {#symbol-class-noversiontagerror-message}
+
+```{.ts filename="TypeScript"}
+message: string;
+```
+
+Defined in: node\_modules/typescript/lib/lib.es5.d.ts:1075
+
+##### Inherited from
+
+[`ExtensionError`](errors.qmd#symbol-class-extensionerror).[`message`](errors.qmd#symbol-class-extensionerror-message)
+
+#### name {#symbol-class-noversiontagerror-name}
+
+```{.ts filename="TypeScript"}
+name: string;
+```
+
+Defined in: node\_modules/typescript/lib/lib.es5.d.ts:1074
+
+##### Inherited from
+
+[`ExtensionError`](errors.qmd#symbol-class-extensionerror).[`name`](errors.qmd#symbol-class-extensionerror-name)
+
+#### repository {#symbol-class-noversiontagerror-repository}
+
+```{.ts filename="TypeScript"}
+readonly repository: string;
+```
+
+Defined in: [packages/core/src/errors.ts:93](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L93)
+
+Repository, as "owner/repo".
+
+#### stack? {#symbol-class-noversiontagerror-stack}
+
+```{.ts filename="TypeScript"}
+stack?: string;
+```
+
+Defined in: node\_modules/typescript/lib/lib.es5.d.ts:1076
+
+##### Inherited from
+
+[`ExtensionError`](errors.qmd#symbol-class-extensionerror).[`stack`](errors.qmd#symbol-class-extensionerror-stack)
+
+#### suggestion? {#symbol-class-noversiontagerror-suggestion}
+
+```{.ts filename="TypeScript"}
+readonly suggestion?: string;
+```
+
+Defined in: [packages/core/src/errors.ts:31](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L31)
+
+Suggestion for how to resolve the error.
+
+##### Inherited from
+
+[`ExtensionError`](errors.qmd#symbol-class-extensionerror).[`suggestion`](errors.qmd#symbol-class-extensionerror-suggestion)
+
+#### stackTraceLimit {#symbol-class-noversiontagerror-stacktracelimit}
+
+```{.ts filename="TypeScript"}
+static stackTraceLimit: number;
+```
+
+Defined in: node\_modules/@types/node/globals.d.ts:67
+
+The `Error.stackTraceLimit` property specifies the number of stack frames
+collected by a stack trace (whether generated by `new Error().stack` or
+`Error.captureStackTrace(obj)`).
+
+The default value is `10` but may be set to any valid JavaScript number. Changes
+will affect any stack trace captured _after_ the value has been changed.
+
+If set to a non-number value, or set to a negative number, stack traces will
+not capture any frames.
+
+##### Inherited from
+
+[`ExtensionError`](errors.qmd#symbol-class-extensionerror).[`stackTraceLimit`](errors.qmd#symbol-class-extensionerror-stacktracelimit)
+
+### Methods
+
+#### format() {#symbol-class-noversiontagerror-format}
+
+```{.ts filename="TypeScript"}
+format(): string;
+```
+
+Defined in: [packages/core/src/errors.ts:48](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L48)
+
+Format the error for display.
+
+##### Returns
+
+`string`
+
+##### Inherited from
+
+[`ExtensionError`](errors.qmd#symbol-class-extensionerror).[`format`](errors.qmd#symbol-class-extensionerror-format)
+
+#### captureStackTrace() {#symbol-class-noversiontagerror-capturestacktrace}
+
+```{.ts filename="TypeScript"}
+static captureStackTrace(targetObject, constructorOpt?): void;
+```
+
+Defined in: node\_modules/@types/node/globals.d.ts:51
+
+Creates a `.stack` property on `targetObject`, which when accessed returns
+a string representing the location in the code at which
+`Error.captureStackTrace()` was called.
+
+```{.js filename="JavaScript"}
+const myObject = {};
+Error.captureStackTrace(myObject);
+myObject.stack;  // Similar to `new Error().stack`
+```
+
+The first line of the trace will be prefixed with
+`${myObject.name}: ${myObject.message}`.
+
+The optional `constructorOpt` argument accepts a function. If given, all frames
+above `constructorOpt`, including `constructorOpt`, will be omitted from the
+generated stack trace.
+
+The `constructorOpt` argument is useful for hiding implementation
+details of error generation from the user. For instance:
+
+```{.js filename="JavaScript"}
+function a() {
+  b();
+}
+
+function b() {
+  c();
+}
+
+function c() {
+  // Create an error without stack trace to avoid calculating the stack trace twice.
+  const { stackTraceLimit } = Error;
+  Error.stackTraceLimit = 0;
+  const error = new Error();
+  Error.stackTraceLimit = stackTraceLimit;
+
+  // Capture the stack trace above function b
+  Error.captureStackTrace(error, b); // Neither function c, nor b is included in the stack trace
+  throw error;
+}
+
+a();
+```
+
+##### Parameters
+
+| Parameter         | Type       |
+| ----------------- | ---------- |
+| `targetObject`    | `object`   |
+| `constructorOpt?` | `Function` |
+
+##### Returns
+
+`void`
+
+##### Inherited from
+
+[`ExtensionError`](errors.qmd#symbol-class-extensionerror).[`captureStackTrace`](errors.qmd#symbol-class-extensionerror-capturestacktrace)
+
+#### prepareStackTrace() {#symbol-class-noversiontagerror-preparestacktrace}
+
+```{.ts filename="TypeScript"}
+static prepareStackTrace(err, stackTraces): any;
+```
+
+Defined in: node\_modules/@types/node/globals.d.ts:55
+
+##### Parameters
+
+| Parameter     | Type         |
+| ------------- | ------------ |
+| `err`         | `Error`      |
+| `stackTraces` | `CallSite[]` |
+
+##### Returns
+
+`any`
+
+##### See
+
+https://v8.dev/docs/stack-trace-api#customizing-stack-traces
+
+##### Inherited from
+
+[`ExtensionError`](errors.qmd#symbol-class-extensionerror).[`prepareStackTrace`](errors.qmd#symbol-class-extensionerror-preparestacktrace)
+
 ## QuartoWizardError {#symbol-class-quartowizarderror}
 
-Defined in: [packages/core/src/errors.ts:27](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L27)
+Defined in: [packages/core/src/errors.ts:27](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L27)
 
 Base error class for all Quarto Wizard errors.
 
@@ -1619,7 +1883,7 @@ new QuartoWizardError(
 ): QuartoWizardError;
 ```
 
-Defined in: [packages/core/src/errors.ts:33](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L33)
+Defined in: [packages/core/src/errors.ts:33](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L33)
 
 ##### Parameters
 
@@ -1657,7 +1921,7 @@ Defined in: node\_modules/typescript/lib/lib.es2022.error.d.ts:24
 readonly code: string;
 ```
 
-Defined in: [packages/core/src/errors.ts:29](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L29)
+Defined in: [packages/core/src/errors.ts:29](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L29)
 
 Error code for programmatic handling.
 
@@ -1703,7 +1967,7 @@ Defined in: node\_modules/typescript/lib/lib.es5.d.ts:1076
 readonly suggestion?: string;
 ```
 
-Defined in: [packages/core/src/errors.ts:31](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L31)
+Defined in: [packages/core/src/errors.ts:31](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L31)
 
 Suggestion for how to resolve the error.
 
@@ -1737,7 +2001,7 @@ not capture any frames.
 format(): string;
 ```
 
-Defined in: [packages/core/src/errors.ts:48](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L48)
+Defined in: [packages/core/src/errors.ts:48](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L48)
 
 Format the error for display.
 
@@ -1841,7 +2105,7 @@ https://v8.dev/docs/stack-trace-api#customizing-stack-traces
 
 ## RateLimitError {#symbol-class-ratelimiterror}
 
-Defined in: [packages/core/src/errors.ts:156](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L156)
+Defined in: [packages/core/src/errors.ts:175](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L175)
 
 Error thrown when GitHub refuses a request because of a rate limit.
 
@@ -1861,16 +2125,17 @@ A 403 for any other reason means denied access and stays a plain
 new RateLimitError(message, options): RateLimitError;
 ```
 
-Defined in: [packages/core/src/errors.ts:157](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L157)
+Defined in: [packages/core/src/errors.ts:179](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L179)
 
 ##### Parameters
 
-| Parameter            | Type                                               |
-| -------------------- | -------------------------------------------------- |
-| `message`            | `string`                                           |
-| `options`            | \{ `cause?`: `unknown`; `statusCode`: `number`; \} |
-| `options.cause?`     | `unknown`                                          |
-| `options.statusCode` | `number`                                           |
+| Parameter            | Type                                                                   |
+| -------------------- | ---------------------------------------------------------------------- |
+| `message`            | `string`                                                               |
+| `options`            | \{ `cause?`: `unknown`; `resetAt?`: `Date`; `statusCode`: `number`; \} |
+| `options.cause?`     | `unknown`                                                              |
+| `options.resetAt?`   | `Date`                                                                 |
+| `options.statusCode` | `number`                                                               |
 
 ##### Returns
 
@@ -1900,7 +2165,7 @@ Defined in: node\_modules/typescript/lib/lib.es2022.error.d.ts:24
 readonly code: string;
 ```
 
-Defined in: [packages/core/src/errors.ts:29](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L29)
+Defined in: [packages/core/src/errors.ts:29](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L29)
 
 Error code for programmatic handling.
 
@@ -1932,6 +2197,16 @@ Defined in: node\_modules/typescript/lib/lib.es5.d.ts:1074
 
 [`NetworkError`](errors.qmd#symbol-class-networkerror).[`name`](errors.qmd#symbol-class-networkerror-name)
 
+#### resetAt? {#symbol-class-ratelimiterror-resetat}
+
+```{.ts filename="TypeScript"}
+readonly resetAt?: Date;
+```
+
+Defined in: [packages/core/src/errors.ts:177](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L177)
+
+When the limit resets, if GitHub said so in `x-ratelimit-reset` or `retry-after`.
+
 #### stack? {#symbol-class-ratelimiterror-stack}
 
 ```{.ts filename="TypeScript"}
@@ -1950,7 +2225,7 @@ Defined in: node\_modules/typescript/lib/lib.es5.d.ts:1076
 readonly statusCode?: number;
 ```
 
-Defined in: [packages/core/src/errors.ts:119](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L119)
+Defined in: [packages/core/src/errors.ts:138](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L138)
 
 HTTP status code if available.
 
@@ -1964,7 +2239,7 @@ HTTP status code if available.
 readonly suggestion?: string;
 ```
 
-Defined in: [packages/core/src/errors.ts:31](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L31)
+Defined in: [packages/core/src/errors.ts:31](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L31)
 
 Suggestion for how to resolve the error.
 
@@ -2002,7 +2277,7 @@ not capture any frames.
 format(): string;
 ```
 
-Defined in: [packages/core/src/errors.ts:48](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L48)
+Defined in: [packages/core/src/errors.ts:48](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L48)
 
 Format the error for display.
 
@@ -2110,7 +2385,7 @@ https://v8.dev/docs/stack-trace-api#customizing-stack-traces
 
 ## RepositoryNotFoundError {#symbol-class-repositorynotfounderror}
 
-Defined in: [packages/core/src/errors.ts:104](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L104)
+Defined in: [packages/core/src/errors.ts:123](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L123)
 
 Error when a repository or resource is not found.
 
@@ -2126,7 +2401,7 @@ Error when a repository or resource is not found.
 new RepositoryNotFoundError(message, options?): RepositoryNotFoundError;
 ```
 
-Defined in: [packages/core/src/errors.ts:105](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L105)
+Defined in: [packages/core/src/errors.ts:124](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L124)
 
 ##### Parameters
 
@@ -2165,7 +2440,7 @@ Defined in: node\_modules/typescript/lib/lib.es2022.error.d.ts:24
 readonly code: string;
 ```
 
-Defined in: [packages/core/src/errors.ts:29](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L29)
+Defined in: [packages/core/src/errors.ts:29](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L29)
 
 Error code for programmatic handling.
 
@@ -2215,7 +2490,7 @@ Defined in: node\_modules/typescript/lib/lib.es5.d.ts:1076
 readonly suggestion?: string;
 ```
 
-Defined in: [packages/core/src/errors.ts:31](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L31)
+Defined in: [packages/core/src/errors.ts:31](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L31)
 
 Suggestion for how to resolve the error.
 
@@ -2253,7 +2528,7 @@ not capture any frames.
 format(): string;
 ```
 
-Defined in: [packages/core/src/errors.ts:48](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L48)
+Defined in: [packages/core/src/errors.ts:48](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L48)
 
 Format the error for display.
 
@@ -2361,7 +2636,7 @@ https://v8.dev/docs/stack-trace-api#customizing-stack-traces
 
 ## SamlSsoError {#symbol-class-samlssoerror}
 
-Defined in: [packages/core/src/errors.ts:138](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L138)
+Defined in: [packages/core/src/errors.ts:157](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L157)
 
 Error thrown when a GitHub organisation enforces SAML SSO and the token has
 not been authorised for that organisation.
@@ -2381,7 +2656,7 @@ containing the URL the user must visit to authorise their token.
 new SamlSsoError(message, options): SamlSsoError;
 ```
 
-Defined in: [packages/core/src/errors.ts:142](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L142)
+Defined in: [packages/core/src/errors.ts:161](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L161)
 
 ##### Parameters
 
@@ -2408,7 +2683,7 @@ Defined in: [packages/core/src/errors.ts:142](https://github.com/mcanouil/quarto
 readonly authorizationUrl: string;
 ```
 
-Defined in: [packages/core/src/errors.ts:140](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L140)
+Defined in: [packages/core/src/errors.ts:159](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L159)
 
 URL provided by GitHub to authorise the token for SAML SSO.
 
@@ -2430,7 +2705,7 @@ Defined in: node\_modules/typescript/lib/lib.es2022.error.d.ts:24
 readonly code: string;
 ```
 
-Defined in: [packages/core/src/errors.ts:29](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L29)
+Defined in: [packages/core/src/errors.ts:29](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L29)
 
 Error code for programmatic handling.
 
@@ -2480,7 +2755,7 @@ Defined in: node\_modules/typescript/lib/lib.es5.d.ts:1076
 readonly statusCode?: number;
 ```
 
-Defined in: [packages/core/src/errors.ts:119](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L119)
+Defined in: [packages/core/src/errors.ts:138](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L138)
 
 HTTP status code if available.
 
@@ -2494,7 +2769,7 @@ HTTP status code if available.
 readonly suggestion?: string;
 ```
 
-Defined in: [packages/core/src/errors.ts:31](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L31)
+Defined in: [packages/core/src/errors.ts:31](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L31)
 
 Suggestion for how to resolve the error.
 
@@ -2532,7 +2807,7 @@ not capture any frames.
 format(): string;
 ```
 
-Defined in: [packages/core/src/errors.ts:48](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L48)
+Defined in: [packages/core/src/errors.ts:48](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L48)
 
 Format the error for display.
 
@@ -2640,7 +2915,7 @@ https://v8.dev/docs/stack-trace-api#customizing-stack-traces
 
 ## SecurityError {#symbol-class-securityerror}
 
-Defined in: [packages/core/src/errors.ts:173](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L173)
+Defined in: [packages/core/src/errors.ts:196](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L196)
 
 Error related to security issues (path traversal, zip bombs, etc.).
 
@@ -2656,7 +2931,7 @@ Error related to security issues (path traversal, zip bombs, etc.).
 new SecurityError(message, options?): SecurityError;
 ```
 
-Defined in: [packages/core/src/errors.ts:174](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L174)
+Defined in: [packages/core/src/errors.ts:197](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L197)
 
 ##### Parameters
 
@@ -2694,7 +2969,7 @@ Defined in: node\_modules/typescript/lib/lib.es2022.error.d.ts:24
 readonly code: string;
 ```
 
-Defined in: [packages/core/src/errors.ts:29](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L29)
+Defined in: [packages/core/src/errors.ts:29](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L29)
 
 Error code for programmatic handling.
 
@@ -2744,7 +3019,7 @@ Defined in: node\_modules/typescript/lib/lib.es5.d.ts:1076
 readonly suggestion?: string;
 ```
 
-Defined in: [packages/core/src/errors.ts:31](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L31)
+Defined in: [packages/core/src/errors.ts:31](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L31)
 
 Suggestion for how to resolve the error.
 
@@ -2782,7 +3057,7 @@ not capture any frames.
 format(): string;
 ```
 
-Defined in: [packages/core/src/errors.ts:48](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L48)
+Defined in: [packages/core/src/errors.ts:48](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L48)
 
 Format the error for display.
 
@@ -2890,7 +3165,7 @@ https://v8.dev/docs/stack-trace-api#customizing-stack-traces
 
 ## VersionError {#symbol-class-versionerror}
 
-Defined in: [packages/core/src/errors.ts:200](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L200)
+Defined in: [packages/core/src/errors.ts:223](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L223)
 
 Error when a version cannot be resolved.
 
@@ -2906,7 +3181,7 @@ Error when a version cannot be resolved.
 new VersionError(message, options?): VersionError;
 ```
 
-Defined in: [packages/core/src/errors.ts:201](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L201)
+Defined in: [packages/core/src/errors.ts:224](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L224)
 
 ##### Parameters
 
@@ -2943,7 +3218,7 @@ Defined in: node\_modules/typescript/lib/lib.es2022.error.d.ts:24
 readonly code: string;
 ```
 
-Defined in: [packages/core/src/errors.ts:29](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L29)
+Defined in: [packages/core/src/errors.ts:29](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L29)
 
 Error code for programmatic handling.
 
@@ -2993,7 +3268,7 @@ Defined in: node\_modules/typescript/lib/lib.es5.d.ts:1076
 readonly suggestion?: string;
 ```
 
-Defined in: [packages/core/src/errors.ts:31](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L31)
+Defined in: [packages/core/src/errors.ts:31](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L31)
 
 Suggestion for how to resolve the error.
 
@@ -3031,7 +3306,7 @@ not capture any frames.
 format(): string;
 ```
 
-Defined in: [packages/core/src/errors.ts:48](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L48)
+Defined in: [packages/core/src/errors.ts:48](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L48)
 
 Format the error for display.
 
@@ -3137,13 +3412,41 @@ https://v8.dev/docs/stack-trace-api#customizing-stack-traces
 
 [`QuartoWizardError`](errors.qmd#symbol-class-quartowizarderror).[`prepareStackTrace`](errors.qmd#symbol-class-quartowizarderror-preparestacktrace)
 
+## connectionError {#symbol-function-connectionerror}
+
+```{.ts filename="TypeScript"}
+function connectionError(error, url): NetworkError;
+```
+
+Defined in: [packages/core/src/errors.ts:309](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L309)
+
+Convert a rejection of the global fetch, or of a read of its response body, into a NetworkError.
+
+The global fetch rejects a connection fault with `TypeError: fetch failed`, and a body that is
+cut short with `TypeError: terminated`. The reason is in the `cause` chain.
+The message names the host and the first error code of that chain, such as `ENOTFOUND`.
+Call it only for a rejection that is not an abort.
+
+### Parameters
+
+| Parameter | Type      | Description       |
+| --------- | --------- | ----------------- |
+| `error`   | `unknown` | The rejection     |
+| `url`     | `string`  | The requested URL |
+
+### Returns
+
+[`NetworkError`](errors.qmd#symbol-class-networkerror)
+
+The rejection itself when it is a NetworkError, otherwise a NetworkError whose `cause` is the rejection
+
 ## getErrorMessage {#symbol-function-geterrormessage}
 
 ```{.ts filename="TypeScript"}
 function getErrorMessage(error): string;
 ```
 
-Defined in: [packages/core/src/errors.ts:238](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L238)
+Defined in: [packages/core/src/errors.ts:261](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L261)
 
 Extract a human-readable message from an unknown error value.
 
@@ -3157,13 +3460,33 @@ Extract a human-readable message from an unknown error value.
 
 `string`
 
+## isAbortError {#symbol-function-isaborterror}
+
+```{.ts filename="TypeScript"}
+function isAbortError(error): boolean;
+```
+
+Defined in: [packages/core/src/errors.ts:293](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L293)
+
+Check if an error is the rejection of an aborted request.
+
+### Parameters
+
+| Parameter | Type      |
+| --------- | --------- |
+| `error`   | `unknown` |
+
+### Returns
+
+`boolean`
+
 ## isCancellationError {#symbol-function-iscancellationerror}
 
 ```{.ts filename="TypeScript"}
 function isCancellationError(error): error is CancellationError;
 ```
 
-Defined in: [packages/core/src/errors.ts:224](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L224)
+Defined in: [packages/core/src/errors.ts:247](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L247)
 
 Check if an error is a CancellationError.
 
@@ -3183,7 +3506,7 @@ Check if an error is a CancellationError.
 function isQuartoWizardError(error): error is QuartoWizardError;
 ```
 
-Defined in: [packages/core/src/errors.ts:231](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L231)
+Defined in: [packages/core/src/errors.ts:254](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L254)
 
 Check if an error is a QuartoWizardError.
 
@@ -3203,7 +3526,7 @@ Check if an error is a QuartoWizardError.
 function isSamlSsoError(error): error is SamlSsoError;
 ```
 
-Defined in: [packages/core/src/errors.ts:166](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L166)
+Defined in: [packages/core/src/errors.ts:189](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L189)
 
 Check if an error is a SamlSsoError.
 
@@ -3217,13 +3540,33 @@ Check if an error is a SamlSsoError.
 
 `error is SamlSsoError`
 
+## throwIfCancelled {#symbol-function-throwifcancelled}
+
+```{.ts filename="TypeScript"}
+function throwIfCancelled(signal?): void;
+```
+
+Defined in: [packages/core/src/errors.ts:284](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L284)
+
+Throw a CancellationError when the signal has been aborted.
+
+### Parameters
+
+| Parameter | Type          |
+| --------- | ------------- |
+| `signal?` | `AbortSignal` |
+
+### Returns
+
+`void`
+
 ## wrapError {#symbol-function-wraperror}
 
 ```{.ts filename="TypeScript"}
 function wrapError(error, context?): QuartoWizardError;
 ```
 
-Defined in: [packages/core/src/errors.ts:245](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L245)
+Defined in: [packages/core/src/errors.ts:268](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L268)
 
 Wrap an unknown error as a QuartoWizardError.
 
@@ -3240,7 +3583,7 @@ Wrap an unknown error as a QuartoWizardError.
 
 ## QuartoWizardErrorOptions {#symbol-interface-quartowizarderroroptions}
 
-Defined in: [packages/core/src/errors.ts:17](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L17)
+Defined in: [packages/core/src/errors.ts:17](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L17)
 
 Options for constructing a QuartoWizardError.
 
@@ -3248,5 +3591,5 @@ Options for constructing a QuartoWizardError.
 
 | Property                                       | Type      | Description                              | Defined in                                                                                                                                                |
 | ---------------------------------------------- | --------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-cause"></a> `cause?`           | `unknown` | Original error that caused this error.   | [packages/core/src/errors.ts:21](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L21) |
-| <a id="property-suggestion"></a> `suggestion?` | `string`  | Suggestion for how to resolve the error. | [packages/core/src/errors.ts:19](https://github.com/mcanouil/quarto-wizard/blob/c1f4065898eedcc6e7fb1ff329755025b74e9e0f/packages/core/src/errors.ts#L19) |
+| <a id="property-cause"></a> `cause?`           | `unknown` | Original error that caused this error.   | [packages/core/src/errors.ts:21](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L21) |
+| <a id="property-suggestion"></a> `suggestion?` | `string`  | Suggestion for how to resolve the error. | [packages/core/src/errors.ts:19](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/errors.ts#L19) |

@@ -11,11 +11,13 @@ and the overall extension schema structure.
 
 ### Interfaces
 
+- [CellSchema](types.qmd#symbol-interface-cellschema)
 - [ClassDefinition](types.qmd#symbol-interface-classdefinition)
 - [CompletionSpec](types.qmd#symbol-interface-completionspec)
 - [DeprecatedSpec](types.qmd#symbol-interface-deprecatedspec)
 - [ExtensionSchema](types.qmd#symbol-interface-extensionschema)
 - [FieldDescriptor](types.qmd#symbol-interface-fielddescriptor)
+- [KeywordValueType](types.qmd#symbol-interface-keywordvaluetype)
 - [RawSchema](types.qmd#symbol-interface-rawschema)
 - [ShortcodeSchema](types.qmd#symbol-interface-shortcodeschema)
 
@@ -25,7 +27,9 @@ and the overall extension schema structure.
 
 ### Variables
 
+- [BOOLEAN\_KEYWORDS](types.qmd#symbol-variable-boolean-keywords)
 - [FIELD\_ALIAS\_PAIRS](types.qmd#symbol-variable-field-alias-pairs)
+- [KEY\_ALIASES](types.qmd#symbol-variable-key-aliases)
 - [SCHEMA\_V1\_VERSION\_URI](types.qmd#symbol-variable-schema-v1-version-uri)
 - [SCHEMA\_V2\_VERSION\_URI](types.qmd#symbol-variable-schema-v2-version-uri)
 - [SCHEMA\_VERSION\_URI](types.qmd#symbol-variable-schema-version-uri)
@@ -33,15 +37,45 @@ and the overall extension schema structure.
 
 ### Functions
 
+- [findDeclaredField](types.qmd#symbol-function-finddeclaredfield)
 - [formatType](types.qmd#symbol-function-formattype)
 - [isSupportedSchemaUri](types.qmd#symbol-function-issupportedschemauri)
+- [isWrittenAs](types.qmd#symbol-function-iswrittenas)
+- [keywordValueType](types.qmd#symbol-function-keywordvaluetype)
+- [nameSpellings](types.qmd#symbol-function-namespellings)
 - [normaliseFieldDescriptor](types.qmd#symbol-function-normalisefielddescriptor)
 - [normaliseFieldDescriptorMap](types.qmd#symbol-function-normalisefielddescriptormap)
 - [normaliseSchema](types.qmd#symbol-function-normaliseschema)
 - [normaliseSchemaUri](types.qmd#symbol-function-normaliseschemauri)
 - [normaliseShortcodeSchema](types.qmd#symbol-function-normaliseshortcodeschema)
+- [readBooleanKeyword](types.qmd#symbol-function-readbooleankeyword)
 - [resolveSchemaVersion](types.qmd#symbol-function-resolveschemaversion)
 - [typeIncludes](types.qmd#symbol-function-typeincludes)
+
+## findDeclaredField {#symbol-function-finddeclaredfield}
+
+```{.ts filename="TypeScript"}
+function findDeclaredField(fields, name): string | undefined;
+```
+
+Defined in: [packages/schema/src/types/schema.ts:542](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L542)
+
+Find the field that a name refers to, as the Lua validator resolves it: a
+declared name first, then an alias, each in its written, underscored and
+hyphenated spelling.
+
+### Parameters
+
+| Parameter | Type                                                                                                                                                                                                                                                              | Description                   |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| `fields`  | `<code>Record&lt;string, <a href="types.qmd#symbol-interface-fielddescriptor" style="text-decoration-line: underline; text-decoration-style: dashed; text-decoration-thickness: 1px; text-decoration-color: currentColor;">FieldDescriptor</a>&gt;</code>`{=html} | Descriptors by declared name. |
+| `name`    | `string`                                                                                                                                                                                                                                                          | The name to resolve.          |
+
+### Returns
+
+`string` \| `undefined`
+
+The declared name, or undefined when no field declares the name.
 
 ## formatType {#symbol-function-formattype}
 
@@ -49,7 +83,7 @@ and the overall extension schema structure.
 function formatType(typeSpec): string;
 ```
 
-Defined in: [packages/schema/src/types/schema.ts:433](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L433)
+Defined in: [packages/schema/src/types/schema.ts:671](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L671)
 
 Format a type spec for display (e.g., "number | boolean").
 
@@ -71,7 +105,7 @@ Human-readable type string.
 function isSupportedSchemaUri(schemaUri): boolean;
 ```
 
-Defined in: [packages/schema/src/types/schema.ts:213](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L213)
+Defined in: [packages/schema/src/types/schema.ts:243](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L243)
 
 Whether a `$schema` URI matches one of the supported schema versions (after
 trailing-slash normalisation).
@@ -86,21 +120,87 @@ trailing-slash normalisation).
 
 `boolean`
 
-## normaliseFieldDescriptor {#symbol-function-normalisefielddescriptor}
+## isWrittenAs {#symbol-function-iswrittenas}
 
 ```{.ts filename="TypeScript"}
-function normaliseFieldDescriptor(raw): FieldDescriptor;
+function isWrittenAs(written, name): boolean;
 ```
 
-Defined in: [packages/schema/src/types/schema.ts:272](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L272)
+Defined in: [packages/schema/src/types/schema.ts:529](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L529)
 
-Normalise a raw field descriptor from YAML, converting kebab-case keys to camelCase.
+Tell whether a name is written, under any of its spellings.
 
 ### Parameters
 
-| Parameter | Type                      | Description                           |
-| --------- | ------------------------- | ------------------------------------- |
-| `raw`     | `Record<string, unknown>` | Raw field descriptor object from YAML |
+| Parameter | Type                      | Description                                 |
+| --------- | ------------------------- | ------------------------------------------- |
+| `written` | `Record<string, unknown>` | The names written in the document, as keys. |
+| `name`    | `string`                  | The name to look for.                       |
+
+### Returns
+
+`boolean`
+
+## keywordValueType {#symbol-function-keywordvaluetype}
+
+```{.ts filename="TypeScript"}
+function keywordValueType(keyword): KeywordValueType | undefined;
+```
+
+Defined in: [packages/schema/src/types/schema.ts:393](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L393)
+
+The type that the meta-schema gives the value of a descriptor keyword.
+
+### Parameters
+
+| Parameter | Type     | Description                         |
+| --------- | -------- | ----------------------------------- |
+| `keyword` | `string` | The normalised name of the keyword. |
+
+### Returns
+
+[`KeywordValueType`](types.qmd#symbol-interface-keywordvaluetype) \| `undefined`
+
+The type, or undefined for a keyword with no single type.
+
+## nameSpellings {#symbol-function-namespellings}
+
+```{.ts filename="TypeScript"}
+function nameSpellings(name): string[];
+```
+
+Defined in: [packages/schema/src/types/schema.ts:519](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L519)
+
+The spellings under which the Lua validator reads a name: as written, then
+underscored, then hyphenated.
+
+### Parameters
+
+| Parameter | Type     |
+| --------- | -------- |
+| `name`    | `string` |
+
+### Returns
+
+`string[]`
+
+## normaliseFieldDescriptor {#symbol-function-normalisefielddescriptor}
+
+```{.ts filename="TypeScript"}
+function normaliseFieldDescriptor(raw, version?): FieldDescriptor;
+```
+
+Defined in: [packages/schema/src/types/schema.ts:413](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L413)
+
+Normalise a raw field descriptor from YAML, converting kebab-case keys to camelCase.
+A v2 descriptor keeps its v2 keys only, and reads `minimum` and `maximum` as `min` and `max`.
+
+### Parameters
+
+| Parameter  | Type                                                        | Default value | Description                                   |
+| ---------- | ----------------------------------------------------------- | ------------- | --------------------------------------------- |
+| `raw`      | `Record<string, unknown>`                                   | `undefined`   | Raw field descriptor object from YAML         |
+| `version?` | [`SchemaVersion`](types.qmd#symbol-typealias-schemaversion) | `"v1"`        | Schema version that the descriptor belongs to |
 
 ### Returns
 
@@ -111,18 +211,19 @@ Normalised FieldDescriptor
 ## normaliseFieldDescriptorMap {#symbol-function-normalisefielddescriptormap}
 
 ```{.ts filename="TypeScript"}
-function normaliseFieldDescriptorMap(raw): Record<string, FieldDescriptor>;
+function normaliseFieldDescriptorMap(raw, version?): Record<string, FieldDescriptor>;
 ```
 
-Defined in: [packages/schema/src/types/schema.ts:300](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L300)
+Defined in: [packages/schema/src/types/schema.ts:453](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L453)
 
 Normalise a map of field descriptors from YAML.
 
 ### Parameters
 
-| Parameter | Type                      | Description                                   |
-| --------- | ------------------------- | --------------------------------------------- |
-| `raw`     | `Record<string, unknown>` | Raw object mapping field names to descriptors |
+| Parameter  | Type                                                        | Default value | Description                                   |
+| ---------- | ----------------------------------------------------------- | ------------- | --------------------------------------------- |
+| `raw`      | `Record<string, unknown>`                                   | `undefined`   | Raw object mapping field names to descriptors |
+| `version?` | [`SchemaVersion`](types.qmd#symbol-typealias-schemaversion) | `"v1"`        | -                                             |
 
 ### Returns
 
@@ -136,7 +237,7 @@ Normalised map of FieldDescriptor objects
 function normaliseSchema(raw): ExtensionSchema;
 ```
 
-Defined in: [packages/schema/src/types/schema.ts:349](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L349)
+Defined in: [packages/schema/src/types/schema.ts:560](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L560)
 
 Normalise a raw schema from YAML to an ExtensionSchema.
 
@@ -158,7 +259,7 @@ Normalised ExtensionSchema
 function normaliseSchemaUri(uri): string;
 ```
 
-Defined in: [packages/schema/src/types/schema.ts:194](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L194)
+Defined in: [packages/schema/src/types/schema.ts:224](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L224)
 
 Normalise a `$schema` URI for comparison: strip a single trailing slash.
 
@@ -175,18 +276,19 @@ Normalise a `$schema` URI for comparison: strip a single trailing slash.
 ## normaliseShortcodeSchema {#symbol-function-normaliseshortcodeschema}
 
 ```{.ts filename="TypeScript"}
-function normaliseShortcodeSchema(raw): ShortcodeSchema;
+function normaliseShortcodeSchema(raw, version?): ShortcodeSchema;
 ```
 
-Defined in: [packages/schema/src/types/schema.ts:318](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L318)
+Defined in: [packages/schema/src/types/schema.ts:474](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L474)
 
 Normalise a raw shortcode schema from YAML.
 
 ### Parameters
 
-| Parameter | Type                      | Description                           |
-| --------- | ------------------------- | ------------------------------------- |
-| `raw`     | `Record<string, unknown>` | Raw shortcode schema object from YAML |
+| Parameter  | Type                                                        | Default value | Description                           |
+| ---------- | ----------------------------------------------------------- | ------------- | ------------------------------------- |
+| `raw`      | `Record<string, unknown>`                                   | `undefined`   | Raw shortcode schema object from YAML |
+| `version?` | [`SchemaVersion`](types.qmd#symbol-typealias-schemaversion) | `"v1"`        | -                                     |
 
 ### Returns
 
@@ -194,13 +296,36 @@ Normalise a raw shortcode schema from YAML.
 
 Normalised ShortcodeSchema
 
+## readBooleanKeyword {#symbol-function-readbooleankeyword}
+
+```{.ts filename="TypeScript"}
+function readBooleanKeyword(value): boolean | undefined;
+```
+
+Defined in: [packages/schema/src/types/schema.ts:303](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L303)
+
+Read a boolean keyword the way the Lua reference validator does.
+A schema file is YAML 1.2, so `yes` and `no` are strings, and only `true` and `false` name a boolean, in any case.
+
+### Parameters
+
+| Parameter | Type      | Description        |
+| --------- | --------- | ------------------ |
+| `value`   | `unknown` | Raw keyword value. |
+
+### Returns
+
+`boolean` \| `undefined`
+
+The boolean, or undefined for any other value.
+
 ## resolveSchemaVersion {#symbol-function-resolveschemaversion}
 
 ```{.ts filename="TypeScript"}
 function resolveSchemaVersion(schemaUri): SchemaVersion;
 ```
 
-Defined in: [packages/schema/src/types/schema.ts:202](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L202)
+Defined in: [packages/schema/src/types/schema.ts:232](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L232)
 
 Resolve a schema version from an instance file's `$schema` URI.
 Returns `"v1"` when no URI is present or the URI is unrecognised.
@@ -221,7 +346,7 @@ Returns `"v1"` when no URI is present or the URI is unrecognised.
 function typeIncludes(typeSpec, name): boolean;
 ```
 
-Defined in: [packages/schema/src/types/schema.ts:420](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L420)
+Defined in: [packages/schema/src/types/schema.ts:658](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L658)
 
 Check whether a type spec includes a given type name.
 
@@ -238,9 +363,23 @@ Check whether a type spec includes a given type name.
 
 True if the type spec includes the given name.
 
+## CellSchema {#symbol-interface-cellschema}
+
+Defined in: [packages/schema/src/types/schema.ts:149](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L149)
+
+Definition for a cell language contributed by an extension.
+Its options are the comment-pipe options (e.g. `#| dpi: 300`) of cells in that language.
+
+### Properties
+
+| Property                                         | Type                                                                                                                                                                                                                                                              | Description                                              | Defined in                                                                                                                                                                  |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="property-description"></a> `description?` | `string`                                                                                                                                                                                                                                                          | Human-readable description of the cell language.         | [packages/schema/src/types/schema.ts:151](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L151) |
+| <a id="property-options"></a> `options?`         | `<code>Record&lt;string, <a href="types.qmd#symbol-interface-fielddescriptor" style="text-decoration-line: underline; text-decoration-style: dashed; text-decoration-thickness: 1px; text-decoration-color: currentColor;">FieldDescriptor</a>&gt;</code>`{=html} | Comment-pipe options accepted by cells in this language. | [packages/schema/src/types/schema.ts:153](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L153) |
+
 ## ClassDefinition {#symbol-interface-classdefinition}
 
-Defined in: [packages/schema/src/types/schema.ts:127](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L127)
+Defined in: [packages/schema/src/types/schema.ts:140](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L140)
 
 Definition for a CSS class contributed by an extension.
 
@@ -248,11 +387,11 @@ Definition for a CSS class contributed by an extension.
 
 | Property                                         | Type     | Description                              | Defined in                                                                                                                                                                  |
 | ------------------------------------------------ | -------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-description"></a> `description?` | `string` | Human-readable description of the class. | [packages/schema/src/types/schema.ts:129](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L129) |
+| <a id="property-description"></a> `description?` | `string` | Human-readable description of the class. | [packages/schema/src/types/schema.ts:142](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L142) |
 
 ## CompletionSpec {#symbol-interface-completionspec}
 
-Defined in: [packages/schema/src/types/schema.ts:15](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L15)
+Defined in: [packages/schema/src/types/schema.ts:22](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L22)
 
 Completion specification for a field.
 Describes how a field's value should be completed in an editor.
@@ -261,16 +400,16 @@ Describes how a field's value should be completed in an editor.
 
 | Property                                         | Type       | Description                                         | Defined in                                                                                                                                                                |
 | ------------------------------------------------ | ---------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-dynamic"></a> `dynamic?`         | `boolean`  | Whether completion values are dynamically resolved. | [packages/schema/src/types/schema.ts:25](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L25) |
-| <a id="property-extensions"></a> `extensions?`   | `string[]` | File extensions to filter (for file completions).   | [packages/schema/src/types/schema.ts:19](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L19) |
-| <a id="property-placeholder"></a> `placeholder?` | `string`   | Placeholder text shown in the editor.               | [packages/schema/src/types/schema.ts:21](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L21) |
-| <a id="property-source"></a> `source?`           | `string`   | Source for dynamic completion values.               | [packages/schema/src/types/schema.ts:27](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L27) |
-| <a id="property-type"></a> `type?`               | `string`   | Type of completion (e.g., "file", "value").         | [packages/schema/src/types/schema.ts:17](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L17) |
-| <a id="property-values"></a> `values?`           | `string[]` | Static list of allowed values.                      | [packages/schema/src/types/schema.ts:23](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L23) |
+| <a id="property-dynamic"></a> `dynamic?`         | `boolean`  | Whether completion values are dynamically resolved. | [packages/schema/src/types/schema.ts:32](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L32) |
+| <a id="property-extensions"></a> `extensions?`   | `string[]` | File extensions to filter (for file completions).   | [packages/schema/src/types/schema.ts:26](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L26) |
+| <a id="property-placeholder"></a> `placeholder?` | `string`   | Placeholder text shown in the editor.               | [packages/schema/src/types/schema.ts:28](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L28) |
+| <a id="property-source"></a> `source?`           | `string`   | Source for dynamic completion values.               | [packages/schema/src/types/schema.ts:34](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L34) |
+| <a id="property-type"></a> `type?`               | `string`   | Type of completion (e.g., "file", "value").         | [packages/schema/src/types/schema.ts:24](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L24) |
+| <a id="property-values"></a> `values?`           | `string[]` | Static list of allowed values.                      | [packages/schema/src/types/schema.ts:30](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L30) |
 
 ## DeprecatedSpec {#symbol-interface-deprecatedspec}
 
-Defined in: [packages/schema/src/types/schema.ts:34](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L34)
+Defined in: [packages/schema/src/types/schema.ts:41](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L41)
 
 Structured deprecation specification for a field.
 Provides version, message, and optional auto-forwarding to a replacement key.
@@ -279,32 +418,34 @@ Provides version, message, and optional auto-forwarding to a replacement key.
 
 | Property                                         | Type     | Description                                        | Defined in                                                                                                                                                                |
 | ------------------------------------------------ | -------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-message"></a> `message?`         | `string` | Human-readable deprecation message.                | [packages/schema/src/types/schema.ts:38](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L38) |
-| <a id="property-replacewith"></a> `replaceWith?` | `string` | Replacement key name to auto-forward the value to. | [packages/schema/src/types/schema.ts:40](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L40) |
-| <a id="property-since"></a> `since?`             | `string` | Version since which the field is deprecated.       | [packages/schema/src/types/schema.ts:36](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L36) |
+| <a id="property-message"></a> `message?`         | `string` | Human-readable deprecation message.                | [packages/schema/src/types/schema.ts:45](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L45) |
+| <a id="property-replacewith"></a> `replaceWith?` | `string` | Replacement key name to auto-forward the value to. | [packages/schema/src/types/schema.ts:47](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L47) |
+| <a id="property-since"></a> `since?`             | `string` | Version since which the field is deprecated.       | [packages/schema/src/types/schema.ts:43](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L43) |
 
 ## ExtensionSchema {#symbol-interface-extensionschema}
 
-Defined in: [packages/schema/src/types/schema.ts:136](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L136)
+Defined in: [packages/schema/src/types/schema.ts:160](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L160)
 
 Complete extension schema parsed from a _schema.yml or _schema.json file.
 All sections are optional and default to empty objects or arrays.
 
 ### Properties
 
-| Property                                       | Type                                                                                                                                                                                                                                                                                 | Description                                                                                              | Defined in                                                                                                                                                                  |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-schema"></a> `$schema?`        | `string`                                                                                                                                                                                                                                                                             | Schema version URI (e.g., "https://m.canouil.dev/quarto-wizard/assets/schema/v1/extension-schema.json"). | [packages/schema/src/types/schema.ts:138](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L138) |
-| <a id="property-attributes"></a> `attributes?` | `<code>Record&lt;string, Record<string, <a href="types.qmd#symbol-interface-fielddescriptor" style="text-decoration-line: underline; text-decoration-style: dashed; text-decoration-thickness: 1px; text-decoration-color: currentColor;">FieldDescriptor</a>&gt;&gt;</code>`{=html} | Element-level attributes grouped by CSS class or element type (e.g., "_any", "panel", "card").           | [packages/schema/src/types/schema.ts:148](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L148) |
-| <a id="property-classes"></a> `classes?`       | `<code>Record&lt;string, <a href="types.qmd#symbol-interface-classdefinition" style="text-decoration-line: underline; text-decoration-style: dashed; text-decoration-thickness: 1px; text-decoration-color: currentColor;">ClassDefinition</a>&gt;</code>`{=html}                    | CSS classes contributed by the extension.                                                                | [packages/schema/src/types/schema.ts:150](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L150) |
-| <a id="property-formats"></a> `formats?`       | `<code>Record&lt;string, Record<string, <a href="types.qmd#symbol-interface-fielddescriptor" style="text-decoration-line: underline; text-decoration-style: dashed; text-decoration-thickness: 1px; text-decoration-color: currentColor;">FieldDescriptor</a>&gt;&gt;</code>`{=html} | Format-specific options the extension supports.                                                          | [packages/schema/src/types/schema.ts:144](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L144) |
-| <a id="property-options"></a> `options?`       | `<code>Record&lt;string, <a href="types.qmd#symbol-interface-fielddescriptor" style="text-decoration-line: underline; text-decoration-style: dashed; text-decoration-thickness: 1px; text-decoration-color: currentColor;">FieldDescriptor</a>&gt;</code>`{=html}                    | Options (top-level YAML keys) the extension accepts.                                                     | [packages/schema/src/types/schema.ts:140](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L140) |
-| <a id="property-projects"></a> `projects?`     | `string[]`                                                                                                                                                                                                                                                                           | Project types contributed by the extension (suggested for project.type).                                 | [packages/schema/src/types/schema.ts:146](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L146) |
-| <a id="property-shortcodes"></a> `shortcodes?` | `<code>Record&lt;string, <a href="types.qmd#symbol-interface-shortcodeschema" style="text-decoration-line: underline; text-decoration-style: dashed; text-decoration-thickness: 1px; text-decoration-color: currentColor;">ShortcodeSchema</a>&gt;</code>`{=html}                    | Shortcodes the extension provides.                                                                       | [packages/schema/src/types/schema.ts:142](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L142) |
+| Property                                       | Type                                                                                                                                                                                                                                                                                 | Description                                                                                                           | Defined in                                                                                                                                                                  |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="property-schema"></a> `$schema?`        | `string`                                                                                                                                                                                                                                                                             | Schema version URI (e.g., "https://m.canouil.dev/quarto-wizard/assets/schema/v1/extension-schema.json").              | [packages/schema/src/types/schema.ts:162](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L162) |
+| <a id="property-attributes"></a> `attributes?` | `<code>Record&lt;string, Record<string, <a href="types.qmd#symbol-interface-fielddescriptor" style="text-decoration-line: underline; text-decoration-style: dashed; text-decoration-thickness: 1px; text-decoration-color: currentColor;">FieldDescriptor</a>&gt;&gt;</code>`{=html} | Element-level attributes grouped by CSS class or element type (e.g., "_any", "panel", "card").                        | [packages/schema/src/types/schema.ts:174](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L174) |
+| <a id="property-cells"></a> `cells?`           | `<code>Record&lt;string, <a href="types.qmd#symbol-interface-cellschema" style="text-decoration-line: underline; text-decoration-style: dashed; text-decoration-thickness: 1px; text-decoration-color: currentColor;">CellSchema</a>&gt;</code>`{=html}                              | Comment-pipe cell options grouped by cell language (e.g., "r", "python", "typst").                                    | [packages/schema/src/types/schema.ts:178](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L178) |
+| <a id="property-classes"></a> `classes?`       | `<code>Record&lt;string, <a href="types.qmd#symbol-interface-classdefinition" style="text-decoration-line: underline; text-decoration-style: dashed; text-decoration-thickness: 1px; text-decoration-color: currentColor;">ClassDefinition</a>&gt;</code>`{=html}                    | CSS classes contributed by the extension.                                                                             | [packages/schema/src/types/schema.ts:176](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L176) |
+| <a id="property-formats"></a> `formats?`       | `<code>Record&lt;string, Record<string, <a href="types.qmd#symbol-interface-fielddescriptor" style="text-decoration-line: underline; text-decoration-style: dashed; text-decoration-thickness: 1px; text-decoration-color: currentColor;">FieldDescriptor</a>&gt;&gt;</code>`{=html} | Format-specific options the extension supports.                                                                       | [packages/schema/src/types/schema.ts:170](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L170) |
+| <a id="property-options"></a> `options?`       | `<code>Record&lt;string, <a href="types.qmd#symbol-interface-fielddescriptor" style="text-decoration-line: underline; text-decoration-style: dashed; text-decoration-thickness: 1px; text-decoration-color: currentColor;">FieldDescriptor</a>&gt;</code>`{=html}                    | Options (top-level YAML keys) the extension accepts.                                                                  | [packages/schema/src/types/schema.ts:166](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L166) |
+| <a id="property-optionskey"></a> `optionsKey?` | `string`                                                                                                                                                                                                                                                                             | Top-level metadata key that holds the extension options (v2). When absent, options are read from `extensions.<name>`. | [packages/schema/src/types/schema.ts:164](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L164) |
+| <a id="property-projects"></a> `projects?`     | `string[]`                                                                                                                                                                                                                                                                           | Project types contributed by the extension (suggested for project.type).                                              | [packages/schema/src/types/schema.ts:172](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L172) |
+| <a id="property-shortcodes"></a> `shortcodes?` | `<code>Record&lt;string, <a href="types.qmd#symbol-interface-shortcodeschema" style="text-decoration-line: underline; text-decoration-style: dashed; text-decoration-thickness: 1px; text-decoration-color: currentColor;">ShortcodeSchema</a>&gt;</code>`{=html}                    | Shortcodes the extension provides.                                                                                    | [packages/schema/src/types/schema.ts:168](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L168) |
 
 ## FieldDescriptor {#symbol-interface-fielddescriptor}
 
-Defined in: [packages/schema/src/types/schema.ts:47](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L47)
+Defined in: [packages/schema/src/types/schema.ts:54](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L54)
 
 Descriptor for a single field in an extension schema.
 Describes the type, constraints, and metadata for a configuration option.
@@ -313,41 +454,98 @@ Describes the type, constraints, and metadata for a configuration option.
 
 | Property                                                           | Type                                                                                   | Description                                                                           | Defined in                                                                                                                                                                  |
 | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-additionalproperties"></a> `additionalProperties?` | `boolean` \| `FieldDescriptor`                                                         | Whether/how additional object keys are allowed (for type: object).                    | [packages/schema/src/types/schema.ts:101](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L101) |
-| <a id="property-aliases"></a> `aliases?`                           | `string[]`                                                                             | Alternative names for the field.                                                      | [packages/schema/src/types/schema.ts:91](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L91)   |
-| <a id="property-completion"></a> `completion?`                     | [`CompletionSpec`](types.qmd#symbol-interface-completionspec)                          | Completion specification for the field.                                               | [packages/schema/src/types/schema.ts:95](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L95)   |
-| <a id="property-const"></a> `const?`                               | `unknown`                                                                              | Fixed value the field must equal.                                                     | [packages/schema/src/types/schema.ts:89](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L89)   |
-| <a id="property-contentencoding"></a> `contentEncoding?`           | `string`                                                                               | Content encoding for the string value (e.g., base64).                                 | [packages/schema/src/types/schema.ts:107](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L107) |
-| <a id="property-contentmediatype"></a> `contentMediaType?`         | `string`                                                                               | Media type of the string content (e.g., application/json).                            | [packages/schema/src/types/schema.ts:109](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L109) |
-| <a id="property-default"></a> `default?`                           | `unknown`                                                                              | Default value for the field.                                                          | [packages/schema/src/types/schema.ts:53](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L53)   |
-| <a id="property-dependentrequired"></a> `dependentRequired?`       | `Record<string, string[]>`                                                             | Map of key -> required-when-present keys (for type: object).                          | [packages/schema/src/types/schema.ts:105](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L105) |
-| <a id="property-deprecated"></a> `deprecated?`                     | `string` \| `boolean` \| [`DeprecatedSpec`](types.qmd#symbol-interface-deprecatedspec) | Whether the field is deprecated. Accepts boolean, message string, or structured spec. | [packages/schema/src/types/schema.ts:93](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L93)   |
-| <a id="property-description"></a> `description?`                   | `string`                                                                               | Human-readable description of the field.                                              | [packages/schema/src/types/schema.ts:55](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L55)   |
-| <a id="property-enum"></a> `enum?`                                 | `unknown[]`                                                                            | Allowed values for the field.                                                         | [packages/schema/src/types/schema.ts:65](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L65)   |
-| <a id="property-enumcaseinsensitive"></a> `enumCaseInsensitive?`   | `boolean`                                                                              | Whether enum matching is case-insensitive.                                            | [packages/schema/src/types/schema.ts:67](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L67)   |
-| <a id="property-examples"></a> `examples?`                         | `unknown[]`                                                                            | Example values for documentation and tooling.                                         | [packages/schema/src/types/schema.ts:59](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L59)   |
-| <a id="property-exclusivemaximum"></a> `exclusiveMaximum?`         | `number`                                                                               | Exclusive maximum numeric value (value must be strictly less).                        | [packages/schema/src/types/schema.ts:79](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L79)   |
-| <a id="property-exclusiveminimum"></a> `exclusiveMinimum?`         | `number`                                                                               | Exclusive minimum numeric value (value must be strictly greater).                     | [packages/schema/src/types/schema.ts:77](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L77)   |
-| <a id="property-format"></a> `format?`                             | `string`                                                                               | JSON Schema format hint (e.g., uri, email, date-time). Annotation only.               | [packages/schema/src/types/schema.ts:61](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L61)   |
-| <a id="property-items"></a> `items?`                               | `FieldDescriptor`                                                                      | Schema for array items when type is "array".                                          | [packages/schema/src/types/schema.ts:97](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L97)   |
-| <a id="property-max"></a> `max?`                                   | `number`                                                                               | Maximum numeric value.                                                                | [packages/schema/src/types/schema.ts:75](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L75)   |
-| <a id="property-maxitems"></a> `maxItems?`                         | `number`                                                                               | Maximum number of items (for arrays).                                                 | [packages/schema/src/types/schema.ts:87](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L87)   |
-| <a id="property-maxlength"></a> `maxLength?`                       | `number`                                                                               | Maximum string length.                                                                | [packages/schema/src/types/schema.ts:83](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L83)   |
-| <a id="property-min"></a> `min?`                                   | `number`                                                                               | Minimum numeric value.                                                                | [packages/schema/src/types/schema.ts:73](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L73)   |
-| <a id="property-minitems"></a> `minItems?`                         | `number`                                                                               | Minimum number of items (for arrays).                                                 | [packages/schema/src/types/schema.ts:85](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L85)   |
-| <a id="property-minlength"></a> `minLength?`                       | `number`                                                                               | Minimum string length.                                                                | [packages/schema/src/types/schema.ts:81](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L81)   |
-| <a id="property-multipleof"></a> `multipleOf?`                     | `number`                                                                               | Value must be a multiple of this number.                                              | [packages/schema/src/types/schema.ts:63](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L63)   |
-| <a id="property-pattern"></a> `pattern?`                           | `string`                                                                               | Regular expression pattern the value must match.                                      | [packages/schema/src/types/schema.ts:69](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L69)   |
-| <a id="property-patternexact"></a> `patternExact?`                 | `boolean`                                                                              | Whether the pattern must match the entire value.                                      | [packages/schema/src/types/schema.ts:71](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L71)   |
-| <a id="property-properties"></a> `properties?`                     | `Record<string, FieldDescriptor>`                                                      | Schema for object properties when type is "object".                                   | [packages/schema/src/types/schema.ts:99](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L99)   |
-| <a id="property-propertynames"></a> `propertyNames?`               | `string`                                                                               | Regular expression that all object keys must match (for type: object).                | [packages/schema/src/types/schema.ts:103](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L103) |
-| <a id="property-required"></a> `required?`                         | `boolean`                                                                              | Whether the field is required.                                                        | [packages/schema/src/types/schema.ts:51](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L51)   |
-| <a id="property-title"></a> `title?`                               | `string`                                                                               | Short human-readable label.                                                           | [packages/schema/src/types/schema.ts:57](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L57)   |
-| <a id="property-type"></a> `type?`                                 | `string` \| `string[]`                                                                 | Data type of the field. A single type name or an array of type names for union types. | [packages/schema/src/types/schema.ts:49](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L49)   |
+| <a id="property-additionalproperties"></a> `additionalProperties?` | `boolean` \| `FieldDescriptor`                                                         | Whether/how additional object keys are allowed (for type: object).                    | [packages/schema/src/types/schema.ts:110](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L110) |
+| <a id="property-aliases"></a> `aliases?`                           | `string[]`                                                                             | Alternative names for the field.                                                      | [packages/schema/src/types/schema.ts:100](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L100) |
+| <a id="property-completion"></a> `completion?`                     | [`CompletionSpec`](types.qmd#symbol-interface-completionspec)                          | Completion specification for the field.                                               | [packages/schema/src/types/schema.ts:104](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L104) |
+| <a id="property-const"></a> `const?`                               | `unknown`                                                                              | Fixed value the field must equal.                                                     | [packages/schema/src/types/schema.ts:98](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L98)   |
+| <a id="property-contentencoding"></a> `contentEncoding?`           | `string`                                                                               | Content encoding for the string value (e.g., base64).                                 | [packages/schema/src/types/schema.ts:116](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L116) |
+| <a id="property-contentmediatype"></a> `contentMediaType?`         | `string`                                                                               | Media type of the string content (e.g., application/json).                            | [packages/schema/src/types/schema.ts:118](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L118) |
+| <a id="property-default"></a> `default?`                           | `unknown`                                                                              | Default value for the field.                                                          | [packages/schema/src/types/schema.ts:60](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L60)   |
+| <a id="property-dependentrequired"></a> `dependentRequired?`       | `Record<string, string[]>`                                                             | Map of key -> required-when-present keys (for type: object).                          | [packages/schema/src/types/schema.ts:114](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L114) |
+| <a id="property-deprecated"></a> `deprecated?`                     | `string` \| `boolean` \| [`DeprecatedSpec`](types.qmd#symbol-interface-deprecatedspec) | Whether the field is deprecated. Accepts boolean, message string, or structured spec. | [packages/schema/src/types/schema.ts:102](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L102) |
+| <a id="property-description"></a> `description?`                   | `string`                                                                               | Human-readable description of the field.                                              | [packages/schema/src/types/schema.ts:62](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L62)   |
+| <a id="property-enum"></a> `enum?`                                 | `unknown[]`                                                                            | Allowed values for the field.                                                         | [packages/schema/src/types/schema.ts:72](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L72)   |
+| <a id="property-enumcaseinsensitive"></a> `enumCaseInsensitive?`   | `boolean`                                                                              | Whether enum matching is case-insensitive.                                            | [packages/schema/src/types/schema.ts:74](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L74)   |
+| <a id="property-examples"></a> `examples?`                         | `unknown[]`                                                                            | Example values for documentation and tooling.                                         | [packages/schema/src/types/schema.ts:66](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L66)   |
+| <a id="property-exclusivemaximum"></a> `exclusiveMaximum?`         | `number`                                                                               | Exclusive maximum numeric value (value must be strictly less).                        | [packages/schema/src/types/schema.ts:86](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L86)   |
+| <a id="property-exclusiveminimum"></a> `exclusiveMinimum?`         | `number`                                                                               | Exclusive minimum numeric value (value must be strictly greater).                     | [packages/schema/src/types/schema.ts:84](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L84)   |
+| <a id="property-format"></a> `format?`                             | `string`                                                                               | JSON Schema format hint (e.g., uri, email, date-time). Annotation only.               | [packages/schema/src/types/schema.ts:68](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L68)   |
+| <a id="property-items"></a> `items?`                               | `FieldDescriptor`                                                                      | Schema for array items when type is "array".                                          | [packages/schema/src/types/schema.ts:106](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L106) |
+| <a id="property-max"></a> `max?`                                   | `number`                                                                               | Maximum numeric value.                                                                | [packages/schema/src/types/schema.ts:82](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L82)   |
+| <a id="property-maxitems"></a> `maxItems?`                         | `number`                                                                               | Maximum number of items (for arrays).                                                 | [packages/schema/src/types/schema.ts:94](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L94)   |
+| <a id="property-maxlength"></a> `maxLength?`                       | `number`                                                                               | Maximum string length.                                                                | [packages/schema/src/types/schema.ts:90](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L90)   |
+| <a id="property-min"></a> `min?`                                   | `number`                                                                               | Minimum numeric value.                                                                | [packages/schema/src/types/schema.ts:80](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L80)   |
+| <a id="property-minitems"></a> `minItems?`                         | `number`                                                                               | Minimum number of items (for arrays).                                                 | [packages/schema/src/types/schema.ts:92](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L92)   |
+| <a id="property-minlength"></a> `minLength?`                       | `number`                                                                               | Minimum string length.                                                                | [packages/schema/src/types/schema.ts:88](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L88)   |
+| <a id="property-multipleof"></a> `multipleOf?`                     | `number`                                                                               | Value must be a multiple of this number.                                              | [packages/schema/src/types/schema.ts:70](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L70)   |
+| <a id="property-pattern"></a> `pattern?`                           | `string`                                                                               | Regular expression pattern the value must match.                                      | [packages/schema/src/types/schema.ts:76](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L76)   |
+| <a id="property-patternexact"></a> `patternExact?`                 | `boolean`                                                                              | Whether the pattern must match the entire value.                                      | [packages/schema/src/types/schema.ts:78](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L78)   |
+| <a id="property-properties"></a> `properties?`                     | `Record<string, FieldDescriptor>`                                                      | Schema for object properties when type is "object".                                   | [packages/schema/src/types/schema.ts:108](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L108) |
+| <a id="property-propertynames"></a> `propertyNames?`               | `string`                                                                               | Regular expression that all object keys must match (for type: object).                | [packages/schema/src/types/schema.ts:112](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L112) |
+| <a id="property-required"></a> `required?`                         | `boolean`                                                                              | Whether the field is required.                                                        | [packages/schema/src/types/schema.ts:58](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L58)   |
+| <a id="property-title"></a> `title?`                               | `string`                                                                               | Short human-readable label.                                                           | [packages/schema/src/types/schema.ts:64](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L64)   |
+| <a id="property-type"></a> `type?`                                 | `string` \| `string[]`                                                                 | Data type of the field. A single type name or an array of type names for union types. | [packages/schema/src/types/schema.ts:56](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L56)   |
+| <a id="property-uniqueitems"></a> `uniqueItems?`                   | `boolean`                                                                              | Whether the items of an array must all differ.                                        | [packages/schema/src/types/schema.ts:96](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L96)   |
+
+## KeywordValueType {#symbol-interface-keywordvaluetype}
+
+Defined in: [packages/schema/src/types/schema.ts:331](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L331)
+
+A type that the meta-schema gives the value of a descriptor keyword.
+
+### Properties
+
+| Property                          | Modifier   | Type     | Description                                                      | Defined in                                                                                                                                                                  |
+| --------------------------------- | ---------- | -------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="property-hint"></a> `hint` | `readonly` | `string` | How to write a value of the type, for a message: "write <hint>". | [packages/schema/src/types/schema.ts:335](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L335) |
+
+### Methods
+
+#### read() {#symbol-interface-keywordvaluetype-read}
+
+```{.ts filename="TypeScript"}
+read(value): unknown;
+```
+
+Defined in: [packages/schema/src/types/schema.ts:341](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L341)
+
+Read a value as the Lua validator reads it: a numeric bound written as
+text becomes a number, an alias that is not a string is skipped, and any
+other value of the wrong type gives undefined.
+
+##### Parameters
+
+| Parameter | Type      |
+| --------- | --------- |
+| `value`   | `unknown` |
+
+##### Returns
+
+`unknown`
+
+#### test() {#symbol-interface-keywordvaluetype-test}
+
+```{.ts filename="TypeScript"}
+test(value): boolean;
+```
+
+Defined in: [packages/schema/src/types/schema.ts:333](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L333)
+
+Whether a value has the type.
+
+##### Parameters
+
+| Parameter | Type      |
+| --------- | --------- |
+| `value`   | `unknown` |
+
+##### Returns
+
+`boolean`
 
 ## RawSchema {#symbol-interface-rawschema}
 
-Defined in: [packages/schema/src/types/schema.ts:156](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L156)
+Defined in: [packages/schema/src/types/schema.ts:184](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L184)
 
 Raw schema data as parsed from YAML or JSON.
 
@@ -355,27 +553,29 @@ Raw schema data as parsed from YAML or JSON.
 
 | Property                                       | Type                      | Defined in                                                                                                                                                                  |
 | ---------------------------------------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-schema"></a> `$schema?`        | `string`                  | [packages/schema/src/types/schema.ts:157](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L157) |
-| <a id="property-attributes"></a> `attributes?` | `Record<string, unknown>` | [packages/schema/src/types/schema.ts:162](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L162) |
-| <a id="property-classes"></a> `classes?`       | `Record<string, unknown>` | [packages/schema/src/types/schema.ts:163](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L163) |
-| <a id="property-formats"></a> `formats?`       | `Record<string, unknown>` | [packages/schema/src/types/schema.ts:160](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L160) |
-| <a id="property-options"></a> `options?`       | `Record<string, unknown>` | [packages/schema/src/types/schema.ts:158](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L158) |
-| <a id="property-projects"></a> `projects?`     | `unknown[]`               | [packages/schema/src/types/schema.ts:161](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L161) |
-| <a id="property-shortcodes"></a> `shortcodes?` | `Record<string, unknown>` | [packages/schema/src/types/schema.ts:159](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L159) |
+| <a id="property-schema"></a> `$schema?`        | `string`                  | [packages/schema/src/types/schema.ts:185](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L185) |
+| <a id="property-attributes"></a> `attributes?` | `Record<string, unknown>` | [packages/schema/src/types/schema.ts:191](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L191) |
+| <a id="property-cells"></a> `cells?`           | `Record<string, unknown>` | [packages/schema/src/types/schema.ts:193](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L193) |
+| <a id="property-classes"></a> `classes?`       | `Record<string, unknown>` | [packages/schema/src/types/schema.ts:192](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L192) |
+| <a id="property-formats"></a> `formats?`       | `Record<string, unknown>` | [packages/schema/src/types/schema.ts:189](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L189) |
+| <a id="property-options"></a> `options?`       | `Record<string, unknown>` | [packages/schema/src/types/schema.ts:187](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L187) |
+| <a id="property-optionskey"></a> `optionsKey?` | `unknown`                 | [packages/schema/src/types/schema.ts:186](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L186) |
+| <a id="property-projects"></a> `projects?`     | `unknown[]`               | [packages/schema/src/types/schema.ts:190](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L190) |
+| <a id="property-shortcodes"></a> `shortcodes?` | `Record<string, unknown>` | [packages/schema/src/types/schema.ts:188](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L188) |
 
 ## ShortcodeSchema {#symbol-interface-shortcodeschema}
 
-Defined in: [packages/schema/src/types/schema.ts:115](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L115)
+Defined in: [packages/schema/src/types/schema.ts:124](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L124)
 
 Schema for a shortcode, including its arguments and attributes.
 
 ### Properties
 
-| Property                                         | Type                                                                                                                                                                                                                                                              | Description                                     | Defined in                                                                                                                                                                  |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-arguments"></a> `arguments?`     | ([`FieldDescriptor`](types.qmd#symbol-interface-fielddescriptor) & `object`)[]                                                                                                                                                                                    | Positional arguments accepted by the shortcode. | [packages/schema/src/types/schema.ts:119](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L119) |
-| <a id="property-attributes"></a> `attributes?`   | `<code>Record&lt;string, <a href="types.qmd#symbol-interface-fielddescriptor" style="text-decoration-line: underline; text-decoration-style: dashed; text-decoration-thickness: 1px; text-decoration-color: currentColor;">FieldDescriptor</a>&gt;</code>`{=html} | Named attributes accepted by the shortcode.     | [packages/schema/src/types/schema.ts:121](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L121) |
-| <a id="property-description"></a> `description?` | `string`                                                                                                                                                                                                                                                          | Human-readable description of the shortcode.    | [packages/schema/src/types/schema.ts:117](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L117) |
+| Property                                         | Type                                                                                                                                                                                                                                                              | Description                                                                                                                                                                                              | Defined in                                                                                                                                                                  |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="property-arguments"></a> `arguments?`     | ([`FieldDescriptor`](types.qmd#symbol-interface-fielddescriptor) & `object`)[]                                                                                                                                                                                    | Positional arguments accepted by the shortcode.                                                                                                                                                          | [packages/schema/src/types/schema.ts:128](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L128) |
+| <a id="property-attributes"></a> `attributes?`   | `<code>Record&lt;string, <a href="types.qmd#symbol-interface-fielddescriptor" style="text-decoration-line: underline; text-decoration-style: dashed; text-decoration-thickness: 1px; text-decoration-color: currentColor;">FieldDescriptor</a>&gt;</code>`{=html} | Named attributes accepted by the shortcode. A name in the shortcode-level `required` list marks its attribute as required, and a name that no attribute declares gets a descriptor with `required` only. | [packages/schema/src/types/schema.ts:134](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L134) |
+| <a id="property-description"></a> `description?` | `string`                                                                                                                                                                                                                                                          | Human-readable description of the shortcode.                                                                                                                                                             | [packages/schema/src/types/schema.ts:126](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L126) |
 
 ## SchemaVersion {#symbol-typealias-schemaversion}
 
@@ -383,11 +583,22 @@ Schema for a shortcode, including its arguments and attributes.
 type SchemaVersion = "v1" | "v2";
 ```
 
-Defined in: [packages/schema/src/types/schema.ts:189](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L189)
+Defined in: [packages/schema/src/types/schema.ts:219](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L219)
 
 Identifier for which schema version an instance file declares.
 `"v1"` corresponds to [SCHEMA\_V1\_VERSION\_URI](types.qmd#symbol-variable-schema-v1-version-uri),
 `"v2"` to [SCHEMA\_V2\_VERSION\_URI](types.qmd#symbol-variable-schema-v2-version-uri).
+
+## BOOLEAN_KEYWORDS {#symbol-variable-boolean-keywords}
+
+```{.ts filename="TypeScript"}
+const BOOLEAN_KEYWORDS: ReadonlySet<string>;
+```
+
+Defined in: [packages/schema/src/types/schema.ts:321](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L321)
+
+Descriptor keywords that take a boolean.
+`additionalProperties` can also hold a descriptor, and `deprecated` is not listed, because a string there is a message.
 
 ## FIELD_ALIAS_PAIRS {#symbol-variable-field-alias-pairs}
 
@@ -395,11 +606,22 @@ Identifier for which schema version an instance file declares.
 const FIELD_ALIAS_PAIRS: readonly (readonly [string, string])[];
 ```
 
-Defined in: [packages/schema/src/types/schema.ts:247](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L247)
+Defined in: [packages/schema/src/types/schema.ts:277](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L277)
 
 Pairs of canonical / alias keys for field descriptors. Derived once from
-KEY\_ALIASES, minus `replace-with` (deprecation-spec scope only).
+[KEY\_ALIASES](types.qmd#symbol-variable-key-aliases), minus `replace-with` (deprecation-spec scope only).
 Iterated when checking for camelCase/kebab-case collisions on one descriptor.
+
+## KEY_ALIASES {#symbol-variable-key-aliases}
+
+```{.ts filename="TypeScript"}
+const KEY_ALIASES: Record<string, string>;
+```
+
+Defined in: [packages/schema/src/types/schema.ts:252](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L252)
+
+Mapping of alternate key names to canonical TypeScript property names.
+Handles kebab-case YAML keys and JSON Schema-style aliases.
 
 ## SCHEMA_V1_VERSION_URI {#symbol-variable-schema-v1-version-uri}
 
@@ -407,7 +629,7 @@ Iterated when checking for camelCase/kebab-case collisions on one descriptor.
 const SCHEMA_V1_VERSION_URI: "https://m.canouil.dev/quarto-wizard/assets/schema/v1/extension-schema.json" = "https://m.canouil.dev/quarto-wizard/assets/schema/v1/extension-schema.json";
 ```
 
-Defined in: [packages/schema/src/types/schema.ts:172](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L172)
+Defined in: [packages/schema/src/types/schema.ts:202](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L202)
 
 Canonical schema version URIs.
 
@@ -420,7 +642,7 @@ v2: JSON Schema canonical names (camelCase, minimum/maximum, ...).
 const SCHEMA_V2_VERSION_URI: "https://m.canouil.dev/quarto-wizard/assets/schema/v2/extension-schema.json" = "https://m.canouil.dev/quarto-wizard/assets/schema/v2/extension-schema.json";
 ```
 
-Defined in: [packages/schema/src/types/schema.ts:173](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L173)
+Defined in: [packages/schema/src/types/schema.ts:203](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L203)
 
 ## SCHEMA_VERSION_URI {#symbol-variable-schema-version-uri}
 
@@ -428,7 +650,7 @@ Defined in: [packages/schema/src/types/schema.ts:173](https://github.com/mcanoui
 const SCHEMA_VERSION_URI: "https://m.canouil.dev/quarto-wizard/assets/schema/v1/extension-schema.json" = SCHEMA_V1_VERSION_URI;
 ```
 
-Defined in: [packages/schema/src/types/schema.ts:176](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L176)
+Defined in: [packages/schema/src/types/schema.ts:206](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L206)
 
 Convenience alias for the default schema version URI ([SCHEMA\_V1\_VERSION\_URI](types.qmd#symbol-variable-schema-v1-version-uri)).
 
@@ -438,7 +660,7 @@ Convenience alias for the default schema version URI ([SCHEMA\_V1\_VERSION\_URI]
 const SUPPORTED_SCHEMA_VERSIONS: Set<string>;
 ```
 
-Defined in: [packages/schema/src/types/schema.ts:182](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/types/schema.ts#L182)
+Defined in: [packages/schema/src/types/schema.ts:212](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/types/schema.ts#L212)
 
 Set of recognised schema version URIs.
 Unknown versions produce a warning but are not rejected (forward-compatible).

@@ -9,8 +9,8 @@ Validation of one value against a field descriptor.
 Shared by the YAML and the inline attribute diagnostics. The checks follow
 the Lua reference validator (`schema.lua`), and a conformance test holds the
 two to the same findings for the extension schemas in this repository.
-Type and `const` checks stay with each caller, because an inline attribute
-is text and a YAML value is not.
+The type check stays with each caller, because an inline attribute is text
+and a YAML value is not.
 
 ### Interfaces
 
@@ -24,7 +24,39 @@ is text and a YAML value is not.
 
 - [coerceFieldValue](validation.qmd#symbol-function-coercefieldvalue)
 - [deprecationMessage](validation.qmd#symbol-function-deprecationmessage)
+- [luaToNumber](validation.qmd#symbol-function-luatonumber)
+- [matchesDeclaredType](validation.qmd#symbol-function-matchesdeclaredtype)
 - [validateFieldValue](validation.qmd#symbol-function-validatefieldvalue)
+- [valuesEqual](validation.qmd#symbol-function-valuesequal)
+
+## Schema Patterns
+
+Compiles and runs the `pattern` and `propertyNames` keywords.
+
+A schema pattern accepts the subset of JavaScript regular expressions that
+the Lua reference validator (`schema.lua`, `_compile_pattern`) can compile,
+as the "Pattern syntax" section of the schema specification lists it. A
+pattern outside the subset is refused with the reason that the Lua validator
+gives.
+
+The parser follows the Lua compiler step by step. Each branch carries the
+Lua pattern that the Lua compiler writes for it, so that the 64-branch limit
+counts the same branches, and a list of steps that this module matches.
+Each step matches one character, or is a word boundary. A match runs as a
+set of positions in the steps, so it takes time in proportion to the length
+of the value times the length of the pattern, and never backtracks.
+
+### Interfaces
+
+- [SchemaPattern](validation.qmd#symbol-interface-schemapattern)
+
+### Type Aliases
+
+- [SchemaPatternResult](validation.qmd#symbol-typealias-schemapatternresult)
+
+### Functions
+
+- [compileSchemaPattern](validation.qmd#symbol-function-compileschemapattern)
 
 ## Schema Definition Validation
 
@@ -65,6 +97,9 @@ All derivation runs once at module load time.
 - [ALLOWED\_TOP\_LEVEL\_KEYS\_V2](validation.qmd#symbol-variable-allowed-top-level-keys-v2)
 - [ALLOWED\_TYPES](validation.qmd#symbol-variable-allowed-types)
 - [fieldDescriptorMetadata](validation.qmd#symbol-variable-fielddescriptormetadata)
+- [OPTIONS\_KEY\_DESCRIPTION](validation.qmd#symbol-variable-options-key-description)
+- [OPTIONS\_KEY\_PATTERN](validation.qmd#symbol-variable-options-key-pattern)
+- [OPTIONS\_KEY\_RESERVED](validation.qmd#symbol-variable-options-key-reserved)
 - [rootKeyMetadata](validation.qmd#symbol-variable-rootkeymetadata)
 - [SCHEMA\_META\_SCHEMA](validation.qmd#symbol-variable-schema-meta-schema)
 - [SCHEMA\_META\_SCHEMA\_V2](validation.qmd#symbol-variable-schema-meta-schema-v2)
@@ -73,6 +108,44 @@ All derivation runs once at module load time.
 ### Functions
 
 - [allowedSetsFor](validation.qmd#symbol-function-allowedsetsfor)
+- [isValidOptionsKey](validation.qmd#symbol-function-isvalidoptionskey)
+
+## Schema YAML Loading
+
+Loads the YAML documents of a schema file.
+
+### Functions
+
+- [loadSchemaYaml](validation.qmd#symbol-function-loadschemayaml)
+
+## Validation
+
+### Functions
+
+- [normaliseCellLanguage](validation.cell-language.qmd#symbol-function-normalisecelllanguage)
+
+## Validation
+
+```{.ts filename="TypeScript"}
+function normaliseCellLanguage(language): string;
+```
+
+Defined in: [packages/schema/src/validation/cell-language.ts:8](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/cell-language.ts#L8)
+
+The key under which a cell language is compared.
+Lua matches a language case-insensitively and with a hyphen or an underscore alike, so the key is lower case with hyphens.
+
+### Parameters
+
+| Parameter  | Type     | Description              |
+| ---------- | -------- | ------------------------ |
+| `language` | `string` | The language as written. |
+
+### Returns
+
+`string`
+
+The comparison key.
 
 ## allowedSetsFor {#symbol-function-allowedsetsfor}
 
@@ -80,7 +153,7 @@ All derivation runs once at module load time.
 function allowedSetsFor(version): object;
 ```
 
-Defined in: [packages/schema/src/validation/schema-derived.ts:74](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/schema-derived.ts#L74)
+Defined in: [packages/schema/src/validation/schema-derived.ts:93](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/schema-derived.ts#L93)
 
 Look up the allowed-property sets for a given schema version.
 
@@ -118,7 +191,7 @@ topLevel: ReadonlySet<string>;
 function coerceFieldValue(value, type): unknown;
 ```
 
-Defined in: [packages/schema/src/validation/field-value.ts:113](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/field-value.ts#L113)
+Defined in: [packages/schema/src/validation/field-value.ts:188](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/field-value.ts#L188)
 
 Coerce a value towards its declared type, as the Lua validator does.
 
@@ -140,13 +213,36 @@ becomes the first scalar type it can stand for: a number, an integer, or
 
 The coerced value, or the value unchanged.
 
+## compileSchemaPattern {#symbol-function-compileschemapattern}
+
+```{.ts filename="TypeScript"}
+function compileSchemaPattern(source, exact?): SchemaPatternResult;
+```
+
+Defined in: [packages/schema/src/validation/pattern.ts:647](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/pattern.ts#L647)
+
+Compile a schema pattern.
+
+### Parameters
+
+| Parameter | Type      | Default value | Description                                                      |
+| --------- | --------- | ------------- | ---------------------------------------------------------------- |
+| `source`  | `string`  | `undefined`   | The pattern as the schema writes it.                             |
+| `exact?`  | `boolean` | `false`       | Whether the pattern must match the whole value (`patternExact`). |
+
+### Returns
+
+[`SchemaPatternResult`](validation.qmd#symbol-typealias-schemapatternresult)
+
+The compiled pattern, or the reason the Lua validator refuses it.
+
 ## deprecationMessage {#symbol-function-deprecationmessage}
 
 ```{.ts filename="TypeScript"}
 function deprecationMessage(key, deprecated): string;
 ```
 
-Defined in: [packages/schema/src/validation/field-value.ts:140](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/field-value.ts#L140)
+Defined in: [packages/schema/src/validation/field-value.ts:215](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/field-value.ts#L215)
 
 Build the message of a deprecation warning.
 
@@ -164,6 +260,105 @@ Build the message of a deprecation warning.
 A sentence that starts with the quoted key, such as
 `"old" is deprecated. Use "new" instead.`
 
+## isValidOptionsKey {#symbol-function-isvalidoptionskey}
+
+```{.ts filename="TypeScript"}
+function isValidOptionsKey(value): value is string;
+```
+
+Defined in: [packages/schema/src/validation/schema-derived.ts:88](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/schema-derived.ts#L88)
+
+Report whether a value can name the metadata key of an extension's options.
+
+### Parameters
+
+| Parameter | Type      |
+| --------- | --------- |
+| `value`   | `unknown` |
+
+### Returns
+
+`value is string`
+
+## loadSchemaYaml {#symbol-function-loadschemayaml}
+
+```{.ts filename="TypeScript"}
+function loadSchemaYaml(content): unknown[];
+```
+
+Defined in: [packages/schema/src/validation/schema-yaml.ts:23](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/schema-yaml.ts#L23)
+
+Load every YAML document of a schema file.
+
+An alias is refused, as the Lua validator refuses it. A chain of aliases
+expands to a tree that grows exponentially with the size of the file, and an
+alias can refer to itself.
+
+### Parameters
+
+| Parameter | Type     | Description                          |
+| --------- | -------- | ------------------------------------ |
+| `content` | `string` | The YAML content of the schema file. |
+
+### Returns
+
+`unknown[]`
+
+The documents, none for content with comments only.
+
+### Throws
+
+YAMLException when the content is not valid YAML or holds an alias.
+
+## luaToNumber {#symbol-function-luatonumber}
+
+```{.ts filename="TypeScript"}
+function luaToNumber(text): number | undefined;
+```
+
+Defined in: [packages/schema/src/validation/field-value.ts:121](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/field-value.ts#L121)
+
+Read text as a number, as Lua 5.4 `tonumber` does.
+
+A hexadecimal integer wraps at 64 bits, so `0xffffffffffffffff` is -1. A
+decimal that overflows returns Infinity. Only the six ASCII spaces that Lua
+accepts around a number are skipped.
+
+### Parameters
+
+| Parameter | Type     | Description       |
+| --------- | -------- | ----------------- |
+| `text`    | `string` | The text to read. |
+
+### Returns
+
+`number` \| `undefined`
+
+The number, or `undefined` when Lua answers nil.
+
+## matchesDeclaredType {#symbol-function-matchesdeclaredtype}
+
+```{.ts filename="TypeScript"}
+function matchesDeclaredType(value, type): boolean;
+```
+
+Defined in: [packages/schema/src/validation/field-value.ts:95](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/field-value.ts#L95)
+
+Whether a value satisfies the declared type. A type name this module does
+not know is not checked, so a descriptor that declares only such names
+accepts any value.
+
+### Parameters
+
+| Parameter | Type                                  | Description                                      |
+| --------- | ------------------------------------- | ------------------------------------------------ |
+| `value`   | `unknown`                             | The value, already coerced to the declared type. |
+| `type`    | `string` \| `string[]` \| `undefined` | The declared type of the field.                  |
+
+### Returns
+
+`boolean`
+
 ## validateFieldValue {#symbol-function-validatefieldvalue}
 
 ```{.ts filename="TypeScript"}
@@ -174,16 +369,17 @@ function validateFieldValue(
 ): FieldFinding[];
 ```
 
-Defined in: [packages/schema/src/validation/field-value.ts:244](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/field-value.ts#L244)
+Defined in: [packages/schema/src/validation/field-value.ts:475](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/field-value.ts#L475)
 
 Validate one value against a field descriptor.
 
-Checks `deprecated`, `enum` (with `enumCaseInsensitive`), the numeric bounds,
-`pattern`, `minLength` and `maxLength`. A missing value, a value of another
-type than the declared one, a `content` value, and the value of a field
-deprecated with a `replaceWith` get the deprecation finding only: the caller
-reports a type error, content is not checked, and a replaced value belongs
-to its replacement.
+Checks `deprecated`, `const`, `enum` (with `enumCaseInsensitive`), the numeric bounds,
+`multipleOf`, `pattern`, `minLength`, `maxLength`, `uniqueItems`,
+`propertyNames`, `dependentRequired` and `additionalProperties`. A missing
+value, a value of another type than the declared one, a `content` value, and
+the value of a field deprecated with a `replaceWith` get the deprecation
+finding only: the caller reports a type error, content is not checked, and a
+replaced value belongs to its replacement.
 
 ### Parameters
 
@@ -205,7 +401,7 @@ The findings, in the order of the checks. Empty when the value is valid.
 function validateSchemaDefinition(content, format): SchemaDefinitionFinding[];
 ```
 
-Defined in: [packages/schema/src/validation/schema-definition.ts:61](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/schema-definition.ts#L61)
+Defined in: [packages/schema/src/validation/schema-definition.ts:73](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/schema-definition.ts#L73)
 
 Validate a schema definition file and return all findings.
 
@@ -228,7 +424,7 @@ Array of validation findings.
 function validateSchemaDefinitionStructure(parsed): SchemaDefinitionFinding[];
 ```
 
-Defined in: [packages/schema/src/validation/schema-definition.ts:133](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/schema-definition.ts#L133)
+Defined in: [packages/schema/src/validation/schema-definition.ts:144](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/schema-definition.ts#L144)
 
 Validate the structure and semantics of a parsed schema definition.
 
@@ -257,7 +453,7 @@ function validateSchemaDefinitionSyntax(content, format):
 };
 ```
 
-Defined in: [packages/schema/src/validation/schema-definition.ts:76](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/schema-definition.ts#L76)
+Defined in: [packages/schema/src/validation/schema-definition.ts:88](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/schema-definition.ts#L88)
 
 Validate syntax of a schema definition file.
 
@@ -280,9 +476,33 @@ Validate syntax of a schema definition file.
 
 Either an error array or the parsed object.
 
+## valuesEqual {#symbol-function-valuesequal}
+
+```{.ts filename="TypeScript"}
+function valuesEqual(a, b): boolean;
+```
+
+Defined in: [packages/schema/src/validation/field-value.ts:242](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/field-value.ts#L242)
+
+Compare two values as `enum`, `const` and `uniqueItems` do: a scalar by
+strict equality, an array item by item, and an object key by key.
+
+### Parameters
+
+| Parameter | Type      | Description   |
+| --------- | --------- | ------------- |
+| `a`       | `unknown` | First value.  |
+| `b`       | `unknown` | Second value. |
+
+### Returns
+
+`boolean`
+
+True when the two values hold the same data.
+
 ## FieldFinding {#symbol-interface-fieldfinding}
 
-Defined in: [packages/schema/src/validation/field-value.ts:35](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/field-value.ts#L35)
+Defined in: [packages/schema/src/validation/field-value.ts:49](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/field-value.ts#L49)
 
 One finding about a field value.
 
@@ -294,13 +514,13 @@ sentence once the caller puts a noun such as `Option` in front.
 
 | Property                                  | Type                                                                   | Defined in                                                                                                                                                                                    |
 | ----------------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-code"></a> `code`         | [`FieldFindingCode`](validation.qmd#symbol-typealias-fieldfindingcode) | [packages/schema/src/validation/field-value.ts:36](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/field-value.ts#L36) |
-| <a id="property-message"></a> `message`   | `string`                                                               | [packages/schema/src/validation/field-value.ts:38](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/field-value.ts#L38) |
-| <a id="property-severity"></a> `severity` | `"error"` \| `"warning"` \| `"information"`                            | [packages/schema/src/validation/field-value.ts:37](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/field-value.ts#L37) |
+| <a id="property-code"></a> `code`         | [`FieldFindingCode`](validation.qmd#symbol-typealias-fieldfindingcode) | [packages/schema/src/validation/field-value.ts:50](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/field-value.ts#L50) |
+| <a id="property-message"></a> `message`   | `string`                                                               | [packages/schema/src/validation/field-value.ts:52](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/field-value.ts#L52) |
+| <a id="property-severity"></a> `severity` | `"error"` \| `"warning"` \| `"information"`                            | [packages/schema/src/validation/field-value.ts:51](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/field-value.ts#L51) |
 
 ## SchemaDefinitionFinding {#symbol-interface-schemadefinitionfinding}
 
-Defined in: [packages/schema/src/validation/schema-definition.ts:31](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/schema-definition.ts#L31)
+Defined in: [packages/schema/src/validation/schema-definition.ts:43](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/schema-definition.ts#L43)
 
 A single validation finding from schema definition analysis.
 
@@ -308,27 +528,62 @@ A single validation finding from schema definition analysis.
 
 | Property                                  | Type                                                                                   | Description                                                   | Defined in                                                                                                                                                                                                |
 | ----------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-code"></a> `code`         | `string`                                                                               | Machine-readable code identifying the check.                  | [packages/schema/src/validation/schema-definition.ts:37](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/schema-definition.ts#L37) |
-| <a id="property-column"></a> `column?`    | `number`                                                                               | Zero-based column number (when available from syntax errors). | [packages/schema/src/validation/schema-definition.ts:41](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/schema-definition.ts#L41) |
-| <a id="property-keypath"></a> `keyPath?`  | `string`                                                                               | Dot-separated key path to the problematic location.           | [packages/schema/src/validation/schema-definition.ts:43](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/schema-definition.ts#L43) |
-| <a id="property-line"></a> `line?`        | `number`                                                                               | Zero-based line number (when available from syntax errors).   | [packages/schema/src/validation/schema-definition.ts:39](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/schema-definition.ts#L39) |
-| <a id="property-message"></a> `message`   | `string`                                                                               | Human-readable description of the issue.                      | [packages/schema/src/validation/schema-definition.ts:33](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/schema-definition.ts#L33) |
-| <a id="property-severity"></a> `severity` | [`SchemaDefinitionSeverity`](validation.qmd#symbol-typealias-schemadefinitionseverity) | Severity level.                                               | [packages/schema/src/validation/schema-definition.ts:35](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/schema-definition.ts#L35) |
+| <a id="property-code"></a> `code`         | `string`                                                                               | Machine-readable code identifying the check.                  | [packages/schema/src/validation/schema-definition.ts:49](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/schema-definition.ts#L49) |
+| <a id="property-column"></a> `column?`    | `number`                                                                               | Zero-based column number (when available from syntax errors). | [packages/schema/src/validation/schema-definition.ts:53](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/schema-definition.ts#L53) |
+| <a id="property-keypath"></a> `keyPath?`  | `string`                                                                               | Dot-separated key path to the problematic location.           | [packages/schema/src/validation/schema-definition.ts:55](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/schema-definition.ts#L55) |
+| <a id="property-line"></a> `line?`        | `number`                                                                               | Zero-based line number (when available from syntax errors).   | [packages/schema/src/validation/schema-definition.ts:51](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/schema-definition.ts#L51) |
+| <a id="property-message"></a> `message`   | `string`                                                                               | Human-readable description of the issue.                      | [packages/schema/src/validation/schema-definition.ts:45](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/schema-definition.ts#L45) |
+| <a id="property-severity"></a> `severity` | [`SchemaDefinitionSeverity`](validation.qmd#symbol-typealias-schemadefinitionseverity) | Severity level.                                               | [packages/schema/src/validation/schema-definition.ts:47](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/schema-definition.ts#L47) |
+
+## SchemaPattern {#symbol-interface-schemapattern}
+
+Defined in: [packages/schema/src/validation/pattern.ts:104](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/pattern.ts#L104)
+
+A compiled schema pattern.
+
+### Methods
+
+#### test() {#symbol-interface-schemapattern-test}
+
+```{.ts filename="TypeScript"}
+test(value): boolean;
+```
+
+Defined in: [packages/schema/src/validation/pattern.ts:109](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/pattern.ts#L109)
+
+Tell whether the pattern matches the value, anywhere in it unless the
+pattern is anchored.
+
+##### Parameters
+
+| Parameter | Type     |
+| --------- | -------- |
+| `value`   | `string` |
+
+##### Returns
+
+`boolean`
 
 ## FieldFindingCode {#symbol-typealias-fieldfindingcode}
 
 ```{.ts filename="TypeScript"}
 type FieldFindingCode =
+  | "schema-const"
   | "schema-enum"
   | "schema-min"
   | "schema-max"
   | "schema-pattern"
   | "schema-min-length"
   | "schema-max-length"
+  | "schema-multiple-of"
+  | "schema-unique-items"
+  | "schema-property-names"
+  | "schema-dependent-required"
+  | "schema-additional-properties"
   | "schema-deprecated";
 ```
 
-Defined in: [packages/schema/src/validation/field-value.ts:19](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/field-value.ts#L19)
+Defined in: [packages/schema/src/validation/field-value.ts:27](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/field-value.ts#L27)
 
 Machine-readable code of a field value finding.
 
@@ -338,9 +593,28 @@ Machine-readable code of a field value finding.
 type SchemaDefinitionSeverity = "error" | "warning" | "information";
 ```
 
-Defined in: [packages/schema/src/validation/schema-definition.ts:26](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/schema-definition.ts#L26)
+Defined in: [packages/schema/src/validation/schema-definition.ts:38](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/schema-definition.ts#L38)
 
 Severity level for a schema definition finding.
+
+## SchemaPatternResult {#symbol-typealias-schemapatternresult}
+
+```{.ts filename="TypeScript"}
+type SchemaPatternResult =
+  | {
+  pattern: SchemaPattern;
+  reason?: undefined;
+}
+  | {
+  pattern?: undefined;
+  reason: string;
+};
+```
+
+Defined in: [packages/schema/src/validation/pattern.ts:116](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/pattern.ts#L116)
+
+The result of compiling a schema pattern: the pattern, or the reason it is
+refused.
 
 ## ALLOWED_FIELD_PROPERTIES {#symbol-variable-allowed-field-properties}
 
@@ -348,7 +622,7 @@ Severity level for a schema definition finding.
 const ALLOWED_FIELD_PROPERTIES: Set<string>;
 ```
 
-Defined in: [packages/schema/src/validation/schema-derived.ts:52](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/schema-derived.ts#L52)
+Defined in: [packages/schema/src/validation/schema-derived.ts:52](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/schema-derived.ts#L52)
 
 Allowed properties on a v1 field descriptor (both camelCase and kebab-case).
 
@@ -358,7 +632,7 @@ Allowed properties on a v1 field descriptor (both camelCase and kebab-case).
 const ALLOWED_FIELD_PROPERTIES_V2: Set<string>;
 ```
 
-Defined in: [packages/schema/src/validation/schema-derived.ts:68](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/schema-derived.ts#L68)
+Defined in: [packages/schema/src/validation/schema-derived.ts:68](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/schema-derived.ts#L68)
 
 Allowed properties on a v2 field descriptor (camelCase only).
 
@@ -368,7 +642,7 @@ Allowed properties on a v2 field descriptor (camelCase only).
 const ALLOWED_SHORTCODE_KEYS: Set<string>;
 ```
 
-Defined in: [packages/schema/src/validation/schema-derived.ts:58](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/schema-derived.ts#L58)
+Defined in: [packages/schema/src/validation/schema-derived.ts:58](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/schema-derived.ts#L58)
 
 Allowed top-level keys inside a v1 shortcode entry.
 
@@ -378,7 +652,7 @@ Allowed top-level keys inside a v1 shortcode entry.
 const ALLOWED_SHORTCODE_KEYS_V2: Set<string>;
 ```
 
-Defined in: [packages/schema/src/validation/schema-derived.ts:71](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/schema-derived.ts#L71)
+Defined in: [packages/schema/src/validation/schema-derived.ts:71](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/schema-derived.ts#L71)
 
 Allowed top-level keys inside a v2 shortcode entry.
 
@@ -388,7 +662,7 @@ Allowed top-level keys inside a v2 shortcode entry.
 const ALLOWED_TOP_LEVEL_KEYS: Set<string>;
 ```
 
-Defined in: [packages/schema/src/validation/schema-derived.ts:49](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/schema-derived.ts#L49)
+Defined in: [packages/schema/src/validation/schema-derived.ts:49](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/schema-derived.ts#L49)
 
 Allowed top-level keys in a v1 schema definition file.
 
@@ -398,7 +672,7 @@ Allowed top-level keys in a v1 schema definition file.
 const ALLOWED_TOP_LEVEL_KEYS_V2: Set<string>;
 ```
 
-Defined in: [packages/schema/src/validation/schema-derived.ts:65](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/schema-derived.ts#L65)
+Defined in: [packages/schema/src/validation/schema-derived.ts:65](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/schema-derived.ts#L65)
 
 Allowed top-level keys in a v2 schema definition file.
 
@@ -408,7 +682,7 @@ Allowed top-level keys in a v2 schema definition file.
 const ALLOWED_TYPES: Set<string>;
 ```
 
-Defined in: [packages/schema/src/validation/schema-derived.ts:55](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/schema-derived.ts#L55)
+Defined in: [packages/schema/src/validation/schema-derived.ts:55](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/schema-derived.ts#L55)
 
 Allowed type values for a field descriptor (same in v1 and v2).
 
@@ -418,7 +692,7 @@ Allowed type values for a field descriptor (same in v1 and v2).
 const fieldDescriptorMetadata: object;
 ```
 
-Defined in: [packages/schema/src/validation/schema-derived.ts:156](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/schema-derived.ts#L156)
+Defined in: [packages/schema/src/validation/schema-derived.ts:175](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/schema-derived.ts#L175)
 
 ### Type Declaration
 
@@ -464,13 +738,43 @@ valueTriggerProperties: Set<string>;
 yamlHidden: Set<string>;
 ```
 
+## OPTIONS_KEY_DESCRIPTION {#symbol-variable-options-key-description}
+
+```{.ts filename="TypeScript"}
+const OPTIONS_KEY_DESCRIPTION: string;
+```
+
+Defined in: [packages/schema/src/validation/schema-derived.ts:79](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/schema-derived.ts#L79)
+
+Description of the `optionsKey` keyword, from the v2 meta-schema.
+
+## OPTIONS_KEY_PATTERN {#symbol-variable-options-key-pattern}
+
+```{.ts filename="TypeScript"}
+const OPTIONS_KEY_PATTERN: RegExp;
+```
+
+Defined in: [packages/schema/src/validation/schema-derived.ts:82](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/schema-derived.ts#L82)
+
+Pattern that a schema `optionsKey` must match.
+
+## OPTIONS_KEY_RESERVED {#symbol-variable-options-key-reserved}
+
+```{.ts filename="TypeScript"}
+const OPTIONS_KEY_RESERVED: ReadonlySet<string>;
+```
+
+Defined in: [packages/schema/src/validation/schema-derived.ts:85](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/schema-derived.ts#L85)
+
+Top-level metadata keys that Quarto reserves, so an `optionsKey` cannot use them.
+
 ## rootKeyMetadata {#symbol-variable-rootkeymetadata}
 
 ```{.ts filename="TypeScript"}
 const rootKeyMetadata: object;
 ```
 
-Defined in: [packages/schema/src/validation/schema-derived.ts:208](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/schema-derived.ts#L208)
+Defined in: [packages/schema/src/validation/schema-derived.ts:227](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/schema-derived.ts#L227)
 
 ### Type Declaration
 
@@ -492,7 +796,7 @@ yamlHidden: Set<string>;
 const SCHEMA_META_SCHEMA: Record<string, unknown> = metaSchema;
 ```
 
-Defined in: [packages/schema/src/validation/schema-derived.ts:41](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/schema-derived.ts#L41)
+Defined in: [packages/schema/src/validation/schema-derived.ts:41](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/schema-derived.ts#L41)
 
 ## SCHEMA_META_SCHEMA_V2 {#symbol-variable-schema-meta-schema-v2}
 
@@ -500,7 +804,7 @@ Defined in: [packages/schema/src/validation/schema-derived.ts:41](https://github
 const SCHEMA_META_SCHEMA_V2: Record<string, unknown> = metaSchemaV2;
 ```
 
-Defined in: [packages/schema/src/validation/schema-derived.ts:42](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/schema-derived.ts#L42)
+Defined in: [packages/schema/src/validation/schema-derived.ts:42](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/schema-derived.ts#L42)
 
 ## shortcodeEntryMetadata {#symbol-variable-shortcodeentrymetadata}
 
@@ -508,7 +812,7 @@ Defined in: [packages/schema/src/validation/schema-derived.ts:42](https://github
 const shortcodeEntryMetadata: object;
 ```
 
-Defined in: [packages/schema/src/validation/schema-derived.ts:184](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/schema/src/validation/schema-derived.ts#L184)
+Defined in: [packages/schema/src/validation/schema-derived.ts:203](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/schema/src/validation/schema-derived.ts#L203)
 
 ### Type Declaration
 

@@ -150,6 +150,18 @@ Reload the list of installed extensions in the Explorer View.
 
 Update a specific extension to its latest version.
 
+### Reinstall Extension
+
+**Command**: `Quarto Wizard: Reinstall Extension`
+
+Reinstall the extension from its original source.
+
+### Change Update Source
+
+**Command**: `Quarto Wizard: Change Update Source`
+
+Switch the extension between following the latest tag and following the default branch.
+
 ### Update All Extensions
 
 **Command**: `Quarto Wizard: Update All Extensions`
@@ -179,6 +191,12 @@ Open the extension's source (GitHub, URL, registry, or local folder).
 **Command**: `Quarto Wizard: Reveal in Explorer View`
 
 Open the extension's folder in the file explorer.
+
+### Insert Snippet
+
+**Command**: `Quarto Wizard: Insert Snippet`
+
+Insert the selected snippet at the cursor position in the active editor.
 
 ### Hide Project
 
@@ -257,15 +275,18 @@ For scripting or keybinding purposes, here are the internal command identifiers:
 
 ### Explorer View Commands
 
-| Display Name                 | Command ID                                          |
-| ---------------------------- | --------------------------------------------------- |
-| Refresh Installed Extensions | `quartoWizard.extensionsInstalled.refresh`          |
-| Update Extension             | `quartoWizard.extensionsInstalled.update`           |
-| Update All Extensions        | `quartoWizard.extensionsInstalled.updateAll`        |
-| Remove Extension             | `quartoWizard.extensionsInstalled.remove`           |
-| Remove Multiple Extensions   | `quartoWizard.extensionsInstalled.removeMultiple`   |
-| Open Extension Source        | `quartoWizard.extensionsInstalled.openSource`       |
-| Reveal in Explorer View      | `quartoWizard.extensionsInstalled.revealInExplorer` |
-| Hide Project                 | `quartoWizard.extensionsInstalled.hideProject`      |
-| Select Projects to Show      | `quartoWizard.detectedProjects.select`              |
-| Save to Workspace Settings   | `quartoWizard.detectedProjects.saveToSettings`      |
+| Display Name                 | Command ID                                            |
+| ---------------------------- | ----------------------------------------------------- |
+| Refresh Installed Extensions | `quartoWizard.extensionsInstalled.refresh`            |
+| Update Extension             | `quartoWizard.extensionsInstalled.update`             |
+| Reinstall Extension          | `quartoWizard.extensionsInstalled.reinstall`          |
+| Change Update Source         | `quartoWizard.extensionsInstalled.changeUpdateSource` |
+| Update All Extensions        | `quartoWizard.extensionsInstalled.updateAll`          |
+| Remove Extension             | `quartoWizard.extensionsInstalled.remove`             |
+| Remove Multiple Extensions   | `quartoWizard.extensionsInstalled.removeMultiple`     |
+| Open Extension Source        | `quartoWizard.extensionsInstalled.openSource`         |
+| Reveal in Explorer View      | `quartoWizard.extensionsInstalled.revealInExplorer`   |
+| Insert Snippet               | `quartoWizard.extensionsInstalled.insertSnippet`      |
+| Hide Project                 | `quartoWizard.extensionsInstalled.hideProject`        |
+| Select Projects to Show      | `quartoWizard.detectedProjects.select`                |
+| Save to Workspace Settings   | `quartoWizard.detectedProjects.saveToSettings`        |
