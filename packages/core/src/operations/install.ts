@@ -538,13 +538,18 @@ export async function install(source: InstallSource, options: InstallOptions): P
 		const expected = options.expectedExtensionId;
 		// An expected extension installed without an owner is replaced in that folder,
 		// not copied next to it under the owner of the source.
-		const offered = expected
+		let offered = expected
 			? allExtensions
 					.filter((candidate) => isSameExtensionId(candidate.id, expected))
 					.map((candidate) =>
 						expected.owner === null ? { ...candidate, id: { owner: null, name: expected.name } } : candidate,
 					)
 			: allExtensions;
+		// Before version 4, an extension at the root of an archive took the name of the archive folder,
+		// such as `repo-v1.0.0`, so such a copy is replaced in its own folder.
+		if (expected && offered.length === 0 && allExtensions.length === 1 && allExtensions[0].path === archiveRoot) {
+			offered = [{ ...allExtensions[0], id: { ...expected } }];
+		}
 		if (expected && offered.length === 0) {
 			const location = formatResolvedSource(source, tagName, commitSha);
 			throw new ExtensionError(`${formatExtensionId(expected)} is no longer in ${location}`);

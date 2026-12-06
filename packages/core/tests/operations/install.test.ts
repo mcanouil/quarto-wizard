@@ -983,6 +983,27 @@ describe("install record", () => {
 		expect(fs.readdirSync(path.join(projectDir, "_extensions", "owner"))).toEqual(["demo"]);
 	});
 
+	it("updates a root extension that an earlier version installed under the archive wrapper name", async () => {
+		const oldDir = path.join(projectDir, "_extensions", "owner", "demo-1.0.0");
+		writeFiles(oldDir, { "_extension.yml": "title: Demo\nversion: 1.0.0\n", "demo.lua": "-- 1.0.0\n" });
+		const archivePath = await rootExtensionArchive("demo-1.1.0", "1.1.0");
+		vi.mocked(downloadGitHubArchive).mockResolvedValue({
+			archivePath,
+			format: "tarball",
+			tagName: "v1.1.0",
+			commitSha: FED_SHA,
+			fromTag: true,
+		});
+
+		await install(parseInstallSource("owner/demo@v1.1.0"), {
+			projectDir,
+			expectedExtensionId: { owner: "owner", name: "demo-1.0.0" },
+		});
+
+		expect(fs.readdirSync(path.join(projectDir, "_extensions", "owner"))).toEqual(["demo-1.0.0"]);
+		expect(fs.readFileSync(path.join(oldDir, "demo.lua"), "utf-8")).toBe("-- 1.1.0\n");
+	});
+
 	it("installs two versions of a root extension archive into the same folder", async () => {
 		await install(parseInstallSource(await rootExtensionArchive("myext-1.0.0", "1.0.0")), { projectDir });
 		await install(parseInstallSource(await rootExtensionArchive("myext-v1.1.0", "1.1.0")), { projectDir });
