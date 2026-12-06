@@ -24,6 +24,7 @@ This is not the changelog of the `@quarto-wizard/schema` npm package, whose vers
 - fix: Warn when a schema uses a v1 keyword such as `min`, `pattern-exact` or `max-length`, which the Lua validator does not enforce, and name the v2 keyword to use.
 - fix: Compare objects and arrays by content in `const`, `enum` and `uniqueItems`, so `[{a: 1}, {a: 2}]` is unique and `const: {a: 1}` accepts `{a: 1}`.
 - fix: Stop reporting a required field as missing when the document writes it and `deprecated.replaceWith` forwards its value.
+- fix: Match `\d`, `\w`, `\s` and `\b` against ASCII characters only, as JavaScript does; under a UTF-8 locale, `\w` matched bytes of accented letters.
 
 ## 2.6.0
 

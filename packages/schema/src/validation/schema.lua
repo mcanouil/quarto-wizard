@@ -507,20 +507,24 @@ end
 -- PATTERN COMPILATION
 -- ============================================================================
 
+-- The shorthand classes are spelled out in ASCII rather than written as `%w`
+-- or `%s`, because those follow the C locale, and Pandoc runs Lua under the
+-- user's locale, where `%w` matches bytes of UTF-8 characters too.
+
 --- Lua replacements for JS shorthand classes, outside a character class.
 local ESCAPE_OUTSIDE = {
-  d = '%d', w = '[%w_]', s = '%s',
+  d = '[0-9]', w = '[A-Za-z0-9_]', s = '[ \t\n\r\f\v]',
 }
 
 --- The members excluded by each negated JS shorthand class.
 local NEGATED_OUTSIDE = {
-  D = '%d', W = '%w_', S = '%s',
+  D = '0-9', W = 'A-Za-z0-9_', S = ' \t\n\r\f\v',
 }
 
 --- Lua replacements for JS shorthand classes, inside a character class.
 --- `\W` has no in-class form, because the underscore cannot be excluded there.
 local ESCAPE_INSIDE = {
-  d = '%d', D = '%D', w = '%w_', s = '%s', S = '%S',
+  d = '0-9', D = '%D', w = 'A-Za-z0-9_', s = ' \t\n\r\f\v', S = '%S',
 }
 
 --- One UTF-8 character of two or more bytes.
@@ -886,7 +890,7 @@ local function _compile_pattern(regex)
       position = position + 2
       if next_char == 'b' then
         -- A word boundary is the start or the end of a run of word characters.
-        return quantify({ branches = { '%f[%w_]', '%f[^%w_]' }, fixed = true })
+        return quantify({ branches = { '%f[A-Za-z0-9_]', '%f[^A-Za-z0-9_]' }, fixed = true })
       end
       if NEGATED_OUTSIDE[next_char] then
         local members = NEGATED_OUTSIDE[next_char]

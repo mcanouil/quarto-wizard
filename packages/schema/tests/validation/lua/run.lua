@@ -418,6 +418,13 @@ test('a quantified dot or negated class counts characters', function()
   assert_false(pattern_matches('^.{2,}$', 'é'))
 end)
 
+test('a shorthand class matches ASCII characters only, whatever the locale', function()
+  assert_false(pattern_matches('\\w', 'é'), '\\w does not match a byte of é')
+  assert_false(pattern_matches('[\\w]', 'é'), '[\\w] does not match a byte of é')
+  assert_true(pattern_matches('^\\W$', 'é'), '\\W matches é')
+  assert_false(pattern_matches('^\\bé', 'é'), 'é is not a word character, so no boundary precedes it')
+end)
+
 test('a non-ASCII literal takes a bounded quantifier as one character', function()
   assert_true(pattern_matches('^café?$', 'caf'), 'the accent is optional')
   assert_true(pattern_matches('^café?$', 'café'))
