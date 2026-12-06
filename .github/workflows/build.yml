@@ -78,11 +78,14 @@ jobs:
           echo "${changed}"
 
           # The inputs of the build: the sources, and every file that a step of
-          # the build job reads. Fixtures are swept by the Lua job and are
-          # edited through pull requests. The vendored schemas under docs/ are
-          # not listed: a bot updates those straight on the default branch,
-          # where no pull request event fires at all.
-          inputs='^(src/|packages/|test-fixtures/.+/_schema\.yml$'
+          # the build or Lua job reads. The extensions vendored under docs/
+          # are swept by the Lua job, and the updater bot changes them through
+          # pull requests. The schema tests read the published schemas and the
+          # specification page under docs/.
+          inputs='^(src/|packages/|test-fixtures/|assets/'
+          inputs+='|docs/_extensions/|docs/assets/schema/'
+          inputs+='|docs/reference/schema-specification\.qmd$'
+          inputs+='|scripts/check-bundle\.mjs$'          # vsce package
           inputs+='|package\.json$|package-lock\.json$'   # npm ci
           inputs+='|tsconfig\.json$'                      # test-compile
           inputs+='|webpack\.config\.js$'                 # webpack
