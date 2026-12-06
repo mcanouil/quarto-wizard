@@ -229,7 +229,7 @@ The configuration is in `packages/core/vitest.config.ts`.
 Tests run automatically on GitHub Actions via `.github/workflows/build.yml` for:
 
 - Ubuntu, Windows, and macOS.
-- Node.js version 24.x, and 26.x on Ubuntu.
+- Node.js 26.x on all three systems, and Node.js 24.x on Ubuntu as the lowest supported version.
 
 The workflow includes:
 

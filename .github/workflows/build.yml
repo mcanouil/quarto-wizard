@@ -113,9 +113,9 @@ jobs:
         node-version: [24.x, 26.x]
         exclude:
           - os: windows-latest
-            node-version: 26.x
+            node-version: 24.x
           - os: macos-latest
-            node-version: 26.x
+            node-version: 24.x
     steps:
       # The commit of the event, and not the branch. `actions/checkout` with
       # no `ref` resolves `github.ref`, which is the branch and therefore its
@@ -222,14 +222,14 @@ jobs:
         run: npx vscode-test
 
       # The package holds no native dependency and no `--target`, so one
-      # job produces the artefact that all of them would: Ubuntu on Node 24.
+      # job produces the artefact that all of them would: Ubuntu on Node 26.
       - name: Build extension
-        if: runner.os == 'Linux' && matrix.node-version == '24.x'
+        if: runner.os == 'Linux' && matrix.node-version == '26.x'
         shell: bash
         run: npx @vscode/vsce package --pre-release --out quarto-wizard.vsix
 
       - name: Upload VSIX as workflow artifact
-        if: runner.os == 'Linux' && matrix.node-version == '24.x'
+        if: runner.os == 'Linux' && matrix.node-version == '26.x'
         uses: actions/upload-artifact@v7
         with:
           name: quarto-wizard-${{ github.sha }}
@@ -274,7 +274,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 24.x
+          node-version: 26.x
 
       - name: Install dependencies
         shell: bash
@@ -312,7 +312,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 24.x
+          node-version: 26.x
 
       - name: Download q2
         shell: bash
