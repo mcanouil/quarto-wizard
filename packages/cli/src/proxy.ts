@@ -43,7 +43,7 @@ const PROXY_VARIABLES = ["HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy
 type SetGlobalProxy = (env: NodeJS.ProcessEnv) => () => void;
 
 function maskCredentials(value: string): string {
-	return value.replace(/^([a-z][a-z0-9+.-]*:\/\/)?[^@/]*@/i, "$1***@");
+	return value.replace(/^([a-z][a-z0-9+.-]*:\/\/)?.*@/i, "$1***@");
 }
 
 /**
