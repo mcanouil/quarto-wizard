@@ -36,10 +36,10 @@ suite("Extension Tree Data Provider Test Suite", () => {
 	}
 
 	async function waitForInitialRefresh(provider: QuartoExtensionTreeDataProvider): Promise<void> {
-		const pending = (provider as unknown as { pendingRefresh: Promise<void> | null }).pendingRefresh;
-		if (pending) {
-			await pending;
-		}
+		// A reload asked while the first one runs waits for it, then reads the extensions again.
+		await (
+			provider as unknown as { refreshAllExtensionsDataAsync: () => Promise<void> }
+		).refreshAllExtensionsDataAsync();
 	}
 
 	function createExtension(overrides: Partial<InstalledExtension["manifest"]> = {}): InstalledExtension {
@@ -329,6 +329,35 @@ suite("Extension Tree Data Provider Test Suite", () => {
 		assert.deepStrictEqual(none, []);
 	});
 
+	test("a refresh fires the tree event after the reload reads the new extensions", async () => {
+		const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), "qw-refresh-"));
+		try {
+			const provider = new QuartoExtensionTreeDataProvider(
+				[makeRoot(makeFolder("project", projectDir))],
+				new SchemaCache(),
+				new SnippetCache(),
+				createVisibility(),
+			);
+			await waitForInitialRefresh(provider);
+			const extensionDir = path.join(projectDir, "_extensions", "acme", "demo");
+			fs.mkdirSync(extensionDir, { recursive: true });
+			fs.writeFileSync(path.join(extensionDir, "_extension.yml"), "title: Demo\nversion: 1.0.0\n");
+
+			const seen = new Promise<string[]>((resolve) => {
+				const listener = provider.onDidChangeTreeData(() => {
+					listener.dispose();
+					resolve(provider.getInstalledExtensions(projectDir));
+				});
+			});
+			provider.forceRefresh();
+
+			assert.deepStrictEqual(await seen, ["acme/demo"]);
+			provider.dispose();
+		} finally {
+			fs.rmSync(projectDir, { recursive: true, force: true });
+		}
+	});
+
 	suite("Update check", () => {
 		let restoreBoundary: (() => void) | undefined;
 		const originalExecuteCommand = vscode.commands.executeCommand;
@@ -550,6 +579,36 @@ suite("Extension Tree Data Provider Test Suite", () => {
 
 			assert.strictEqual(total, 0);
 			assert.strictEqual(view.message, undefined);
+		});
+
+		test("a check asked while another runs starts a new check after it", async () => {
+			restoreBoundary = stubUpdateBoundary({
+				token: "test-token",
+				repositories: { "acme/registry-demo": { githubTags: ["v1.3.0"] } },
+			});
+			const provider = new QuartoExtensionTreeDataProvider(
+				[makeRoot(makeFolder("treeCommands", TREE_COMMANDS_ROOT))],
+				new SchemaCache(),
+				new SnippetCache(),
+				createVisibility(),
+			);
+			await waitForInitialRefresh(provider);
+			const context = {} as vscode.ExtensionContext;
+			const stubbedFetch = globalThis.fetch;
+			let requests = 0;
+			globalThis.fetch = (async (...args: Parameters<typeof fetch>) => {
+				requests++;
+				return stubbedFetch(...args);
+			}) as typeof fetch;
+			await provider.checkUpdate(context);
+			const requestsPerCheck = requests;
+			requests = 0;
+
+			// The second check is asked after a write, while the first one still runs.
+			await Promise.all([provider.checkUpdate(context), provider.checkUpdate(context)]);
+
+			assert.ok(requestsPerCheck > 0);
+			assert.strictEqual(requests, 2 * requestsPerCheck);
 		});
 
 		test("the crossSource setting is gone", () => {

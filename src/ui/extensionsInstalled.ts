@@ -226,10 +226,16 @@ export class ExtensionsInstalled {
 			}
 		};
 
-		// Background trigger: run discovery; only re-fetch extensions/updates if roots changed.
+		// Set when an extension was added or removed, so the next discovery reloads the
+		// extensions even when the set of roots stays the same.
+		let extensionsChanged = false;
+
+		// Background trigger: run discovery; re-fetch extensions/updates if roots or extensions changed.
 		const refreshProjectRoots = debounce(() => {
 			void (async () => {
-				if (await updateProjectRoots()) {
+				const reload = extensionsChanged;
+				extensionsChanged = false;
+				if ((await updateProjectRoots()) || reload) {
 					this.treeDataProvider.refreshAfterAction(context, view);
 				}
 			})();
@@ -314,6 +320,7 @@ export class ExtensionsInstalled {
 		const onExtensionManifestEvent = (rediscover: boolean) => (uri: vscode.Uri) => {
 			invalidateProviderCaches(resolveCacheKeyForUri(uri));
 			if (rediscover) {
+				extensionsChanged = true;
 				invalidateProjectRoots();
 				refreshProjectRoots();
 			} else {

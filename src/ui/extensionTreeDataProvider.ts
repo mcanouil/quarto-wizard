@@ -27,6 +27,7 @@ import { getAuthConfig } from "../utils/auth";
 import { applyProjectPolicies } from "../utils/projectConfig";
 import { getQuartoVersionInfo, type QuartoVersionInfo } from "../services/quartoVersion";
 import { validateQuartoRequirement } from "../utils/versionValidation";
+import { coalesceRuns } from "../utils/coalesceRuns";
 import { buildProjectTree, type ProjectTreeNode } from "./projectTreeBuilder";
 import {
 	WorkspaceFolderTreeItem,
@@ -86,11 +87,6 @@ export class QuartoExtensionTreeDataProvider implements vscode.TreeDataProvider<
 	// Memoised hierarchical project tree, invalidated when projectRoots changes
 	private projectTreeCache: ProjectTreeNode[] | null = null;
 
-	// Guard against concurrent refresh operations
-	private pendingRefresh: Promise<void> | null = null;
-
-	// Guard against concurrent update-check operations
-	private pendingCheck: Promise<number> | null = null;
 	private lastCheck: { projectDirs: string[]; result: UpdateCheckResult } | undefined;
 
 	private readonly visibilityListener: vscode.Disposable;
@@ -523,8 +519,11 @@ export class QuartoExtensionTreeDataProvider implements vscode.TreeDataProvider<
 	 * Refreshes the tree data with a debounce.
 	 */
 	refresh = debounce((): void => {
-		this.refreshAllExtensionsData();
-		this._onDidChangeTreeData.fire();
+		this.refreshAllExtensionsDataAsync()
+			.then(() => this._onDidChangeTreeData.fire())
+			.catch((error) => {
+				logMessage(`Failed to refresh extensions data: ${getErrorMessage(error)}.`, "error");
+			});
 	}, 300); // Debounce refresh calls with a 300ms delay
 
 	/**
@@ -561,50 +560,37 @@ export class QuartoExtensionTreeDataProvider implements vscode.TreeDataProvider<
 		});
 	}
 
-	private async refreshAllExtensionsDataAsync(): Promise<void> {
-		// If a refresh is already in progress, wait for it instead of starting another
-		if (this.pendingRefresh) {
-			return this.pendingRefresh;
-		}
+	private readonly refreshAllExtensionsDataAsync = coalesceRuns(async (): Promise<void> => {
+		const newCache: Record<string, FolderCache> = {};
+		const quartoInfo = await getQuartoVersionInfo();
 
-		const doRefresh = async (): Promise<void> => {
-			const newCache: Record<string, FolderCache> = {};
-			const quartoInfo = await getQuartoVersionInfo();
+		for (const root of this.projectRoots) {
+			const projectPath = root.fsPath;
+			const extensions = await getInstalledExtensionsRecord(projectPath);
 
-			for (const root of this.projectRoots) {
-				const projectPath = root.fsPath;
-				const extensions = await getInstalledExtensionsRecord(projectPath);
-
-				const parseErrors = new Set<string>();
-				const compatibility: Record<string, ExtensionCompatibility> = {};
-				for (const [extId, ext] of Object.entries(extensions)) {
-					const manifest = ext.manifest;
-					compatibility[extId] = this.evaluateCompatibility(manifest.quartoRequired, quartoInfo);
-					// Mark as parse error if essential fields are missing
-					if (!manifest.title && !manifest.version && !manifest.contributes) {
-						parseErrors.add(extId);
-					}
+			const parseErrors = new Set<string>();
+			const compatibility: Record<string, ExtensionCompatibility> = {};
+			for (const [extId, ext] of Object.entries(extensions)) {
+				const manifest = ext.manifest;
+				compatibility[extId] = this.evaluateCompatibility(manifest.quartoRequired, quartoInfo);
+				// Mark as parse error if essential fields are missing
+				if (!manifest.title && !manifest.version && !manifest.contributes) {
+					parseErrors.add(extId);
 				}
-
-				newCache[projectPath] = {
-					extensions,
-					updates: this.cache[projectPath]?.updates ?? {},
-					updateCheckFailures: this.cache[projectPath]?.updateCheckFailures ?? new Set(),
-					parseErrors,
-					compatibility,
-				};
 			}
 
-			this.cache = newCache;
-			this._onDidChangeCounts.fire();
-		};
+			newCache[projectPath] = {
+				extensions,
+				updates: this.cache[projectPath]?.updates ?? {},
+				updateCheckFailures: this.cache[projectPath]?.updateCheckFailures ?? new Set(),
+				parseErrors,
+				compatibility,
+			};
+		}
 
-		this.pendingRefresh = doRefresh().finally(() => {
-			this.pendingRefresh = null;
-		});
-
-		return this.pendingRefresh;
-	}
+		this.cache = newCache;
+		this._onDidChangeCounts.fire();
+	});
 
 	/**
 	 * Gets the paths of the shown Quarto project roots whose extensions can be updated.
@@ -651,17 +637,16 @@ export class QuartoExtensionTreeDataProvider implements vscode.TreeDataProvider<
 	 * @param silent - Whether to show update messages.
 	 * @returns The number of updates available.
 	 */
-	async checkUpdate(
-		context: vscode.ExtensionContext,
-		view?: vscode.TreeView<TreeItemType>,
-		silent = true,
-	): Promise<number> {
-		// If a check is already in progress, wait for it instead of starting another
-		if (this.pendingCheck) {
-			return this.pendingCheck;
-		}
+	checkUpdate(context: vscode.ExtensionContext, view?: vscode.TreeView<TreeItemType>, silent = true): Promise<number> {
+		return this.coalescedCheck(context, view, silent);
+	}
 
-		const doCheck = async (): Promise<number> => {
+	private readonly coalescedCheck = coalesceRuns(
+		async (
+			context: vscode.ExtensionContext,
+			view: vscode.TreeView<TreeItemType> | undefined,
+			silent: boolean,
+		): Promise<number> => {
 			const auth = await getAuthConfig(context);
 			const projectDirs = this.updatableRoots()
 				.map((root) => root.fsPath)
@@ -721,14 +706,8 @@ export class QuartoExtensionTreeDataProvider implements vscode.TreeDataProvider<
 			}
 
 			return totalUpdates;
-		};
-
-		this.pendingCheck = doCheck().finally(() => {
-			this.pendingCheck = null;
-		});
-
-		return this.pendingCheck;
-	}
+		},
+	);
 
 	/**
 	 * Applies the update policies again to the result of the last complete check, without a new check.

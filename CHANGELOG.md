@@ -85,6 +85,7 @@
 - fix: Stop the download when Use Template or Use Brand is cancelled, instead of applying the template or brand and reporting success.
 - fix: Say that a folder must be open when an install, template, brand or link command runs in an empty window, and show an error for a link with a missing or invalid repository. Before, these did nothing and said nothing.
 - fix: Say that GitHub refused the token from `QUARTO_WIZARD_TOKEN`, `GH_TOKEN` or `GITHUB_TOKEN` when it did, and offer Set Token, instead of a sign-in that the next operation would ignore. Sign In from Use Brand or from a link is now remembered, as it is elsewhere.
+- fix: Update the Extensions Installed view when an extension is added or removed outside Quarto Wizard, for example with `quarto add` or a Git checkout, and clear the update of each extension that Update All installs. Before, the view kept the old list or the old update until a manual Refresh.
 - fix: Recognise a full commit of 40 characters as a commit pin.
 - fix: Check YAML options and inline attribute values the same way as the Lua validator. The diagnostic codes `schema-enum-invalid`, `schema-range` and `schema-length` are now `schema-enum`, `schema-min` or `schema-max`, and `schema-min-length` or `schema-max-length`.
 - fix: Install and update the default branch of an extension from the archive GitHub serves for it, so the real default branch is installed and its commit recorded, even when the GitHub API is not available. Quarto Wizard no longer guesses `main`.

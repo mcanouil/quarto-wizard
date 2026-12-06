@@ -76,10 +76,10 @@ suite("Project Configuration Test Suite", () => {
 			new SnippetCache(),
 			new ProjectVisibility(new FakeMemento()),
 		);
-		const pending = (provider as unknown as { pendingRefresh: Promise<void> | null }).pendingRefresh;
-		if (pending) {
-			await pending;
-		}
+		// A reload asked while the first one runs waits for it, then reads the extensions again.
+		await (
+			provider as unknown as { refreshAllExtensionsDataAsync: () => Promise<void> }
+		).refreshAllExtensionsDataAsync();
 		const view = { message: undefined, badge: undefined } as unknown as vscode.TreeView<TreeItemType>;
 		await provider.checkUpdate({} as vscode.ExtensionContext, view);
 		return provider;
