@@ -147,6 +147,11 @@ export function loadProject(startDir: string): ProjectConfig {
 	}
 }
 
+function isHttpUrl(value: string): boolean {
+	const protocol = URL.parse(value)?.protocol;
+	return protocol === "https:" || protocol === "http:";
+}
+
 function userValue(raw: Record<string, unknown>, section: string, key: string): unknown {
 	const group = raw[section];
 	return isMapping(group) ? group[key] : undefined;
@@ -169,11 +174,18 @@ export function resolveSettings(io: CliIO, startDir: string, flags: UpdateFlags 
 	const registryUser = userValue(user, "registry", "url");
 	let registryUrl: Setting<string> = { value: getDefaultRegistryUrl(), source: "default" };
 	if (registryEnv) {
-		registryUrl = { value: registryEnv, source: "env" };
-	} else if (typeof registryUser === "string" && registryUser !== "") {
-		registryUrl = { value: registryUser, source: "user" };
-	} else if (registryUser !== undefined) {
-		warnings.push(`${userConfigPath}: ignored registry.url: not a string.`);
+		if (isHttpUrl(registryEnv)) {
+			registryUrl = { value: registryEnv, source: "env" };
+		} else {
+			warnings.push(`Ignored QUARTO_WIZARD_REGISTRY_URL=${registryEnv}: not a URL.`);
+		}
+	}
+	if (registryUrl.source === "default" && registryUser !== undefined) {
+		if (typeof registryUser === "string" && isHttpUrl(registryUser)) {
+			registryUrl = { value: registryUser, source: "user" };
+		} else {
+			warnings.push(`${userConfigPath}: ignored registry.url: not a URL.`);
+		}
 	}
 
 	const ttl = (value: unknown): number | null =>

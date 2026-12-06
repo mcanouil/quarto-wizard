@@ -109,6 +109,26 @@ describe("resolveSettings", () => {
 		});
 	});
 
+	it("a registry URL that does not parse is a warning that names its source, and the default applies", () => {
+		userFile("registry:\n  url: not-a-url\n");
+		const fromUser = settingsWith();
+		expect(fromUser.registryUrl.source).toBe("default");
+		expect(fromUser.warnings.some((warning) => warning.includes("registry.url") && warning.includes("not a URL"))).toBe(
+			true,
+		);
+		userFile("registry:\n  url: https://user.example/r.json\n");
+		const fromEnv = settingsWith({ QUARTO_WIZARD_REGISTRY_URL: "ftp//nope" });
+		expect(fromEnv.registryUrl).toEqual({ value: "https://user.example/r.json", source: "user" });
+		expect(fromEnv.warnings.some((warning) => warning.includes("QUARTO_WIZARD_REGISTRY_URL=ftp//nope"))).toBe(true);
+	});
+
+	it("an empty registry URL in the user file is a warning about the URL", () => {
+		userFile("registry:\n  url: ''\n");
+		const settings = settingsWith();
+		expect(settings.registryUrl.source).toBe("default");
+		expect(settings.warnings.some((warning) => warning.includes("registry.url: not a URL"))).toBe(true);
+	});
+
 	it("defaults the cache TTL to 30 minutes and confirmInstall to ask", () => {
 		const settings = settingsWith();
 		expect(settings.cacheTtlMinutes).toEqual({ value: 30, source: "default" });

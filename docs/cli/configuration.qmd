@@ -44,7 +44,7 @@ trust:
 | `ask.confirmInstall` | `ask`                      | `ask` confirms `install` in a terminal. `never` skips the confirmation.    |
 | `trust.authors`      | none                       | The GitHub owners that you trust, and hosts written as `host:example.com`. |
 
-The tool warns about an unknown key and ignores it.
+The tool warns about an unknown key, or a value that it cannot use, and ignores it.
 It never rewrites this file, so your comments stay.
 
 ## Project File
