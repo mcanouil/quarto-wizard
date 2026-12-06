@@ -1,9 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CancellationError, NetworkError, RateLimitError, SamlSsoError } from "../src/errors.js";
-import { fetchJson, fetchJsonPages, fetchRedirectLocation } from "../src/registry/http.js";
+import { fetchJson, fetchJsonPages, fetchRedirectLocation, fetchText } from "../src/registry/http.js";
 
 const fetchMock = vi.fn<typeof fetch>();
 vi.stubGlobal("fetch", fetchMock);
+
+/** A response whose body fails like the global fetch does when the socket closes mid-body. */
+function cutResponse(): Response {
+	const body = new ReadableStream<Uint8Array>({
+		pull(controller) {
+			controller.error(
+				new TypeError("terminated", {
+					cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }),
+				}),
+			);
+		},
+	});
+	return new Response(body, { status: 200 });
+}
 
 /** A rejection shaped like the one the global fetch gives for a DNS fault. */
 function connectionFault(): TypeError {
@@ -70,6 +84,42 @@ describe("registry http retry behavior", () => {
 			/ENOTFOUND/,
 		);
 		expect(fetchMock).toHaveBeenCalledTimes(3);
+	});
+
+	it("reports a JSON body cut by the connection as a NetworkError and retries it", async () => {
+		fetchMock.mockResolvedValueOnce(cutResponse()).mockResolvedValueOnce(
+			new Response(JSON.stringify({ ok: true }), {
+				status: 200,
+				headers: { "content-type": "application/json" },
+			}),
+		);
+
+		await expect(fetchJson("https://example.com/registry.json", { retries: 1, retryDelay: 1 })).resolves.toEqual({
+			ok: true,
+		});
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+	});
+
+	it("reports a text body cut by the connection as a NetworkError that names the cause code", async () => {
+		fetchMock.mockImplementation(() => Promise.resolve(cutResponse()));
+
+		const error = await fetchText("https://example.com/file.txt", { retries: 1, retryDelay: 1 }).catch(
+			(e: unknown) => e,
+		);
+
+		expect(error).toBeInstanceOf(NetworkError);
+		expect((error as NetworkError).message).toContain("UND_ERR_SOCKET");
+		expect((error as NetworkError).cause).toBeInstanceOf(TypeError);
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+	});
+
+	it("does not retry a JSON body that does not parse", async () => {
+		fetchMock.mockImplementation(() => Promise.resolve(new Response("not json", { status: 200 })));
+
+		await expect(fetchJson("https://example.com/registry.json", { retries: 2, retryDelay: 1 })).rejects.toBeInstanceOf(
+			SyntaxError,
+		);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 
 	it("throws SamlSsoError when response has X-GitHub-SSO header with url", async () => {

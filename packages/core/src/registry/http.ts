@@ -137,6 +137,16 @@ function isRetryableError(error: unknown): boolean {
 }
 
 /**
+ * Check if an error is a failed read of a response body.
+ *
+ * The global fetch rejects a body that the connection cuts with `TypeError: terminated`,
+ * with the socket error as `cause`. A body that does not parse is a `SyntaxError`.
+ */
+function isBodyReadFault(error: unknown): boolean {
+	return error instanceof TypeError && error.cause instanceof Error;
+}
+
+/**
  * Sleep for a given number of milliseconds.
  */
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -214,7 +224,9 @@ async function fetchWithRetry<T>(
 				throw new NetworkError(`HTTP ${response.status}: ${response.statusText}`, { statusCode: response.status });
 			}
 
-			return await processResponse(response);
+			return await processResponse(response).catch((error: unknown) => {
+				throw isBodyReadFault(error) ? connectionError(error, url) : error;
+			});
 		} catch (error) {
 			lastError = error instanceof Error ? error : new Error(String(error));
 
