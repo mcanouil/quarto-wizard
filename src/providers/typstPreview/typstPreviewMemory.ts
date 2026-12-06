@@ -32,9 +32,10 @@ function imageBytes(compiled: TypstCompileResult | undefined): number {
 /**
  * The compiled results, most recently used last.
  *
- * Keyed by what the block decides: the source, the arguments and the binary.
- * A failure is not remembered, because its cause can be outside the source,
- * such as an image file that does not exist yet.
+ * Keyed by what decides the image: the source, the arguments and the binary.
+ * A failure is remembered as well, because an unchanged broken block is the
+ * normal state halfway through an edit and recompiling it says the same thing
+ * at the cost of a process.
  */
 export class TypstImageMemory {
 	private readonly entries = new Map<string, TypstCompileResult>();
@@ -63,10 +64,6 @@ export class TypstImageMemory {
 
 	/** Remember one compile, and forget those used longest ago to make room. */
 	remember(key: string, compiled: TypstCompileResult): void {
-		if (compiled.svg === undefined && compiled.png === undefined) {
-			this.forget(key);
-			return;
-		}
 		// Anything held for this source is dropped first. Without this the budget
 		// would count the same image twice, and the replacement would keep the
 		// insertion place of the entry it replaced rather than becoming the most

@@ -170,6 +170,40 @@ function nextResult(controller: TypstPreviewController, timeoutMs = 2000): Promi
 	});
 }
 
+/**
+ * Replace the file watchers the controller raises, so a test can say that a
+ * file changed without writing one inside the workspace.
+ */
+function captureWatchers(): { change(glob: string): void; restore(): void } {
+	const workspace = vscode.workspace as unknown as Record<string, unknown>;
+	const original = workspace.createFileSystemWatcher;
+	const changed = new Map<string, vscode.EventEmitter<vscode.Uri>>();
+	workspace.createFileSystemWatcher = (glob: vscode.GlobPattern) => {
+		const emitter = new vscode.EventEmitter<vscode.Uri>();
+		changed.set(String(glob), emitter);
+		const never = new vscode.EventEmitter<vscode.Uri>().event;
+		return {
+			ignoreCreateEvents: false,
+			ignoreChangeEvents: false,
+			ignoreDeleteEvents: false,
+			onDidCreate: never,
+			onDidChange: emitter.event,
+			onDidDelete: never,
+			dispose: () => emitter.dispose(),
+		} satisfies vscode.FileSystemWatcher;
+	};
+	return {
+		change(glob: string): void {
+			const emitter = changed.get(glob);
+			assert.ok(emitter, `no watcher for ${glob}: ${[...changed.keys()].join(", ")}`);
+			emitter.fire(vscode.Uri.file("/changed"));
+		},
+		restore(): void {
+			workspace.createFileSystemWatcher = original;
+		},
+	};
+}
+
 /** Edit the one block of a document, so the next request cannot answer from the cache. */
 async function editBlock(document: vscode.TextDocument, text = "#"): Promise<void> {
 	const edit = new vscode.WorkspaceEdit();
@@ -345,35 +379,69 @@ suite("Typst Preview Lifecycle Test Suite", () => {
 		controller.dispose();
 	});
 
-	test("Should compile again once a file the preview reads beside the block changes", async () => {
+	test("Should compile again once an imported Typst file changes", async () => {
 		// An imported `.typ` file decides the image as much as the block does, and
 		// it is not part of the key the image is remembered under.
-		const compiler = new StubCompiler({ svg: SVG, stderr: "" });
-		const { controller } = makeController(compiler);
-		const document = await plainDocument();
+		const watchers = captureWatchers();
+		try {
+			const compiler = new StubCompiler({ svg: SVG, stderr: "" });
+			const { controller } = makeController(compiler);
+			const document = await plainDocument();
 
-		await nextResultFor(controller, document);
-		assert.strictEqual(compiler.sources.length, 1);
+			await nextResultFor(controller, document);
+			assert.strictEqual(compiler.sources.length, 1);
 
-		const recompiled = nextResult(controller);
-		(controller as unknown as { contextDebounce: () => void }).contextDebounce();
-		await recompiled;
-		assert.strictEqual(compiler.sources.length, 2, "the image was not answered from the cache");
-		controller.dispose();
+			const recompiled = nextResult(controller);
+			watchers.change("**/*.typ");
+			await recompiled;
+			assert.strictEqual(compiler.sources.length, 2, "the image was not answered from the cache");
+			controller.dispose();
+		} finally {
+			watchers.restore();
+		}
 	});
 
-	test("Should compile a failed block again rather than answer from the cache", async () => {
-		// A failure can come from outside the source, such as an image file that
-		// does not exist yet, and remembering it would keep the error after its
-		// cause is gone.
-		const compiler = new StubCompiler({ stderr: "error: file not found" });
-		const { controller } = makeController(compiler);
-		const document = await plainDocument();
+	test("Should remember a failure until an imported Typst file changes", async () => {
+		// An unchanged broken block is the normal state halfway through an edit, so
+		// it answers from the cache, until a file it reads changes.
+		const watchers = captureWatchers();
+		try {
+			const compiler = new StubCompiler({ stderr: "error: file not found" });
+			const { controller } = makeController(compiler);
+			const document = await plainDocument();
 
-		await nextResultFor(controller, document);
-		await nextResultFor(controller, document);
-		assert.strictEqual(compiler.sources.length, 2);
-		controller.dispose();
+			await nextResultFor(controller, document);
+			await nextResultFor(controller, document);
+			assert.strictEqual(compiler.sources.length, 1);
+
+			const recompiled = nextResult(controller);
+			watchers.change("**/*.typ");
+			await recompiled;
+			assert.strictEqual(compiler.sources.length, 2);
+			controller.dispose();
+		} finally {
+			watchers.restore();
+		}
+	});
+
+	test("Should keep the remembered images when a metadata file changes", async () => {
+		// A metadata file changes the source or the command when it changes the
+		// image, so the key already tells the two images apart.
+		const watchers = captureWatchers();
+		try {
+			const compiler = new StubCompiler({ svg: SVG, stderr: "" });
+			const { controller } = makeController(compiler);
+			const document = await plainDocument();
+
+			await nextResultFor(controller, document);
+			const recompiled = nextResult(controller);
+			watchers.change("**/_{quarto,metadata,brand}.{yml,yaml}");
+			await recompiled;
+			assert.strictEqual(compiler.sources.length, 1);
+			controller.dispose();
+		} finally {
+			watchers.restore();
+		}
 	});
 
 	test("Should drop the last good image when the block under the cursor changes", async () => {
