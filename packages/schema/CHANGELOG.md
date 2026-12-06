@@ -11,6 +11,7 @@ This is not the changelog of the `@quarto-wizard/schema` npm package, whose vers
 
 - fix: Report a malformed schema or document instead of stopping with a Lua error.
   This covers a fractional `minLength`, a field descriptor such as `foo: true`, a `type` list with an entry that is not a name, a schema section that is not a mapping, and document metadata such as `extensions: true`.
+- fix: Accept a value that is a multiple of a decimal `multipleOf` step, such as `0.3` for a step of `0.1`.
 
 ## 2.6.0
 

@@ -2921,6 +2921,39 @@ test('a schema section that is not a mapping is reported and read as empty', fun
 end)
 
 -- ============================================================================
+-- MULTIPLEOF
+-- ============================================================================
+
+test('multipleOf accepts a decimal multiple of a decimal step', function()
+  local loaded = load_schema([[
+options:
+  step:
+    type: number
+    multipleOf: 0.1
+]])
+  for _, value in ipairs({ 0.3, 0.7, 1.1, 2.3, 0, -0.3 }) do
+    local valid, errors = schema.validate({ step = value }, loaded.options)
+    assert_valid(valid, errors, tostring(value) .. ' is a multiple of 0.1')
+  end
+  for _, value in ipairs({ 0.35, 0.05, 1.01 }) do
+    local valid = schema.validate({ step = value }, loaded.options)
+    assert_false(valid, tostring(value) .. ' is not a multiple of 0.1')
+  end
+end)
+
+test('multipleOf still refuses a near miss on an integer step', function()
+  local loaded = load_schema([[
+options:
+  size:
+    type: number
+    multipleOf: 3
+]])
+  assert_true(schema.validate({ size = 9 }, loaded.options), '9 is a multiple of 3')
+  assert_false(schema.validate({ size = 10 }, loaded.options), '10 is not a multiple of 3')
+  assert_false(schema.validate({ size = 9.001 }, loaded.options), '9.001 is not a multiple of 3')
+end)
+
+-- ============================================================================
 -- REPORT
 -- ============================================================================
 

@@ -1895,8 +1895,12 @@ local function _check_numeric(value, spec, path, context)
     ))
   end
   if type(spec.multipleOf) == 'number' and spec.multipleOf ~= 0 then
+    -- A binary float cannot hold most decimal steps, so 0.3 / 0.1 is
+    -- 2.9999999999999996. The quotient counts as whole when it lies within a
+    -- relative tolerance of the nearest integer.
     local quotient = value / spec.multipleOf
-    if quotient ~= math.floor(quotient) then
+    local distance = math.abs(quotient - math.floor(quotient + 0.5))
+    if distance > 1e-9 * math.max(1, math.abs(quotient)) then
       _report(context, 'error', path, 'multipleOf', string.format(
         'must be a multiple of %s, got %s.', _format_value(spec.multipleOf), _format_value(value)
       ))
