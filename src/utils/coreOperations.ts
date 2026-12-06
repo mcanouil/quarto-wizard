@@ -719,8 +719,13 @@ export async function useQuartoExtension(
 		return { status: "failed" };
 	}
 
-	const doUse = async (source: ParsedInstallSource, authConfig?: AuthConfig): Promise<UseStatus> => {
+	const doUse = async (
+		source: ParsedInstallSource,
+		signal: AbortSignal,
+		authConfig?: AuthConfig,
+	): Promise<UseStatus> => {
 		const result = await use(source, {
+			signal,
 			projectDir: workspaceFolder,
 			selectFiles: selectFiles ? wrapWithCancellation(selectFiles, cancellationToken, null) : undefined,
 			selectTargetSubdir: selectTargetSubdir
@@ -769,15 +774,17 @@ export async function useQuartoExtension(
 		}
 	};
 
-	return runWithParsedSourceAndAuthRetry<UseStatus>(
-		extension,
-		auth,
-		prefix,
-		cancellationToken,
-		doUse,
-		{ status: "failed" },
-		{ status: "cancelled" },
-		{ context, offerSessionOnNotFound },
+	return withAbortSignal(cancellationToken, (signal) =>
+		runWithParsedSourceAndAuthRetry<UseStatus>(
+			extension,
+			auth,
+			prefix,
+			cancellationToken,
+			(source, authConfig) => doUse(source, signal, authConfig),
+			{ status: "failed" },
+			{ status: "cancelled" },
+			{ context, offerSessionOnNotFound },
+		),
 	);
 }
 
@@ -863,9 +870,9 @@ export async function useQuartoBrand(
 		}
 	}
 
-	const doBrand = async (authConfig?: AuthConfig): Promise<UseBrandResult | null> => {
+	const doBrand = async (signal: AbortSignal, authConfig?: AuthConfig): Promise<UseBrandResult | null> => {
 		try {
-			const result = await useBrand(source, { ...brandOptions, auth: authConfig });
+			const result = await useBrand(source, { ...brandOptions, auth: authConfig, signal });
 			logBrandResult(result);
 			return result;
 		} catch (error) {
@@ -877,27 +884,29 @@ export async function useQuartoBrand(
 		}
 	};
 
-	try {
-		if (cancellationToken?.isCancellationRequested) {
-			logMessage(`${prefix} Operation cancelled by the user.`, "info");
-			return null;
-		}
-
-		return await doBrand(auth);
-	} catch (error) {
-		if (isCancellationError(error)) {
-			logMessage(`${prefix} ${error.message}`, "info");
-			return null;
-		}
-		logMessage(`${prefix} Error: ${getErrorMessage(error)}.`, "error");
-		return retryWithFreshAuth(
-			prefix,
-			error,
-			{ hadAuth: Boolean(auth?.githubToken) },
-			cancellationToken,
-			(freshAuth) => doBrand(freshAuth),
-			null,
-			null,
-		);
+	if (cancellationToken?.isCancellationRequested) {
+		logMessage(`${prefix} Operation cancelled by the user.`, "info");
+		return null;
 	}
+
+	return withAbortSignal(cancellationToken, async (signal) => {
+		try {
+			return await doBrand(signal, auth);
+		} catch (error) {
+			if (isCancellationError(error)) {
+				logMessage(`${prefix} ${error.message}`, "info");
+				return null;
+			}
+			logMessage(`${prefix} Error: ${getErrorMessage(error)}.`, "error");
+			return retryWithFreshAuth(
+				prefix,
+				error,
+				{ hadAuth: Boolean(auth?.githubToken) },
+				cancellationToken,
+				(freshAuth) => doBrand(signal, freshAuth),
+				null,
+				null,
+			);
+		}
+	});
 }
