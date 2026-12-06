@@ -16,6 +16,7 @@
 - feat: Follow the proxy configuration of the editor in the extension. With `http.proxySupport` set to `off`, the extension no longer reads the proxy variables. (#581)
 - refactor: Keep `owner/repo` only in `RepositoryFailure` of `@quarto-wizard/core`, and report an unreadable manifest or an ambiguous target in the new `extensionFailures` list, with one `ExtensionFailure` for each project. In the JSON output of `quarto-wizard update`, each `unchecked` entry now has a `kind` and the fields `repository`, `extension` and `directory`. (#582)
 - refactor: Remove the `extension` option of `downloadArchive()` in `@quarto-wizard/core`, which now names the file from its content and takes a `maxSize` option, 200 MB by default. (#590)
+- refactor: Remove the unused `auth` option of `fetchRegistry` and the registry search functions of `@quarto-wizard/core`. `checkForUpdates()` takes its own `auth` for the GitHub lookups. (#597)
 - feat: Resolve every update to the latest GitHub tag, the highest version among the releases and tags, and never to a lower version. In `@quarto-wizard/core`, `checkForUpdates()` takes `projectDirs`, checks GitHub when a token is set and returns its failures, while `crossSource` and `getLatestRelease()` are removed.
 - feat: Install the highest semantic version among the releases and tags of `owner/repo`, and no longer the release that GitHub marks as latest. Tag names that are not versions are ignored, and a repository that has only prereleases installs its default branch.
 - refactor: Return an `UpdateCheckResult` object from `checkForUpdates()` in `@quarto-wizard/core`, with `updates`, `repositoryFailures`, `extensionFailures` and `checkFailure`, in place of an array of updates. Each `UpdateInfo` now also carries `projectDir`, `latestRef`, `refKind` and `checkedOn`.
@@ -129,10 +130,6 @@
 - fix: Install and update the default branch of an extension from the archive GitHub serves for it, so the real default branch is installed and its commit recorded, even when the GitHub API is not available. Quarto Wizard no longer guesses `main`.
 - fix: Update tar to version 8, which fixes the advisories on archive extraction.
 - fix: Show an error when a template use fails, and when an install or a template use opened from a link fails. Before, both ended without a message.
-
-### Refactoring
-
-- refactor: Remove the unused `auth` option of `fetchRegistry` and the registry search functions of `@quarto-wizard/core`.
 
 ### Documentation
 
