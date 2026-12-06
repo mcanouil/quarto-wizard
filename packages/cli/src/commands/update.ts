@@ -325,7 +325,7 @@ export function createUpdateCommand(overrides: Partial<UpdateDeps> = {}): Comman
 		const matchesSource = flags.source === undefined ? null : createSourceMatcher(flags.source);
 		const settings = loadSettings(io, cwd, output);
 		if (dirArg !== undefined && !fs.existsSync(cwd)) {
-			throw new CliError(`Directory not found: ${dirArg}.`, ExitCode.Error, undefined, "NOT_FOUND");
+			throw new CliError(`Directory not found: ${dirArg}.`, ExitCode.Usage, undefined, "USAGE");
 		}
 		const projectDirs =
 			dirArg !== undefined && !flags.recursive

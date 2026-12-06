@@ -233,11 +233,11 @@ describe("update: which projects", () => {
 		expect(check.mock.calls.map((call) => call[0].projectDirs)).toEqual([[examples]]);
 	});
 
-	it("a directory argument that does not exist is an error", async () => {
+	it("a directory argument that does not exist is a bad argument: exit 2", async () => {
 		writeExtension(project, "acme/top", "1.0.0", "acme/quarto-top@v1.0.0");
 		const check = fakeCheck({});
 		const fake = pipe();
-		expect(await run(["update", "exmaples"], fake.io, command({ checkForUpdates: check }))).toBe(ExitCode.Error);
+		expect(await run(["update", "exmaples"], fake.io, command({ checkForUpdates: check }))).toBe(ExitCode.Usage);
 		expect(fake.stderr()).toContain("exmaples");
 		expect(check).not.toHaveBeenCalled();
 	});

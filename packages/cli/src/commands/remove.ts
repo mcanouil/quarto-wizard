@@ -25,6 +25,14 @@ interface FailedItem {
 	error: string;
 }
 
+function parseId(input: string): ExtensionId {
+	try {
+		return parseExtensionId(input);
+	} catch (error) {
+		throw new CliError(`Invalid extension id "${input}": ${errorMessage(error)}`, ExitCode.Usage, undefined, "USAGE");
+	}
+}
+
 /** The installed extension that embeds `id`, or null when no installed extension embeds it. */
 async function findEmbeddingParent(parents: DiscoveredProject[], id: ExtensionId): Promise<ExtensionId | null> {
 	for (const parent of parents) {
@@ -36,7 +44,7 @@ async function findEmbeddingParent(parents: DiscoveredProject[], id: ExtensionId
 }
 
 export const removeCommand: CommandHandler = async ({ io, cwd, args, options, output, decider, interactive }) => {
-	const inputs = (args[0] as string[]).map((input) => input.trim());
+	const inputs = (args[0] as string[]).map((input) => ({ input: input.trim(), id: parseId(input.trim()) }));
 	const yes = options.yes === true;
 	const projectDir = findProjectRoot(cwd);
 	io.interrupt.arm();
@@ -44,9 +52,8 @@ export const removeCommand: CommandHandler = async ({ io, cwd, args, options, ou
 	let embeddingProjects: DiscoveredProject[] | undefined;
 	const failed: FailedItem[] = [];
 	const targets: InstalledExtension[] = [];
-	for (const input of inputs) {
+	for (const { input, id } of inputs) {
 		try {
-			const id = parseExtensionId(input);
 			const extension = await findInstalledExtension(projectDir, id);
 			if (extension) {
 				if (!targets.some((target) => target.directory === extension.directory)) {

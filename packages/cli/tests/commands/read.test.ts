@@ -12,6 +12,7 @@ let project: string;
 let server: http.Server;
 let serving: { status: number; body: unknown };
 let registryUrl: string;
+let registryRequests: number;
 
 function entry(key: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
 	const [owner, repo] = key.split("/");
@@ -45,7 +46,9 @@ beforeEach(async () => {
 		status: 200,
 		body: { "acme/demo": entry("acme/demo"), "acme/old": entry("acme/old", { latestRelease: "none" }) },
 	};
+	registryRequests = 0;
 	server = http.createServer((_request, response) => {
+		registryRequests += 1;
 		response.writeHead(serving.status, { "content-type": "application/json" });
 		response.end(JSON.stringify(serving.body));
 	});
@@ -177,6 +180,13 @@ describe("info", () => {
 		const result = JSON.parse(fake.stdout());
 		expect(result.registry).toBeNull();
 		expect(result.installed.id).toBe("local/mine");
+	});
+
+	it("an invalid id is a bad argument: exit 2 before the registry is fetched", async () => {
+		const fake = fakeIO({ env: env(), cwd: project });
+		expect(await run(["info", "a/b/c", "--json"], fake.io)).toBe(2);
+		expect(JSON.parse(fake.stderr()).error.code).toBe("USAGE");
+		expect(registryRequests).toBe(0);
 	});
 
 	it("exits 1 for an extension found nowhere", async () => {

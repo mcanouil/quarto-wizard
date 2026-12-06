@@ -3,11 +3,12 @@ import {
 	findProjectRoot,
 	lookupRegistryEntry,
 	parseExtensionId,
+	type ExtensionId,
 	type Registry,
 	type RegistryEntry,
 } from "@quarto-wizard/core";
 import { loadSettings } from "../config/settings";
-import { CliError, toCliError } from "../errors";
+import { CliError, errorMessage, toCliError } from "../errors";
 import { ExitCode } from "../exitCodes";
 import type { CommandHandler } from "../main";
 import { readRegistry } from "../registry";
@@ -54,6 +55,12 @@ function installedLines(item: ListItem): string[] {
 
 export const infoCommand: CommandHandler = async ({ io, cwd, args, output }) => {
 	const id = String(args[0] ?? "").trim();
+	let parsedId: ExtensionId;
+	try {
+		parsedId = parseExtensionId(id);
+	} catch (error) {
+		throw new CliError(`Invalid extension id "${id}": ${errorMessage(error)}`, ExitCode.Usage, undefined, "USAGE");
+	}
 	const settings = loadSettings(io, cwd, output);
 	const registry = await readRegistry(io, settings, output);
 	const entry = findEntry(registry, id);
@@ -62,7 +69,7 @@ export const infoCommand: CommandHandler = async ({ io, cwd, args, output }) => 
 	try {
 		const projectDir = findProjectRoot(cwd);
 		const found =
-			(await findInstalledExtension(projectDir, parseExtensionId(id))) ??
+			(await findInstalledExtension(projectDir, parsedId)) ??
 			(entry ? await findInstalledExtension(projectDir, parseExtensionId(entry.id)) : null);
 		installed = found ? toListItem(found) : null;
 	} catch (error) {
