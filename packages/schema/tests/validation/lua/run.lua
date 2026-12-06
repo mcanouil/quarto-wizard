@@ -292,6 +292,13 @@ test('C9: a shorthand class inside a character class translates correctly', func
   assert_false(pattern_matches('^[\\w-]+$', 'a b'), 'a space is excluded')
 end)
 
+test('a hyphen after a shorthand class in a character class is literal', function()
+  assert_true(pattern_matches('^[\\w-.]+$', 'a-b.c'), 'hyphen and dot are members')
+  assert_false(pattern_matches('^[\\w-.]+$', 'a,b'), 'a comma is not a member')
+  assert_true(pattern_matches('^[.-\\d]+$', '1-2.3'), 'a hyphen before a shorthand is literal too')
+  assert_false(pattern_matches('^[.-\\d]+$', '/'), 'no range runs from the dot')
+end)
+
 test('C10: a counted quantifier is refused wherever it appears', function()
   local leading, leading_reason = schema._compile_pattern('{2,3}x')
   assert_eq(leading, nil, 'a leading counted quantifier is refused')

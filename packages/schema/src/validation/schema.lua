@@ -529,14 +529,23 @@ local function _compile_pattern(regex)
       out[#out + 1] = '%]'
       position = position + 1
     end
+    -- JS reads a hyphen beside a shorthand class, as in `[\w-.]`, as a
+    -- literal. Lua would read `%w_-.` as a range from `_` to `.`.
+    local after_shorthand = false
     while position <= length do
       local char = regex:sub(position, position)
+      local next_char = regex:sub(position + 1, position + 1)
+      local literal_hyphen = char == '-' and (after_shorthand
+        or (next_char == '\\' and ESCAPE_INSIDE[regex:sub(position + 2, position + 2)] ~= nil))
+      after_shorthand = false
       if char == ']' then
         position = position + 1
         out[#out + 1] = ']'
         return table.concat(out)
+      elseif literal_hyphen then
+        out[#out + 1] = '%-'
+        position = position + 1
       elseif char == '\\' then
-        local next_char = regex:sub(position + 1, position + 1)
         if next_char == '' then
           return nil, 'trailing backslash'
         end
@@ -545,6 +554,7 @@ local function _compile_pattern(regex)
         end
         local mapped = ESCAPE_INSIDE[next_char]
         if mapped then
+          after_shorthand = true
           out[#out + 1] = mapped
         elseif next_char:match('[1-9]') then
           return nil, 'unsupported backreference "\\' .. next_char .. '"'
