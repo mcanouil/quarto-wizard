@@ -143,6 +143,21 @@ describe("registry cache", () => {
 			expect(result).toBeNull();
 		});
 
+		it("rejects cache with a malformed entry after a valid one", async () => {
+			const cacheFile = getCacheFilePath(tempDir);
+			await fs.promises.mkdir(path.dirname(cacheFile), { recursive: true });
+			const cached = {
+				timestamp: Date.now(),
+				url: testUrl,
+				registry: { ...testRegistry, "bad/entry": { id: "bad/entry", fullName: "bad/entry", topics: [] } },
+				entryCount: 2,
+			};
+			await fs.promises.writeFile(cacheFile, JSON.stringify(cached), "utf-8");
+
+			const result = await readCachedRegistry(tempDir, testUrl, 60000);
+			expect(result).toBeNull();
+		});
+
 		it("accepts valid cache without entryCount (backward compatibility)", async () => {
 			const cacheFile = getCacheFilePath(tempDir);
 			await fs.promises.mkdir(path.dirname(cacheFile), { recursive: true });

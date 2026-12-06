@@ -15,7 +15,9 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as yaml from "js-yaml";
 import * as semver from "semver";
+import { OPERATING_SYSTEM_FILES } from "../constants.js";
 import { ExtensionError } from "../errors.js";
+import { isPlainObject } from "../types/guards.js";
 import { formatLocalEdit, type LocalEdit } from "../types/localEdit.js";
 import { isInstallTrack, type InstallTrack } from "../types/manifest.js";
 
@@ -85,6 +87,11 @@ export type InstalledState =
 /** What an install does to an extension, as Quarto 2 reports it. */
 export type InstallAction = "install" | "update" | "revert" | "no-change";
 
+/** Whether a file is one that the operating system writes, so that its appearance after the install is not a local change. */
+function isOperatingSystemFile(relativePath: string): boolean {
+	return OPERATING_SYSTEM_FILES.includes(relativePath.slice(relativePath.lastIndexOf("/") + 1));
+}
+
 function compareCodePoints(a: string, b: string): number {
 	return Buffer.compare(Buffer.from(a, "utf-8"), Buffer.from(b, "utf-8"));
 }
@@ -141,10 +148,6 @@ export function hashExtensionFiles(dir: string): Record<string, string> {
 		sorted[key] = files[key];
 	}
 	return sorted;
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isSourceRecordKind(value: unknown): value is SourceRecordKind {
@@ -371,7 +374,7 @@ export function getInstalledState(dir: string, recordResult?: SourceRecordReadRe
 		}
 	}
 	for (const filePath of Object.keys(current)) {
-		if (!Object.hasOwn(recorded, filePath)) {
+		if (!Object.hasOwn(recorded, filePath) && !isOperatingSystemFile(filePath)) {
 			edits.push({ path: filePath, change: "added" });
 		}
 	}

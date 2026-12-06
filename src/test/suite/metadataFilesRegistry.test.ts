@@ -133,6 +133,16 @@ suite("Metadata Files Registry Test Suite", () => {
 		assert.ok(files.has(path.normalize(path.join(tempDir, "_sidebar.yml"))));
 	});
 
+	test("collects from .qmd front matter closed by three dots", async () => {
+		const qmdPath = path.join(tempDir, "dots.qmd");
+		const text = ["---", "metadata-files:", "  - _dots.yml", "...", "", "Body.", "", "---", ""].join("\n");
+		writeFile(qmdPath, text);
+		mockedTextDocuments = [makeDocument(qmdPath, text)];
+
+		const files = await getMetadataFiles(tempDir);
+		assert.ok(files.has(path.normalize(path.join(tempDir, "_dots.yml"))));
+	});
+
 	test("refreshSource drops removed entries", async () => {
 		const sourcePath = path.join(tempDir, "_quarto.yml");
 		writeFile(sourcePath, "metadata-files:\n  - _a.yml\n  - _b.yml\n");

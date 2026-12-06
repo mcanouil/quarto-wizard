@@ -157,6 +157,10 @@ describe("parseInstallSource", () => {
 		});
 	});
 
+	it("throws an ExtensionError for an invalid repository name", () => {
+		expect(() => parseInstallSource("owner/re po")).toThrow(ExtensionError);
+	});
+
 	describe("URL sources", () => {
 		it("should parse https URL", () => {
 			const result = parseInstallSource("https://github.com/quarto-ext/fontawesome/archive/main.zip");
@@ -952,6 +956,62 @@ describe("install record", () => {
 		return result.record;
 	}
 
+	/** Write a tar archive of a repository that is itself an extension, wrapped in `wrapper/`. */
+	async function rootExtensionArchive(wrapper: string, version: string): Promise<string> {
+		const workDir = fs.mkdtempSync(path.join(tempDir, "archive-"));
+		writeFiles(path.join(workDir, wrapper), {
+			"_extension.yml": `title: Demo\nversion: ${version}\n`,
+			"demo.lua": `-- ${version}\n`,
+		});
+		const archivePath = path.join(workDir, `${wrapper}.tar.gz`);
+		await tar.create({ gzip: true, file: archivePath, cwd: workDir }, [wrapper]);
+		return archivePath;
+	}
+
+	it("names a GitHub extension at the repository root after the repository, not the archive wrapper", async () => {
+		const archivePath = await rootExtensionArchive("demo-1.1.0", "1.1.0");
+		vi.mocked(downloadGitHubArchive).mockResolvedValue({
+			archivePath,
+			format: "tarball",
+			tagName: "v1.1.0",
+			commitSha: FED_SHA,
+			fromTag: true,
+		});
+
+		await install(parseInstallSource("owner/demo"), { projectDir });
+
+		expect(fs.readdirSync(path.join(projectDir, "_extensions", "owner"))).toEqual(["demo"]);
+	});
+
+	it("updates a root extension that an earlier version installed under the archive wrapper name", async () => {
+		const oldDir = path.join(projectDir, "_extensions", "owner", "demo-1.0.0");
+		writeFiles(oldDir, { "_extension.yml": "title: Demo\nversion: 1.0.0\n", "demo.lua": "-- 1.0.0\n" });
+		const archivePath = await rootExtensionArchive("demo-1.1.0", "1.1.0");
+		vi.mocked(downloadGitHubArchive).mockResolvedValue({
+			archivePath,
+			format: "tarball",
+			tagName: "v1.1.0",
+			commitSha: FED_SHA,
+			fromTag: true,
+		});
+
+		await install(parseInstallSource("owner/demo@v1.1.0"), {
+			projectDir,
+			expectedExtensionId: { owner: "owner", name: "demo-1.0.0" },
+		});
+
+		expect(fs.readdirSync(path.join(projectDir, "_extensions", "owner"))).toEqual(["demo-1.0.0"]);
+		expect(fs.readFileSync(path.join(oldDir, "demo.lua"), "utf-8")).toBe("-- 1.1.0\n");
+	});
+
+	it("installs two versions of a root extension archive into the same folder", async () => {
+		await install(parseInstallSource(await rootExtensionArchive("myext-1.0.0", "1.0.0")), { projectDir });
+		await install(parseInstallSource(await rootExtensionArchive("myext-v1.1.0", "1.1.0")), { projectDir });
+
+		expect(fs.readdirSync(path.join(projectDir, "_extensions"))).toEqual(["myext"]);
+		expect(fs.readFileSync(path.join(projectDir, "_extensions", "myext", "demo.lua"), "utf-8")).toBe("-- 1.1.0\n");
+	});
+
 	it("install writes a record and leaves _extension.yml as the archive had it", async () => {
 		const source = extensionSource(path.join(tempDir, "source"));
 
@@ -1202,6 +1262,26 @@ describe("install record", () => {
 				{ type: "latest" },
 				expect.objectContaining({ track: "tag" }),
 			);
+		});
+
+		it("records a ref shaped like a version that resolved to a branch as a branch", async () => {
+			mockGitHubDownload({ tagName: "v2-dev", commitSha: SHA, fromTag: false });
+
+			await install(parseInstallSource("owner/repo@v2-dev"), { projectDir });
+
+			const record = recordOf(installedDir());
+			expect(record.source).toBe("owner/repo@v2-dev");
+			expect(trackAndCommit(record)).toEqual({ track: "branch", commit: SHA });
+		});
+
+		it("records a ref shaped like a branch that resolved to a tag as a tag", async () => {
+			mockGitHubDownload({ tagName: "stable", fromTag: true });
+
+			await install(parseInstallSource("owner/repo@stable"), { projectDir });
+
+			const record = recordOf(installedDir());
+			expect(record.source).toBe("owner/repo@stable");
+			expect(trackAndCommit(record)).toEqual({ track: "tag" });
 		});
 
 		it("branch mode records the default branch head without a ref", async () => {
@@ -1655,6 +1735,7 @@ describe("install over an installed copy", () => {
 	});
 
 	afterEach(() => {
+		vi.mocked(fs.promises.copyFile).mockRestore?.();
 		vi.mocked(downloadGitHubArchive).mockReset();
 		fs.rmSync(tempDir, { recursive: true, force: true });
 	});
@@ -1799,6 +1880,52 @@ describe("install over an installed copy", () => {
 		await expect(attempt).rejects.toThrow(/itself|same folder/i);
 		expect(installedLua()).toBe("-- one\n");
 	});
+
+	/** Make the copy of files named `secret.lua` fail, as a full disk or a locked file would. */
+	function failCopyOfSecret(): void {
+		const copyFile = fs.promises.copyFile.bind(fs.promises);
+		vi.spyOn(fs.promises, "copyFile").mockImplementation(async (source, destination, mode) => {
+			if (String(source).endsWith("secret.lua")) {
+				throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" });
+			}
+			return copyFile(source, destination, mode);
+		});
+	}
+
+	it("keeps the installed copy as it was when the copy of the new one fails", async () => {
+		await installTracked("1.0.0", "-- one\n");
+		const recordBefore = fs.readFileSync(path.join(installedDir(), SOURCE_RECORD_FILENAME), "utf-8");
+		const source = sourceAt("2.0.0", "-- two\n");
+		fs.writeFileSync(path.join(source, "_extensions", "demo", "secret.lua"), "-- secret\n");
+		failCopyOfSecret();
+
+		await expect(install(parseInstallSource(source), { projectDir })).rejects.toThrow(/ENOSPC/);
+
+		expect(installedLua()).toBe("-- one\n");
+		expect(fs.readFileSync(path.join(installedDir(), SOURCE_RECORD_FILENAME), "utf-8")).toBe(recordBefore);
+		expect(fs.readdirSync(path.join(projectDir, "_extensions"))).toEqual(["demo"]);
+	});
+
+	it("leaves no folder behind when the copy of a new extension fails", async () => {
+		const source = sourceAt("1.0.0", "-- one\n");
+		fs.writeFileSync(path.join(source, "_extensions", "demo", "secret.lua"), "-- secret\n");
+		failCopyOfSecret();
+
+		await expect(install(parseInstallSource(source), { projectDir })).rejects.toThrow(/ENOSPC/);
+
+		expect(fs.readdirSync(path.join(projectDir, "_extensions"))).toEqual([]);
+	});
+
+	it.skipIf(process.platform === "win32")(
+		"gives the installed folder the mode of a folder created in its place",
+		async () => {
+			await installTracked("1.0.0", "-- one\n");
+			const reference = path.join(projectDir, "_extensions", "reference");
+			fs.mkdirSync(reference);
+
+			expect(fs.statSync(installedDir()).mode & 0o777).toBe(fs.statSync(reference).mode & 0o777);
+		},
+	);
 
 	it("refuses to replace a locally edited extension and lists the edits", async () => {
 		await installTracked("1.0.0", "-- one\n");

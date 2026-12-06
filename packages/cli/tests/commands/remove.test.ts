@@ -52,6 +52,14 @@ function pipe() {
 }
 
 describe("remove", () => {
+	it("removes an extension whose manifest cannot be parsed", async () => {
+		writeExtension(project, "acme/demo");
+		fs.writeFileSync(path.join(project, "_extensions", "acme", "demo", "_extension.yml"), "title: [\n");
+		const fake = pipe();
+		expect(await run(["remove", "acme/demo", "--yes"], fake.io)).toBe(ExitCode.Success);
+		expect(exists("_extensions", "acme", "demo")).toBe(false);
+	});
+
 	it("without a TTY and without --yes exits 3 and deletes nothing", async () => {
 		writeExtension(project, "acme/demo");
 		const fake = pipe();

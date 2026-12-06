@@ -87,8 +87,9 @@ function parseGitHubSource(extension: InstalledExtension): GitHubSource | null {
  * Compute the target of a reinstall, which keeps the update mode and the files.
  *
  * In tag mode it installs the recorded ref, or the latest tag when the record
- * names none. In branch mode and for a pinned install it installs the recorded
- * commit.
+ * names none. A commit ref in tag mode is installed at that commit and
+ * recorded without it. In branch mode and for a pinned install it installs
+ * the recorded commit.
  *
  * @param extension - Installed extension
  * @returns Target to install, or null when the source is not on GitHub
@@ -120,7 +121,13 @@ export function reinstallTarget(extension: InstalledExtension): InstallTarget | 
 		const version: VersionSpec = ref === undefined ? { type: "latest" } : { type: "branch", branch: ref };
 		return { source: githubInstallSource(locator, version), track };
 	}
-	return { source: githubInstallSource(locator, recordedVersion(source)), track: "tag" };
+	const version = recordedVersion(source);
+	if (version.type === "commit") {
+		// Quarto Wizard 3 named a commit for a repository without a release. The record keeps the
+		// source without that ref, so the install goes on following tags.
+		return { source: githubInstallSource(locator, version), recordSource: parsed.base, track: "tag" };
+	}
+	return { source: githubInstallSource(locator, version), track: "tag" };
 }
 
 /**

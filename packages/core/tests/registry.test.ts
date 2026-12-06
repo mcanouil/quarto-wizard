@@ -191,4 +191,42 @@ describe("parseRegistry", () => {
 
 		expect(Object.keys(registry)).toHaveLength(0);
 	});
+
+	it("refuses an entry without a title, and names the entry", () => {
+		const raw = { "test/test": { owner: "test", nameWithOwner: "test/test", url: "https://github.com/test/test" } };
+
+		expect(() => parseRegistry(raw)).toThrow(/test\/test.*title/);
+	});
+
+	it("refuses an entry whose topics are not a list of strings", () => {
+		const raw = {
+			"test/test": {
+				owner: "test",
+				title: "Test",
+				nameWithOwner: "test/test",
+				url: "https://github.com/test/test",
+				repositoryTopics: "filter",
+			},
+		};
+
+		expect(() => parseRegistry(raw)).toThrow(/repositoryTopics.*test\/test/);
+	});
+
+	it("refuses a registry that is not an object of entries", () => {
+		expect(() => parseRegistry([])).toThrow(/registry/i);
+		expect(() => parseRegistry(null)).toThrow(/registry/i);
+		expect(() => parseRegistry({ "test/test": "entry" })).toThrow(/test\/test/);
+	});
+
+	it("keeps a __proto__ key as an entry and leaves the prototype alone", () => {
+		const raw = JSON.parse(
+			'{"__proto__": {"owner": "x", "title": "X", "nameWithOwner": "x/proto", "url": "https://github.com/x/proto"}}',
+		) as unknown;
+
+		const registry = parseRegistry(raw);
+
+		expect(Object.getPrototypeOf(registry)).toBeNull();
+		expect(Object.keys(registry)).toEqual(["__proto__"]);
+		expect(registry["__proto__"]?.fullName).toBe("x/proto");
+	});
 });

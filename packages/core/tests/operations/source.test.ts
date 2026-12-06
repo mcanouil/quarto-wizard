@@ -82,9 +82,10 @@ describe("reinstallTarget", () => {
 		});
 	});
 
-	it("installs a ref that is not a version as written in tag mode", () => {
+	it("installs a commit ref of tag mode at that commit and keeps tag mode in the record", () => {
 		expect(reinstallTarget(installed("o/ext@abc1234", { track: "tag" }))).toEqual({
 			source: githubSource("o/ext@abc1234"),
+			recordSource: "o/ext",
 			track: "tag",
 		});
 	});

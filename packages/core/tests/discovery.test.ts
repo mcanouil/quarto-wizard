@@ -56,6 +56,12 @@ describe("discovery.ts", () => {
 			);
 		});
 
+		it("throws for a segment that starts with a dot, which discovery does not list", () => {
+			expect(() => getExtensionInstallPath(tempDir, { owner: null, name: ".demo" })).toThrow(/start with a dot/);
+			expect(() => getExtensionInstallPath(tempDir, { owner: ".acme", name: "demo" })).toThrow(ExtensionError);
+			expect(() => getExtensionInstallPath(tempDir, { owner: "acme", name: ".demo" })).toThrow(ExtensionError);
+		});
+
 		it("throws for a segment that does not name one folder", () => {
 			expect(() => getExtensionInstallPath(tempDir, { owner: null, name: ".." })).toThrow(ExtensionError);
 			expect(() => getExtensionInstallPath(tempDir, { owner: null, name: "." })).toThrow(ExtensionError);
@@ -166,6 +172,17 @@ describe("discovery.ts", () => {
 			const extensions = await discoverInstalledExtensions(tempDir);
 
 			expect(extensions).toHaveLength(0);
+		});
+
+		it("skips folders whose name starts with a dot, such as a leftover install staging folder", async () => {
+			createExtension("owner", "ext", "title: Test\n");
+			createExtension(null, ".ext.qw-AbC123", "title: Staged\n");
+			createExtension("owner", ".ext.qw-XyZ789", "title: Staged\n");
+			createExtension(".hidden", "ext", "title: Hidden\n");
+
+			const extensions = await discoverInstalledExtensions(tempDir, { includeInvalid: true });
+
+			expect(extensions.map((ext) => ext.directory)).toEqual([path.join(tempDir, "_extensions", "owner", "ext")]);
 		});
 
 		it("skips non-directory entries", async () => {

@@ -51,4 +51,5 @@ export {
 	createAuthConfig,
 	resolveEnvToken,
 	getAuthHeaders,
+	getCustomHttpHeaders,
 } from "./auth.js";

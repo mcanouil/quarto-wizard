@@ -37,7 +37,7 @@ import { fetchRawFile } from "../github/raw.js";
 import { normaliseVersion, resolveLatestTag, type LatestTag } from "../github/latest.js";
 import { install, type ValidateQuartoVersionCallback } from "./install.js";
 import { githubInstallSource, type InstallTarget } from "./source.js";
-import { installedVersionFloor, readSubdirectoryVersion } from "./versions.js";
+import { installedVersionFloor, readSubdirectoryVersion, recordedRefVersion } from "./versions.js";
 import {
 	AuthenticationError,
 	CancellationError,
@@ -381,7 +381,7 @@ async function collectCandidates(
 			let extensions: InstalledExtension[];
 			if (target) {
 				try {
-					const ext = await findInstalledExtension(projectDir, target);
+					const ext = await findInstalledExtension(projectDir, target, { includeInvalid: true });
 					extensions = ext ? [ext] : [];
 				} catch (error) {
 					if (!(error instanceof ExtensionError)) {
@@ -690,7 +690,7 @@ async function buildSubdirectoryUpdate(
 		);
 	}
 
-	if (!comparable && !isNewerThanRecordedRef(candidate, latest)) {
+	if (isInstalledTag(candidate, latest.tagName) || (!comparable && !isNewerThanRecordedRef(candidate, latest))) {
 		return null;
 	}
 	return makeUpdate(
@@ -706,9 +706,8 @@ async function buildSubdirectoryUpdate(
 }
 
 /** Whether the latest tag is newer than the ref recorded in the manifest source. */
-function isNewerThanRecordedRef(candidate: UpdateCandidate, latest: LatestTag): boolean {
-	const ref = recordedRef(candidate);
-	const recordedVersion = ref === null ? null : normaliseVersion(ref.replace(/^V/, "v"));
+function isNewerThanRecordedRef(candidate: UpdateCandidate, latest: Pick<LatestTag, "tagName" | "version">): boolean {
+	const recordedVersion = recordedRefVersion(recordedRef(candidate));
 	return recordedVersion ? semver.gt(latest.version, recordedVersion) : !isInstalledTag(candidate, latest.tagName);
 }
 
@@ -732,7 +731,8 @@ function buildTagUpdate(
 	// gives, and an install that gives no floor is offered the latest stable tag.
 	const floor = currentVersion ?? installedVersionFloor(installedVersion, recordedRef(candidate));
 	const isUpdate = floor ? semver.gt(latestVersion, floor) : !isInstalledTag(candidate, latestTag);
-	if (!isUpdate) {
+	// A manifest version can lag its tag, so the recorded tag has the last word.
+	if (!isUpdate || !isNewerThanRecordedRef(candidate, { tagName: latestTag, version: latestVersion })) {
 		return null;
 	}
 	return makeUpdate(

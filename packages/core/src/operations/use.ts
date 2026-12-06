@@ -11,6 +11,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { glob } from "glob";
 import { minimatch } from "minimatch";
+import { OPERATING_SYSTEM_FILES } from "../constants.js";
 import type { AuthConfig } from "../types/auth.js";
 import type { InstallTrack, SourceType } from "../types/manifest.js";
 import { ExtensionError, throwIfCancelled } from "../errors.js";
@@ -21,6 +22,7 @@ import {
 	planExtensionInstalls,
 	parseInstallSource,
 	applySourceOwner,
+	archiveNaming,
 	selectExtensionsFromSource,
 	confirmQuartoRequirements,
 	type InstallSource,
@@ -114,9 +116,7 @@ const DEFAULT_EXCLUDE_PATTERNS = [
 	"coverage/**",
 	".nyc_output/**",
 
-	// OS files
-	".DS_Store",
-	"Thumbs.db",
+	...OPERATING_SYSTEM_FILES,
 
 	// Temporary/backup files
 	"*.log",
@@ -464,7 +464,11 @@ async function twoPhaseUse(source: InstallSource, options: UseOptions): Promise<
 		// STEP 3: Extension selection
 		// Find all extensions in the extracted source
 		// `sourceRoot` is already the repository root or the subdirectory the source names.
-		const { extensions: allExtensions } = await readArchiveExtensions(sourceRoot, { stripWrapper: false });
+		const fromArchive = dryRunResult.temporaryDir !== undefined && !(source.type === "github" && source.subdirectory);
+		const { extensions: allExtensions } = await readArchiveExtensions(sourceRoot, {
+			stripWrapper: false,
+			...(fromArchive && { archive: archiveNaming(source) }),
+		});
 
 		if (allExtensions.length === 0) {
 			throw new ExtensionError("No extensions found in source", {

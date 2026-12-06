@@ -10,12 +10,15 @@
 
 import * as yaml from "js-yaml";
 import { normaliseCellLanguage } from "./cell-language.js";
+import { compileSchemaPattern } from "./pattern.js";
+import { loadSchemaYaml } from "./schema-yaml.js";
 import { allowedSetsFor, ALLOWED_TYPES, isValidOptionsKey, OPTIONS_KEY_RESERVED } from "./schema-derived.js";
 import {
 	BOOLEAN_KEYWORDS,
 	FIELD_ALIAS_PAIRS,
 	isSupportedSchemaUri,
 	KEY_ALIASES,
+	keywordValueType,
 	readBooleanKeyword,
 	resolveSchemaVersion,
 	type SchemaVersion,
@@ -96,8 +99,7 @@ export function validateSchemaDefinitionSyntax(
 			return { error: null, parsed: JSON.parse(content) };
 		}
 
-		// loadAll tolerates comment-only content, which js-yaml v5 load throws on.
-		const documents = yaml.loadAll(content);
+		const documents = loadSchemaYaml(content);
 		if (documents.length > 1) {
 			return {
 				error: [
@@ -483,6 +485,7 @@ function validateFieldDescriptor(
 
 	validateFieldSemantics(raw, keyPath, findings);
 	validateBooleanKeywords(raw, keyPath, findings);
+	validateKeywordTypes(raw, keyPath, findings);
 
 	if (isPlainObject(raw["items"])) {
 		validateFieldDescriptor(raw["items"] as Record<string, unknown>, `${keyPath}.items`, ctx, false);
@@ -525,6 +528,26 @@ function validateBooleanKeywords(
 			message: `"${keyword}" is ${JSON.stringify(value)}; write true or false.`,
 			severity: "error",
 			code: "invalid-boolean-keyword",
+			keyPath: `${keyPath}.${keyword}`,
+		});
+	}
+}
+
+function validateKeywordTypes(
+	raw: Record<string, unknown>,
+	keyPath: string,
+	findings: SchemaDefinitionFinding[],
+): void {
+	for (const [keyword, value] of Object.entries(raw)) {
+		const name = KEY_ALIASES[keyword] ?? keyword;
+		const expected = keywordValueType(name);
+		if (expected === undefined || expected.test(value)) {
+			continue;
+		}
+		findings.push({
+			message: `"${keyword}" is ${JSON.stringify(value)}; write ${expected.hint}.`,
+			severity: "error",
+			code: "invalid-keyword-type",
 			keyPath: `${keyPath}.${keyword}`,
 		});
 	}
@@ -620,30 +643,19 @@ function validateFieldSemantics(
 		});
 	}
 
-	if (typeof raw["pattern"] === "string") {
-		try {
-			new RegExp(raw["pattern"]);
-		} catch {
+	const patternKeys = [
+		["pattern", "invalid-pattern"],
+		[raw["propertyNames"] !== undefined ? "propertyNames" : "property-names", "invalid-property-names"],
+	] as const;
+	for (const [patternKey, code] of patternKeys) {
+		const source = raw[patternKey];
+		const reason = typeof source === "string" ? compileSchemaPattern(source).reason : undefined;
+		if (reason !== undefined) {
 			findings.push({
-				message: `Invalid regular expression in "pattern": "${raw["pattern"]}".`,
+				message: `The validator cannot compile "${patternKey}" "${source}": ${reason}.`,
 				severity: "error",
-				code: "invalid-pattern",
-				keyPath: `${keyPath}.pattern`,
-			});
-		}
-	}
-
-	const propertyNamesKey = raw["propertyNames"] !== undefined ? "propertyNames" : "property-names";
-	const propertyNamesValue = raw[propertyNamesKey];
-	if (typeof propertyNamesValue === "string") {
-		try {
-			new RegExp(propertyNamesValue);
-		} catch {
-			findings.push({
-				message: `Invalid regular expression in "${propertyNamesKey}": "${propertyNamesValue}".`,
-				severity: "error",
-				code: "invalid-property-names",
-				keyPath: `${keyPath}.${propertyNamesKey}`,
+				code,
+				keyPath: `${keyPath}.${patternKey}`,
 			});
 		}
 	}

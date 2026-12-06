@@ -166,9 +166,10 @@ function resolveExtensionBrandFile(extensionsDir: string, extensionDir: string):
 		throw refuse();
 	}
 
+	// Quarto resolves the paths in a brand file against the folder of that file.
 	return {
 		brandFilePath,
-		brandFileDir: extensionDir,
+		brandFileDir: path.dirname(brandFilePath),
 		isBrandExtension: true,
 	};
 }
@@ -715,6 +716,8 @@ export async function useBrand(source: string | InstallSource, options: UseBrand
 					sourcePath,
 					targetRel: normalisedRefPath,
 				});
+			} else {
+				onProgress?.({ phase: "detecting", message: `Skipping missing file: ${refPath}.` });
 			}
 		}
 

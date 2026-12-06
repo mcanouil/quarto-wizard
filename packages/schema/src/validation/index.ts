@@ -26,7 +26,14 @@ export {
 	OPTIONS_KEY_DESCRIPTION,
 } from "./schema-derived.js";
 
-export { validateFieldValue, deprecationMessage, coerceFieldValue, luaToNumber } from "./field-value.js";
+export {
+	validateFieldValue,
+	deprecationMessage,
+	coerceFieldValue,
+	luaToNumber,
+	valuesEqual,
+	matchesDeclaredType,
+} from "./field-value.js";
 
 export type { FieldFindingCode, FieldFinding } from "./field-value.js";
 

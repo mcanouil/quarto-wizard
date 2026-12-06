@@ -13,6 +13,7 @@
 --- The module is standalone: it requires no sibling module, and it reaches
 --- `pandoc` and `quarto` only through the `M._env` table, so it can be
 --- exercised outside a Quarto render with stubs in place.
+--- It needs Lua 5.3 or newer, for the `utf8` library; Pandoc ships Lua 5.4.
 
 local M = {}
 
@@ -121,10 +122,42 @@ local MAX_DEPTH = 16
 --- Maximum number of Lua patterns one regex may expand into.
 local MAX_PATTERN_BRANCHES = 64
 
+--- A counted quantifier, `{n}`, `{n,}` or `{n,m}`, with its parts captured.
+local COUNTED_QUANTIFIER = '^{(%d+)(,?)(%d*)}()'
+
+--- Largest count a counted quantifier may hold, which bounds the length of
+--- the Lua pattern it expands into.
+local MAX_PATTERN_REPEAT = 100
+
 --- Descriptor keywords holding a numeric bound.
 local NUMERIC_KEYWORDS = {
   'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf',
   'minLength', 'maxLength', 'minItems', 'maxItems',
+}
+
+--- Top-level sections of a schema file, each a mapping.
+local SCHEMA_SECTIONS = { 'options', 'shortcodes', 'formats', 'projects', 'attributes', 'classes', 'cells' }
+
+--- v1 descriptor keywords, which this module does not read, mapped to the
+--- advice that replaces each one.
+local V1_KEYWORDS = {
+  min = 'use "minimum"',
+  max = 'use "maximum"',
+  ['pattern-exact'] = 'write ^...$ in "pattern"',
+  patternExact = 'write ^...$ in "pattern"',
+  ['enum-case-insensitive'] = 'use "enumCaseInsensitive"',
+  ['min-length'] = 'use "minLength"',
+  ['max-length'] = 'use "maxLength"',
+  ['min-items'] = 'use "minItems"',
+  ['max-items'] = 'use "maxItems"',
+  ['exclusive-minimum'] = 'use "exclusiveMinimum"',
+  ['exclusive-maximum'] = 'use "exclusiveMaximum"',
+  ['multiple-of'] = 'use "multipleOf"',
+  ['additional-properties'] = 'use "additionalProperties"',
+  ['property-names'] = 'use "propertyNames"',
+  ['dependent-required'] = 'use "dependentRequired"',
+  ['content-encoding'] = 'use "contentEncoding"',
+  ['content-media-type'] = 'use "contentMediaType"',
 }
 
 --- Keywords whose value is a boolean. `additionalProperties` can also hold a
@@ -277,6 +310,33 @@ local function _format_value(value)
     return '{object}'
   end
   return tostring(value)
+end
+
+--- Report whether two values are equal by content.
+--- Scalars compare by type and value, so 1 and "1" differ. Tables compare key
+--- by key at every depth. Lua cannot tell `[]` from `{}`, so two empty tables
+--- are equal.
+--- @param left any First value
+--- @param right any Second value
+--- @return boolean True when the values are equal
+local function _values_equal(left, right)
+  if type(left) ~= type(right) then
+    return false
+  end
+  if type(left) ~= 'table' then
+    return left == right
+  end
+  for key, member in pairs(left) do
+    if not _values_equal(member, right[key]) then
+      return false
+    end
+  end
+  for key in pairs(right) do
+    if left[key] == nil then
+      return false
+    end
+  end
+  return true
 end
 
 --- Render a list of values as a comma-separated string.
@@ -451,16 +511,45 @@ end
 -- PATTERN COMPILATION
 -- ============================================================================
 
+-- The shorthand classes are spelled out in ASCII rather than written as `%w`
+-- or `%s`, because those follow the C locale, and Pandoc runs Lua under the
+-- user's locale, where `%w` matches bytes of UTF-8 characters too.
+
 --- Lua replacements for JS shorthand classes, outside a character class.
 local ESCAPE_OUTSIDE = {
-  d = '%d', D = '%D', w = '[%w_]', W = '[^%w_]', s = '%s', S = '%S',
+  d = '[0-9]', w = '[A-Za-z0-9_]', s = '[ \t\n\r\f\v]',
+}
+
+--- The members excluded by each negated JS shorthand class.
+local NEGATED_OUTSIDE = {
+  D = '0-9', W = 'A-Za-z0-9_', S = ' \t\n\r\f\v',
 }
 
 --- Lua replacements for JS shorthand classes, inside a character class.
 --- `\W` has no in-class form, because the underscore cannot be excluded there.
 local ESCAPE_INSIDE = {
-  d = '%d', D = '%D', w = '%w_', s = '%s', S = '%S',
+  d = '0-9', D = '%D', w = 'A-Za-z0-9_', s = ' \t\n\r\f\v', S = '%S',
 }
+
+--- The bytes that continue a UTF-8 character after its first byte.
+--- Lua patterns match bytes, so a JS atom that matches any non-ASCII
+--- character, such as `.` or `[^a]`, matches one character as a first byte
+--- that is not a continuation byte, followed by the continuation bytes.
+local UTF8_CONTINUATION = '\128-\191'
+
+--- Length of the UTF-8 sequence that starts with a byte.
+--- @param byte number First byte
+--- @return number Sequence length
+local function _utf8_length(byte)
+  if byte >= 0xF0 then
+    return 4
+  elseif byte >= 0xE0 then
+    return 3
+  elseif byte >= 0xC0 then
+    return 2
+  end
+  return 1
+end
 
 --- Escapes with a real Lua equivalent. Anything else alphanumeric is refused,
 --- because compiling it to the bare letter would accept the wrong values.
@@ -500,40 +589,81 @@ local function _compile_pattern(regex)
   local has_top_level_alternation = false
   local parse_alternation
 
+  --- Add a branch to a list, refusing to pass the branch limit.
+  --- @return string|nil reason Why the branch was refused
+  local function append_branch(out, branch)
+    if #out >= MAX_PATTERN_BRANCHES then
+      return 'alternation expands past ' .. MAX_PATTERN_BRANCHES .. ' branches'
+    end
+    out[#out + 1] = branch
+    return nil
+  end
+
   --- Combine a set of prefixes with a set of continuations.
   local function cross(prefixes, continuations)
     local out = {}
     for _, prefix in ipairs(prefixes) do
       for _, continuation in ipairs(continuations) do
-        if #out >= MAX_PATTERN_BRANCHES then
-          return nil, 'alternation expands past ' .. MAX_PATTERN_BRANCHES .. ' branches'
+        local reason = append_branch(out, prefix .. continuation)
+        if reason then
+          return nil, reason
         end
-        out[#out + 1] = prefix .. continuation
       end
     end
     return out
   end
 
+  --- Build the Lua sequence that matches one character of a negated class.
+  --- @param body string The class up to its closing bracket, such as `[^a`
+  local function one_character(body)
+    return body .. UTF8_CONTINUATION .. '][' .. UTF8_CONTINUATION .. ']*'
+  end
+
   --- Parse a bracketed character class starting at the current position.
+  --- Returns the class as one Lua item. A negated class also matches every
+  --- character of two or more bytes, so it also carries the Lua sequence
+  --- that matches one whole character.
   local function parse_class()
     local out = { '[' }
+    local negated = false
+    local negated_shorthand = false
     position = position + 1
     if regex:sub(position, position) == '^' then
       out[#out + 1] = '^'
+      negated = true
       position = position + 1
     end
     if regex:sub(position, position) == ']' then
       out[#out + 1] = '%]'
       position = position + 1
     end
+    -- JS reads a hyphen beside a shorthand class, as in `[\w-.]`, or last in
+    -- the class, as a literal. Lua would read `A-Za-z0-9_-.` as a range from `_` to
+    -- `.`, and the bytes that `one_character` appends after a last hyphen as
+    -- the end of a range.
+    local after_shorthand = false
     while position <= length do
       local char = regex:sub(position, position)
+      local next_char = regex:sub(position + 1, position + 1)
+      local literal_hyphen = char == '-' and (after_shorthand or next_char == ']'
+        or (next_char == '\\' and ESCAPE_INSIDE[regex:sub(position + 2, position + 2)] ~= nil))
+      after_shorthand = false
       if char == ']' then
         position = position + 1
-        out[#out + 1] = ']'
-        return table.concat(out)
+        if negated_shorthand and not negated then
+          return nil, 'unsupported "\\D" or "\\S" inside a character class'
+        end
+        local body = table.concat(out)
+        if negated and not negated_shorthand then
+          return { item = body .. ']', sequence = one_character(body) }
+        end
+        return { item = body .. ']' }
+      elseif char:byte() >= 0x80 or (char == '\\' and next_char ~= '' and next_char:byte() >= 0x80) then
+        return nil, 'unsupported non-ASCII character inside a character class'
+      elseif literal_hyphen then
+        out[#out + 1] = '%-'
+        position = position + 1
       elseif char == '\\' then
-        local next_char = regex:sub(position + 1, position + 1)
         if next_char == '' then
           return nil, 'trailing backslash'
         end
@@ -542,6 +672,8 @@ local function _compile_pattern(regex)
         end
         local mapped = ESCAPE_INSIDE[next_char]
         if mapped then
+          after_shorthand = true
+          negated_shorthand = negated_shorthand or next_char == 'D' or next_char == 'S'
           out[#out + 1] = mapped
         elseif next_char:match('[1-9]') then
           return nil, 'unsupported backreference "\\' .. next_char .. '"'
@@ -566,17 +698,146 @@ local function _compile_pattern(regex)
     return nil, 'unterminated character class'
   end
 
-  --- Read a trailing quantifier, rejecting the forms Lua cannot express.
+  --- Read a quantifier: `*`, `+`, `?`, `{n}`, `{n,}` or `{n,m}`.
+  --- A lazy suffix `?` is accepted and dropped, because laziness changes which
+  --- text a match takes but never whether the value matches.
+  --- @return number|nil min Fewest repetitions, nil when no quantifier follows
+  --- @return number|nil max Most repetitions, nil for no upper bound
+  --- @return string|nil reason Why the quantifier is refused
   local function parse_quantifier()
     local char = regex:sub(position, position)
-    if char ~= '*' and char ~= '+' and char ~= '?' then
-      return ''
+    local min, max
+    if char == '*' then
+      min, max, position = 0, nil, position + 1
+    elseif char == '+' then
+      min, max, position = 1, nil, position + 1
+    elseif char == '?' then
+      min, max, position = 0, 1, position + 1
+    elseif char == '{' then
+      local low, comma, high, finish = regex:match(COUNTED_QUANTIFIER, position)
+      if not low then
+        return nil
+      end
+      min = tonumber(low)
+      if comma == '' then
+        max = min
+      elseif high ~= '' then
+        max = tonumber(high)
+      end
+      if max and max < min then
+        return nil, nil, 'counted quantifier "{' .. low .. ',' .. high .. '}" is out of order'
+      end
+      if (max or min) > MAX_PATTERN_REPEAT then
+        return nil, nil, 'counted quantifier above ' .. MAX_PATTERN_REPEAT
+      end
+      position = finish
+    else
+      return nil
     end
-    if regex:sub(position + 1, position + 1) == '?' then
-      return nil, 'unsupported non-greedy quantifier "' .. char .. '?"'
+    if regex:sub(position, position) == '?' then
+      position = position + 1
     end
-    position = position + 1
-    return char
+    return min, max
+  end
+
+  --- Expand a repeated multi-item atom into one branch per repetition count.
+  local function repeat_branches(branches, min, max)
+    local out, seen = {}, {}
+    local function add(list)
+      for _, branch in ipairs(list) do
+        if not seen[branch] then
+          seen[branch] = true
+          local reason = append_branch(out, branch)
+          if reason then
+            return reason
+          end
+        end
+      end
+    end
+    local current = { '' }
+    if min == 0 then
+      add(current)
+    end
+    for count = 1, max do
+      local reason
+      current, reason = cross(current, branches)
+      if not current then
+        return nil, reason
+      end
+      if count >= min then
+        reason = add(current)
+        if reason then
+          return nil, reason
+        end
+      end
+    end
+    return out
+  end
+
+  --- Apply the quantifier that follows an atom, if any.
+  --- An atom takes one of these forms:
+  --- `{ item = '[0-9]' }` is one Lua item that matches one ASCII character and
+  --- takes a Lua quantifier.
+  --- `{ item = '[^a]', sequence = '[^a\128-\191][\128-\191]*' }` also matches
+  --- every character of two or more bytes. One character is `sequence`, and a
+  --- bounded count repeats it. A run of them is `item` repeated, because a run
+  --- of whole characters is a run of member bytes.
+  --- `{ branches = {...}, run = '[\195\169]' }` is a group or a non-ASCII
+  --- literal, which repeats a bounded number of times only. A two-byte
+  --- literal also has `run`, the set of its two bytes, for an unbounded
+  --- repeat: a run of those bytes that starts on a character is that
+  --- character repeated, then perhaps a lead byte that backtracking drops.
+  local function quantify(atom)
+    local min, max, reason = parse_quantifier()
+    if reason then
+      return nil, reason
+    end
+    local single = atom.sequence and { atom.sequence } or atom.branches
+    if min == nil then
+      return single or { atom.item }
+    end
+    if atom.item and not atom.sequence then
+      local item = atom.item
+      if max == nil then
+        if min == 0 then
+          return { item .. '*' }
+        end
+        return { string.rep(item, min - 1) .. item .. '+' }
+      end
+      if min == 0 and max == 1 then
+        return { item .. '?' }
+      end
+      -- One branch per count. A run of optional items, such as `a?a?a?`,
+      -- backtracks through every subset of them when the value does not match.
+      return repeat_branches({ item }, min, max)
+    end
+    if max ~= nil then
+      return repeat_branches(single, min, max)
+    end
+    local tail = atom.sequence and atom.item or atom.run
+    if not tail then
+      return nil, 'unsupported unbounded quantifier applied to ' .. (atom.label or 'a group')
+    end
+    local head, head_reason = repeat_branches(single, min, min)
+    if not head then
+      return nil, head_reason
+    end
+    return cross(head, { tail .. '*' })
+  end
+
+  --- Parse one literal character, which may take several bytes.
+  local function parse_literal()
+    local size = _utf8_length(regex:byte(position))
+    local char = regex:sub(position, position + size - 1)
+    position = position + size
+    if size == 1 then
+      return quantify({ item = _escape_literal(char) })
+    end
+    return quantify({
+      branches = { char },
+      run = size == 2 and ('[' .. char .. ']') or nil,
+      label = 'a non-ASCII character of three or more bytes',
+    })
   end
 
   --- Parse a single atom and return the branches it contributes.
@@ -586,13 +847,16 @@ local function _compile_pattern(regex)
     if char == '(' then
       if regex:sub(position + 1, position + 1) == '?' then
         local marker = regex:sub(position + 2, position + 2)
-        if marker == '=' or marker == '!' or marker == '<' then
+        local named = marker == '<' and regex:match('^%(%?<[%a_$][%w_$]*>', position)
+        if named then
+          position = position + #named
+        elseif marker == '=' or marker == '!' or marker == '<' then
           return nil, 'unsupported lookahead or lookbehind'
-        end
-        if marker ~= ':' then
+        elseif marker ~= ':' then
           return nil, 'unsupported group modifier "(?' .. marker .. '"'
+        else
+          position = position + 3
         end
-        position = position + 3
       else
         position = position + 1
       end
@@ -604,11 +868,7 @@ local function _compile_pattern(regex)
         return nil, 'unterminated group'
       end
       position = position + 1
-      local quantifier = regex:sub(position, position)
-      if quantifier == '*' or quantifier == '+' or quantifier == '?' then
-        return nil, 'unsupported quantifier applied to a group'
-      end
-      return branches
+      return quantify({ branches = branches })
     end
 
     if char == '[' then
@@ -616,11 +876,7 @@ local function _compile_pattern(regex)
       if not class then
         return nil, reason
       end
-      local quantifier, quantifier_reason = parse_quantifier()
-      if not quantifier then
-        return nil, quantifier_reason
-      end
-      return { class .. quantifier }
+      return quantify(class)
     end
 
     if char == '\\' then
@@ -632,6 +888,18 @@ local function _compile_pattern(regex)
         return nil, 'unsupported backreference "\\' .. next_char .. '"'
       end
       position = position + 2
+      if next_char == 'b' then
+        -- A word boundary is the start or the end of a run of word characters.
+        return { '%f[A-Za-z0-9_]', '%f[^A-Za-z0-9_]' }
+      end
+      if NEGATED_OUTSIDE[next_char] then
+        local members = NEGATED_OUTSIDE[next_char]
+        return quantify({ item = '[^' .. members .. ']', sequence = one_character('[^' .. members) })
+      end
+      if next_char:byte() >= 0x80 then
+        position = position - 1
+        return parse_literal()
+      end
       local mapped = ESCAPE_OUTSIDE[next_char]
       local atom
       if mapped then
@@ -643,11 +911,7 @@ local function _compile_pattern(regex)
       else
         atom = _escape_literal(next_char)
       end
-      local quantifier, quantifier_reason = parse_quantifier()
-      if not quantifier then
-        return nil, quantifier_reason
-      end
-      return { atom .. quantifier }
+      return quantify({ item = atom })
     end
 
     if char == '^' then
@@ -668,8 +932,8 @@ local function _compile_pattern(regex)
       return { '' }
     end
 
-    if char == '{' then
-      return nil, 'unsupported counted quantifier "{n,m}"'
+    if char == '{' and regex:match(COUNTED_QUANTIFIER, position) then
+      return nil, 'counted quantifier "{n,m}" with nothing to repeat'
     end
 
     if char == '*' or char == '+' or char == '?' then
@@ -678,20 +942,9 @@ local function _compile_pattern(regex)
 
     if char == '.' then
       position = position + 1
-      local quantifier, quantifier_reason = parse_quantifier()
-      if not quantifier then
-        return nil, quantifier_reason
-      end
-      return { '.' .. quantifier }
+      return quantify({ item = '[^\n\r]', sequence = one_character('[^\n\r') })
     end
-
-    position = position + 1
-    local atom = _escape_literal(char)
-    local quantifier, quantifier_reason = parse_quantifier()
-    if not quantifier then
-      return nil, quantifier_reason
-    end
-    return { atom .. quantifier }
+    return parse_literal()
   end
 
   --- Parse one alternative: a run of atoms up to `|`, `)` or the end.
@@ -727,10 +980,10 @@ local function _compile_pattern(regex)
         return nil, reason
       end
       for _, branch in ipairs(branches) do
-        if #all >= MAX_PATTERN_BRANCHES then
-          return nil, 'alternation expands past ' .. MAX_PATTERN_BRANCHES .. ' branches'
+        local append_reason = append_branch(all, branch)
+        if append_reason then
+          return nil, append_reason
         end
-        all[#all + 1] = branch
       end
       if regex:sub(position, position) == '|' then
         position = position + 1
@@ -914,7 +1167,16 @@ local function _trim(text)
   return (text:gsub('^%s+', ''):gsub('%s+$', ''))
 end
 
-local _DOUBLE_QUOTED_ESCAPES = { n = '\n', t = '\t', r = '\r' }
+--- The single-character escapes of a YAML 1.2 double-quoted scalar.
+local _DOUBLE_QUOTED_ESCAPES = {
+  ['0'] = '\0', a = '\a', b = '\b', t = '\t', ['\t'] = '\t', n = '\n', v = '\v',
+  f = '\f', r = '\r', e = '\27', [' '] = ' ', ['"'] = '"', ['/'] = '/',
+  ['\\'] = '\\', N = '\194\133', _ = '\194\160',
+  L = '\226\128\168', P = '\226\128\169',
+}
+
+--- The number of hexadecimal digits after each code point escape.
+local _HEX_ESCAPE_DIGITS = { x = 2, u = 4, U = 8 }
 
 --- Read the body of a quoted scalar up to its closing quote.
 --- In double quotes, `\` escapes the next character.
@@ -936,8 +1198,32 @@ local function _parse_quoted(text, line_number)
         break
       end
       local escaped = text:sub(index + 1, index + 1)
-      out[#out + 1] = _DOUBLE_QUOTED_ESCAPES[escaped] or escaped
-      index = index + 2
+      local digits = _HEX_ESCAPE_DIGITS[escaped]
+      if digits then
+        local hex = text:sub(index + 2, index + 1 + digits)
+        local code = #hex == digits and hex:match('^%x+$') and tonumber(hex, 16)
+        index = index + 2 + digits
+        -- A UTF-16 surrogate pair, `\uD83D\uDE00`, is one character, as in js-yaml.
+        if code and code >= 0xD800 and code <= 0xDBFF then
+          local low = text:match('^\\u(%x%x%x%x)', index)
+          low = low and tonumber(low, 16)
+          if low and low >= 0xDC00 and low <= 0xDFFF then
+            code = 0x10000 + (code - 0xD800) * 0x400 + (low - 0xDC00)
+            index = index + 6
+          else
+            code = nil
+          end
+        end
+        if not code or code > 0x10FFFF or (code >= 0xD800 and code <= 0xDFFF) then
+          return nil, _yaml_error(line_number, 'invalid escape "\\' .. escaped .. hex .. '"')
+        end
+        out[#out + 1] = utf8.char(code)
+      elseif _DOUBLE_QUOTED_ESCAPES[escaped] then
+        out[#out + 1] = _DOUBLE_QUOTED_ESCAPES[escaped]
+        index = index + 2
+      else
+        return nil, _yaml_error(line_number, 'unknown escape "\\' .. escaped .. '" in a double-quoted scalar')
+      end
     elseif char == quote and quote == "'" and text:sub(index + 1, index + 1) == "'" then
       out[#out + 1] = "'"
       index = index + 2
@@ -957,6 +1243,11 @@ local function _parse_quoted(text, line_number)
   end
   return nil, _yaml_error(line_number, 'unterminated ' .. style .. ' scalar')
 end
+
+--- The spellings of infinity and of not-a-number in the YAML 1.2 core schema.
+--- Infinity may carry a sign, and not-a-number may not.
+local _YAML_INFINITY = { ['.inf'] = true, ['.Inf'] = true, ['.INF'] = true }
+local _YAML_NAN = { ['.nan'] = true, ['.NaN'] = true, ['.NAN'] = true }
 
 --- Parse a scalar, giving numbers and booleans their real Lua types.
 --- @param text string Scalar text
@@ -992,6 +1283,21 @@ local function _parse_scalar(text, line_number)
   local number = tonumber(text)
   if number ~= nil and text:match('^[%-+]?[%d%.eE%+%-]+$') then
     return number, nil
+  end
+
+  -- The other numbers of the YAML 1.2 core schema, which js-yaml reads too.
+  if text:match('^0x%x+$') then
+    return tonumber(text:sub(3), 16), nil
+  end
+  if text:match('^0o[0-7]+$') then
+    return tonumber(text:sub(3), 8), nil
+  end
+  local sign, unsigned = text:match('^([%-+]?)(.*)$')
+  if _YAML_INFINITY[unsigned] then
+    return sign == '-' and -math.huge or math.huge, nil
+  end
+  if _YAML_NAN[text] then
+    return 0 / 0, nil
   end
 
   return text, nil
@@ -1072,13 +1378,15 @@ _parse_flow = function(text, line_number, depth)
     if text:sub(-1) ~= ']' then
       return nil, _yaml_error(line_number, 'unterminated flow sequence')
     end
+    -- A null item is absent, as in a block sequence. A running count keeps the
+    -- items after it, which an index would leave behind a gap.
     local out = {}
-    for index, item in ipairs(_split_flow(text:sub(2, -2))) do
+    for _, item in ipairs(_split_flow(text:sub(2, -2))) do
       local value, err = _parse_flow(item, line_number, depth + 1)
       if err then
         return nil, err
       end
-      out[index] = value
+      out[#out + 1] = value
     end
     return out, nil
   end
@@ -1088,6 +1396,7 @@ _parse_flow = function(text, line_number, depth)
       return nil, _yaml_error(line_number, 'unterminated flow mapping')
     end
     local out = {}
+    local seen = {}
     for _, item in ipairs(_split_flow(text:sub(2, -2))) do
       local key, rest = item:match('^%s*(.-)%s*:%s*(.*)$')
       if not key or key == '' then
@@ -1097,6 +1406,10 @@ _parse_flow = function(text, line_number, depth)
       if key_err then
         return nil, key_err
       end
+      if seen[name] then
+        return nil, _yaml_error(line_number, 'duplicate key "' .. name .. '"')
+      end
+      seen[name] = true
       local value, err = _parse_flow(rest, line_number, depth + 1)
       if err then
         return nil, err
@@ -1130,7 +1443,7 @@ local function _split_key(text)
       quote = char
     elseif char == ':' then
       local following = text:sub(index + 1, index + 1)
-      if following == '' or following == ' ' then
+      if following == '' or following == ' ' or following == '\t' then
         return text:sub(1, index - 1), _trim(text:sub(index + 2))
       end
     end
@@ -1141,27 +1454,39 @@ end
 
 --- Break the source into classified lines.
 --- @param source string YAML text
---- @return table|nil lines Array of {raw, indent, number, blank, comment}
---- @return string|nil err
+--- A line whose indentation holds a tab is marked `tab` rather than refused
+--- here, because the same line is valid content inside a block scalar.
+--- @return table lines Array of {raw, indent, number, blank, comment, tab}
 local function _scan_lines(source)
   local lines = {}
   local number = 0
+  source = source:gsub('^\239\187\191', '')
   for raw in (source .. '\n'):gmatch('([^\n]*)\n') do
     number = number + 1
-    if raw:find('\t') then
-      return nil, _yaml_error(number, 'tabs are not valid YAML indentation')
-    end
+    raw = raw:gsub('\r$', '')
     local indent = #(raw:match('^ *') or '')
     local body = raw:sub(indent + 1)
+    local blank = body:match('^%s*$') ~= nil
     lines[#lines + 1] = {
       raw = raw,
       indent = indent,
       number = number,
-      blank = body == '',
+      blank = blank,
       comment = body:sub(1, 1) == '#',
+      tab = not blank and body:sub(1, 1) == '\t',
     }
   end
-  return lines, nil
+  return lines
+end
+
+--- Report a line whose indentation holds a tab.
+--- @param line table Scanned line
+--- @return string|nil err
+local function _tab_error(line)
+  if line.tab then
+    return _yaml_error(line.number, 'tabs are not valid YAML indentation')
+  end
+  return nil
 end
 
 --- Advance past blank and comment lines.
@@ -1234,6 +1559,50 @@ local function _gather_flow(lines, start, initial, line_number)
   end
 
   return table.concat(pieces, ' '), index + 1, nil
+end
+
+--- Fold the continuation lines of a plain scalar into its first line.
+--- A continuation line is deeper than the owner of the scalar. A single line
+--- break folds to a space, and each blank line between two lines is kept as
+--- a line break. A line that reads as a key or a sequence item ends the
+--- scalar, so the caller reports it as before.
+--- @param lines table Scanned lines
+--- @param start number Index of the first line after the scalar's first line
+--- @param parent_indent number Indentation of the key or the sequence dash
+--- @param text string Text of the scalar's first line
+--- @return string text The folded text
+--- @return number next_index Index of the first line not consumed
+local function _gather_plain(lines, start, parent_indent, text)
+  local pieces = { text }
+  local breaks = 0
+  local index = start
+  local next_index = start
+  while index <= #lines do
+    local line = lines[index]
+    if line.blank then
+      breaks = breaks + 1
+    elseif line.comment or line.tab or line.indent <= parent_indent then
+      break
+    else
+      local content = _content(line)
+      if content == '-' or content:sub(1, 2) == '- ' or _split_key(content) ~= nil then
+        break
+      end
+      pieces[#pieces + 1] = breaks > 0 and string.rep('\n', breaks) or ' '
+      pieces[#pieces + 1] = content
+      breaks = 0
+      next_index = index + 1
+    end
+    index = index + 1
+  end
+  return table.concat(pieces), next_index
+end
+
+--- Report whether a value text starts a plain scalar, which may fold.
+--- @param text string Value text
+--- @return boolean
+local function _is_plain(text)
+  return text ~= '' and not text:sub(1, 1):match('[\'"%[{|>&*!]')
 end
 
 --- Read a folded or literal block scalar.
@@ -1317,6 +1686,7 @@ local _key_order = setmetatable({}, { __mode = 'k' })
 local function _parse_map(lines, start, indent, depth)
   local map = {}
   local order = {}
+  local seen = {}
   local index = start
 
   while index <= #lines do
@@ -1326,6 +1696,10 @@ local function _parse_map(lines, start, indent, depth)
     elseif line.indent < indent then
       break
     else
+      local tab_err = _tab_error(line)
+      if tab_err then
+        return nil, index, tab_err
+      end
       if line.indent > indent then
         return nil, index, _yaml_error(line.number, 'unexpected indentation inside a mapping')
       end
@@ -1353,9 +1727,11 @@ local function _parse_map(lines, start, indent, depth)
         if key_err then
           return nil, index, key_err
         end
-        if map[key] == nil then
-          order[#order + 1] = key
+        if seen[key] then
+          return nil, index, _yaml_error(line.number, 'duplicate key "' .. key .. '"')
         end
+        seen[key] = true
+        order[#order + 1] = key
         index = index + 1
 
         -- An explicit indentation indicator (`|2`, `>2-`) is reported rather
@@ -1409,11 +1785,16 @@ local function _parse_map(lines, start, indent, depth)
           map[key] = value
           index = next_index
         else
-          local value, err = _parse_flow(rest, line.number, depth)
+          local text, next_index = rest, index
+          if _is_plain(rest) then
+            text, next_index = _gather_plain(lines, index, indent, rest)
+          end
+          local value, err = _parse_flow(text, line.number, depth)
           if err then
             return nil, index, err
           end
           map[key] = value
+          index = next_index
         end
       end
     end
@@ -1438,6 +1819,10 @@ _parse_sequence = function(lines, start, indent, depth)
     elseif line.indent < indent then
       break
     else
+      local tab_err = _tab_error(line)
+      if tab_err then
+        return nil, index, tab_err
+      end
       if line.indent > indent then
         return nil, index, _yaml_error(line.number, 'unexpected indentation inside a sequence')
       end
@@ -1476,12 +1861,16 @@ _parse_sequence = function(lines, start, indent, depth)
           sequence[#sequence + 1] = value
           index = next_index
         else
-          local value, err = _parse_flow(rest, line.number, depth)
+          local text, next_index = rest, index + 1
+          if _is_plain(rest) then
+            text, next_index = _gather_plain(lines, index + 1, indent, rest)
+          end
+          local value, err = _parse_flow(text, line.number, depth)
           if err then
             return nil, index, err
           end
           sequence[#sequence + 1] = value
-          index = index + 1
+          index = next_index
         end
       else
         -- The remainder of the dash line is the first line of the item, and it
@@ -1560,10 +1949,7 @@ end
 --- @return table|nil tree
 --- @return string|nil err
 local function _parse_yaml_text(source)
-  local lines, scan_err = _scan_lines(source)
-  if scan_err then
-    return nil, scan_err
-  end
+  local lines = _scan_lines(source)
 
   -- A single leading `---` opens one document, which is valid and common.
   -- A later one opens a second document, which `_parse_map` reports. Testing
@@ -1623,8 +2009,17 @@ local _compile
 --- @param spec table Raw field descriptor
 --- @return table Compiled descriptor
 _compile = function(spec)
+  -- A schema file is not read against the meta-schema, so a descriptor such as
+  -- `foo: true` reaches here. It becomes a descriptor that constrains nothing
+  -- and carries the fault, so the fault is reported at its path.
   if type(spec) ~= 'table' then
-    return spec
+    return {
+      _keyword_faults = {
+        string.format('schema declares this field as "%s"; a field descriptor must be a mapping.',
+          _format_value(spec)),
+      },
+      _has_faults = true,
+    }
   end
 
   local cached = _compiled_cache[spec]
@@ -1635,6 +2030,22 @@ _compile = function(spec)
   local out = {}
   for key, value in pairs(spec) do
     out[key] = value
+  end
+
+  if type(out.type) == 'table' then
+    local names = {}
+    for _, name in ipairs(out.type) do
+      if type(name) == 'string' then
+        names[#names + 1] = name
+      end
+    end
+    if #names ~= #out.type or not _is_array(out.type) then
+      out._keyword_faults = out._keyword_faults or {}
+      out._keyword_faults[#out._keyword_faults + 1] = string.format(
+        'schema declares "type" as "%s"; write a type name or a list of type names.',
+        _format_value(out.type))
+      out.type = #names > 0 and names or nil
+    end
   end
 
   local type_spec = out.type
@@ -1688,7 +2099,7 @@ _compile = function(spec)
     out._property_names, out._property_names_error = _compile_pattern(out.propertyNames)
   end
 
-  if type(out.items) == 'table' then
+  if out.items ~= nil then
     out.items = _compile(out.items)
   end
   if type(out.properties) == 'table' then
@@ -1784,7 +2195,7 @@ local function _check_enum(value, spec, path, context)
   end
   local case_insensitive = spec.enumCaseInsensitive == true
   for _, allowed in ipairs(spec.enum) do
-    if value == allowed then
+    if _values_equal(value, allowed) then
       return
     end
     if case_insensitive and type(value) == 'string' and type(allowed) == 'string'
@@ -1795,6 +2206,26 @@ local function _check_enum(value, spec, path, context)
   _report(context, 'error', path, 'enum', string.format(
     'must be one of: %s, got %s.', _format_list(spec.enum), _format_value(value)
   ))
+end
+
+--- Visit the descriptors directly under a descriptor, with their paths.
+--- Properties are visited in sorted order, so findings come out stable.
+--- @param spec table Field descriptor
+--- @param path string Schema path of the descriptor
+--- @param visit function Called with each child descriptor and its path
+local function _each_child_descriptor(spec, path, visit)
+  visit(spec.items, path .. '.items')
+  visit(spec.additionalProperties, path .. '.additionalProperties')
+  if type(spec.properties) == 'table' then
+    local keys = {}
+    for key in pairs(spec.properties) do
+      keys[#keys + 1] = key
+    end
+    table.sort(keys)
+    for _, key in ipairs(keys) do
+      visit(spec.properties[key], path .. '.' .. key)
+    end
+  end
 end
 
 --- Report the keyword faults of a descriptor and of the descriptors under it.
@@ -1808,18 +2239,9 @@ local function _check_keyword_faults(spec, path, context)
   for _, message in ipairs(spec._keyword_faults or {}) do
     _report(context, 'error', path, 'schema', message)
   end
-  _check_keyword_faults(spec.items, path .. '.items', context)
-  _check_keyword_faults(spec.additionalProperties, path .. '.additionalProperties', context)
-  if type(spec.properties) == 'table' then
-    local keys = {}
-    for key in pairs(spec.properties) do
-      keys[#keys + 1] = key
-    end
-    table.sort(keys)
-    for _, key in ipairs(keys) do
-      _check_keyword_faults(spec.properties[key], path .. '.' .. key, context)
-    end
-  end
+  _each_child_descriptor(spec, path, function(child, child_path)
+    _check_keyword_faults(child, child_path, context)
+  end)
 end
 
 --- Check `pattern`, reporting a pattern the module cannot compile.
@@ -1867,8 +2289,12 @@ local function _check_numeric(value, spec, path, context)
     ))
   end
   if type(spec.multipleOf) == 'number' and spec.multipleOf ~= 0 then
+    -- A binary float cannot hold most decimal steps, so 0.3 / 0.1 is
+    -- 2.9999999999999996. The quotient counts as whole when it lies within a
+    -- relative tolerance of the nearest integer.
     local quotient = value / spec.multipleOf
-    if quotient ~= math.floor(quotient) then
+    local distance = math.abs(quotient - math.floor(quotient + 0.5))
+    if distance > 1e-12 * math.max(1, math.abs(quotient)) then
       _report(context, 'error', path, 'multipleOf', string.format(
         'must be a multiple of %s, got %s.', _format_value(spec.multipleOf), _format_value(value)
       ))
@@ -1882,18 +2308,15 @@ local function _check_string_length(value, spec, path, context)
     return
   end
   -- Count characters rather than bytes, so a multi-byte glyph counts as one.
-  local length = utf8 and utf8.len(value) or nil
-  if length == nil then
-    length = #value
-  end
+  local length = utf8.len(value) or #value
   if type(spec.minLength) == 'number' and length < spec.minLength then
     _report(context, 'error', path, 'minLength', string.format(
-      'must be at least %d characters, got %d.', spec.minLength, length
+      'must be at least %s characters, got %d.', _format_value(spec.minLength), length
     ))
   end
   if type(spec.maxLength) == 'number' and length > spec.maxLength then
     _report(context, 'error', path, 'maxLength', string.format(
-      'must be at most %d characters, got %d.', spec.maxLength, length
+      'must be at most %s characters, got %d.', _format_value(spec.maxLength), length
     ))
   end
 end
@@ -1906,33 +2329,42 @@ local function _check_array(value, spec, path, context)
   local length = #value
   if type(spec.minItems) == 'number' and length < spec.minItems then
     _report(context, 'error', path, 'minItems', string.format(
-      'must have at least %d items, got %d.', spec.minItems, length
+      'must have at least %s items, got %d.', _format_value(spec.minItems), length
     ))
   end
   if type(spec.maxItems) == 'number' and length > spec.maxItems then
     _report(context, 'error', path, 'maxItems', string.format(
-      'must have at most %d items, got %d.', spec.maxItems, length
+      'must have at most %s items, got %d.', _format_value(spec.maxItems), length
     ))
   end
   if spec.uniqueItems == true then
+    -- A scalar keys on its type and its value, so 1 and "1" differ. A table
+    -- has no such key, so it is compared by content with the earlier tables.
     local seen = {}
+    local tables = {}
     for index = 1, length do
       local element = value[index]
-      local rendered = _format_value(element)
-      -- The key carries the type so 1 and "1" are different items. A string
-      -- keys on its own text rather than on the rendering, because
-      -- `_format_value` renders an empty string as `""`, which would make it
-      -- collide with the two-character string `""`. The message carries only
-      -- the rendering, because the key is not the author's text.
-      local raw = type(element) == 'string' and element or rendered
-      local key = type(element) .. '\0' .. raw
-      if seen[key] then
+      local repeated = false
+      if type(element) == 'table' then
+        for _, earlier in ipairs(tables) do
+          if _values_equal(earlier, element) then
+            repeated = true
+            break
+          end
+        end
+        tables[#tables + 1] = element
+      else
+        local text = type(element) == 'number' and string.format('%.17g', element) or tostring(element)
+        local key = type(element) .. '\0' .. text
+        repeated = seen[key] == true
+        seen[key] = true
+      end
+      if repeated then
         _report(context, 'error', path, 'uniqueItems', string.format(
-          'must not repeat items, but %s appears more than once.', rendered
+          'must not repeat items, but %s appears more than once.', _format_value(element)
         ))
         break
       end
-      seen[key] = true
     end
   end
 end
@@ -2055,7 +2487,7 @@ _validate_value = function(value, spec, path, context)
     return
   end
 
-  if spec.const ~= nil and value ~= spec.const then
+  if spec.const ~= nil and not _values_equal(value, spec.const) then
     _report(context, 'error', path, 'const', string.format(
       'must be %s, got %s.', _format_value(spec.const), _format_value(value)
     ))
@@ -2322,7 +2754,10 @@ _validate_map = function(values, descriptors, base_path, context, options)
     -- An empty string is a value the author wrote. Only a missing key is
     -- absent, so `minLength`, `const` and `enum` can be tested against ''.
     _check_keyword_faults(spec, path, context)
-    if spec.required == true and not context.defaults_only and (value == nil or built) then
+    -- A cleared field was written by the author and forwarded by
+    -- `replaceWith`, so it is not missing.
+    if spec.required == true and not context.defaults_only and not entry.cleared
+      and (value == nil or built) then
       _report(context, 'error', path, 'required', 'is required but was not provided.')
     elseif value ~= nil and not built then
       _validate_value(value, spec, path, context)
@@ -2372,6 +2807,63 @@ end
 -- PUBLIC API
 -- ============================================================================
 
+--- Collect the v1 keywords of a descriptor and of the descriptors under it.
+--- @param spec any Field descriptor
+--- @param path string Schema path of the descriptor
+--- @param found table Array that receives one entry per keyword
+local function _collect_v1_keywords(spec, path, found)
+  if type(spec) ~= 'table' then
+    return
+  end
+  for key in pairs(spec) do
+    if V1_KEYWORDS[key] then
+      found[#found + 1] = string.format('%s.%s (%s)', path, key, V1_KEYWORDS[key])
+    end
+  end
+  _each_child_descriptor(spec, path, function(child, child_path)
+    _collect_v1_keywords(child, child_path, found)
+  end)
+end
+
+--- Collect the v1 keywords of every descriptor map in a loaded schema.
+--- @param loaded table Loaded schema
+--- @return table Sorted array of entries
+local function _find_v1_keywords(loaded)
+  local found = {}
+  local function each_descriptor(map, path)
+    if type(map) ~= 'table' then
+      return
+    end
+    for name, spec in pairs(map) do
+      _collect_v1_keywords(spec, path .. '.' .. tostring(name), found)
+    end
+  end
+  each_descriptor(loaded.options, 'options')
+  for _, section in ipairs({ 'formats', 'attributes' }) do
+    for name, map in pairs(loaded[section]) do
+      each_descriptor(map, section .. '.' .. tostring(name))
+    end
+  end
+  for name, entry in pairs(loaded.shortcodes) do
+    if type(entry) == 'table' then
+      local path = 'shortcodes.' .. tostring(name)
+      if type(entry.arguments) == 'table' then
+        for index, spec in ipairs(entry.arguments) do
+          _collect_v1_keywords(spec, string.format('%s.arguments[%d]', path, index), found)
+        end
+      end
+      each_descriptor(entry.attributes, path .. '.attributes')
+    end
+  end
+  for name, entry in pairs(loaded.cells) do
+    if type(entry) == 'table' then
+      each_descriptor(entry.options, 'cells.' .. tostring(name) .. '.options')
+    end
+  end
+  table.sort(found)
+  return found
+end
+
 --- Load and parse a schema file.
 --- Sections absent from the file default to an empty table.
 ---
@@ -2413,17 +2905,29 @@ function M.load_schema(filename)
     options_key = nil
   end
 
-  return {
+  local loaded = {
     ['$schema'] = raw['$schema'],
     optionsKey = options_key,
-    options = raw.options or {},
-    shortcodes = raw.shortcodes or {},
-    formats = raw.formats or {},
-    projects = raw.projects or {},
-    attributes = raw.attributes or {},
-    classes = raw.classes or {},
-    cells = raw.cells or {},
-  }, nil
+  }
+  for _, section in ipairs(SCHEMA_SECTIONS) do
+    local value = raw[section]
+    if value ~= nil and type(value) ~= 'table' then
+      _env.warn(string.format(
+        'Schema "%s": "%s" should be a mapping, not "%s"; it is ignored.',
+        filename, section, _format_value(value)))
+      value = nil
+    end
+    loaded[section] = value or {}
+  end
+
+  -- `_compile` reads the v2 names only, so a v1 keyword turns its check off.
+  local v1_keywords = _find_v1_keywords(loaded)
+  if #v1_keywords > 0 then
+    _env.warn(string.format(
+      'Schema "%s": these v1 keywords are not enforced: %s.',
+      filename, table.concat(v1_keywords, ', ')))
+  end
+  return loaded, nil
 end
 
 --- List the keys of a parsed mapping in the order the schema declared them.
@@ -2908,7 +3412,14 @@ function M.extract_meta_options(meta, extension_name, options_key)
     extension_meta = meta and meta[options_key]
     path = options_key
   else
-    extension_meta = meta and meta['extensions'] and meta['extensions'][extension_name]
+    local extensions = meta and meta['extensions']
+    if extensions ~= nil and extensions ~= '' and not _is_meta_map(extensions) then
+      _env.warn(string.format(
+        'Extension "%s": "extensions" should be a map of extensions, not %s; it is ignored.',
+        extension_name, _describe_meta_kind(extensions)))
+      return {}
+    end
+    extension_meta = extensions and extensions[extension_name]
     path = 'extensions.' .. tostring(extension_name)
   end
   -- A bare key such as `revealjs-demo:` is YAML null, which Pandoc delivers
