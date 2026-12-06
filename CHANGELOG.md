@@ -91,6 +91,7 @@
 - fix: Read the shortcode, attribute and cell option schemas of a document from the project that owns it, as YAML completion does. Before, a document in one project got completion and errors from an extension that only another project installs.
 - fix: Compile the Typst preview again after an edit of a file it reads, such as an imported `.typ` file, and after a failure. Before, the preview kept the old image, or kept a "file not found" error after the file was added.
 - fix: Give the Typst preview hover a compiler of its own. Before, a hover during a panel compile stopped it, and the panel kept the image from before the edit.
+- fix: Hide the Typst preview code lens and command in an untrusted workspace, and say why the preview cannot run each time you ask for it. Before, a second click did nothing visible.
 
 ### Documentation
 

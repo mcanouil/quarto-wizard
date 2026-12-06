@@ -550,7 +550,9 @@ suite("Typst Preview Lifecycle Test Suite", () => {
 		controller.dispose();
 	});
 
-	test("Should say once that there is no Typst binary", async () => {
+	test("Should say that there is no Typst binary each time the user asks", async () => {
+		// A click that does nothing visible looks broken, so every request the
+		// user made answers, while a background compile stays quiet.
 		const compiler = new StubCompiler({ svg: SVG, stderr: "" });
 		const { controller, messages } = makeController(compiler, { binary: undefined });
 		const document = await plainDocument();
@@ -560,8 +562,8 @@ suite("Typst Preview Lifecycle Test Suite", () => {
 		controller.request(document, INSIDE_BLOCK);
 		await settle();
 
-		assert.strictEqual(messages.length, 1, `unexpected messages: ${messages.join(" | ")}`);
-		assert.ok(messages[0].includes("Typst binary"));
+		assert.strictEqual(messages.length, 2, `unexpected messages: ${messages.join(" | ")}`);
+		assert.ok(messages.every((message) => message.includes("Typst binary")));
 		assert.strictEqual(compiler.sources.length, 0);
 		controller.dispose();
 	});

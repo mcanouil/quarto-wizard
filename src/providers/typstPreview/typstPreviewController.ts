@@ -368,7 +368,7 @@ export class TypstPreviewController implements vscode.Disposable {
 	 * without saying so.
 	 */
 	private brandModeOverride: TypstBrandMode | undefined;
-	/** Said once per session, because an unavailable machine stays unavailable. */
+	/** Said once per session unless the user asks, because an unavailable machine stays unavailable. */
 	private reportedUnavailable = false;
 	private disposed = false;
 
@@ -659,7 +659,10 @@ export class TypstPreviewController implements vscode.Disposable {
 		const stale = (): boolean => this.disposed || document.isClosed || (this.claimedStarts.get(lane) ?? 0) > started;
 
 		if (!vscode.workspace.isTrusted) {
-			this.reportUnavailable("The Typst preview needs a trusted workspace, because it runs the Typst compiler.");
+			this.reportUnavailable(
+				"The Typst preview needs a trusted workspace, because it runs the Typst compiler.",
+				reason,
+			);
 			return undefined;
 		}
 
@@ -708,6 +711,7 @@ export class TypstPreviewController implements vscode.Disposable {
 		if (binary === undefined) {
 			this.reportUnavailable(
 				"The Typst preview needs the Typst binary that ships inside Quarto, and it was not found.",
+				reason,
 			);
 			return undefined;
 		}
@@ -895,16 +899,18 @@ export class TypstPreviewController implements vscode.Disposable {
 	}
 
 	/**
-	 * Say once that the feature cannot run here at all.
+	 * Say that the feature cannot run here at all: each time the user asks, and
+	 * once per session for a compile they did not ask for.
 	 *
 	 * The log line is not part of what is said once. The binary probe caches its
 	 * result and logs only on the first attempt, so without this every later
 	 * attempt on an unavailable machine would leave no trace at all, and the log
 	 * would stop being enough to diagnose an inert preview.
 	 */
-	private reportUnavailable(message: string): void {
+	private reportUnavailable(message: string, reason: PreviewReason): void {
 		logMessage(`Typst preview: ${message}`, "debug");
-		if (this.reportedUnavailable) {
+		// A request the user made always answers, or a click does nothing visible.
+		if (this.reportedUnavailable && reason !== "asked") {
 			return;
 		}
 		this.reportedUnavailable = true;
