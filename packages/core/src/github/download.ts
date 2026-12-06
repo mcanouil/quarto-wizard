@@ -126,6 +126,7 @@ export async function downloadArchive(
 	url: string,
 	options: {
 		auth?: AuthConfig;
+		/** Time in milliseconds to wait for the response and for each part of the body (default 60000). */
 		timeout?: number;
 		extension?: string;
 		downloadDir?: string;
@@ -156,8 +157,14 @@ export async function downloadArchive(
 		...getAuthHeaders(auth, githubLikeHost),
 	};
 
+	// The timeout is an idle timeout: it starts again each time data arrives,
+	// so a large archive on a slow link is not cut off while it still flows.
 	const controller = new AbortController();
-	const timeoutId = setTimeout(() => controller.abort(), timeout);
+	let timeoutId = setTimeout(() => controller.abort(), timeout);
+	const restartTimeout = () => {
+		clearTimeout(timeoutId);
+		timeoutId = setTimeout(() => controller.abort(), timeout);
+	};
 	const onExternalAbort = () => controller.abort();
 	signal?.addEventListener("abort", onExternalAbort, { once: true });
 
@@ -217,6 +224,7 @@ export async function downloadArchive(
 				if (done) {
 					break;
 				}
+				restartTimeout();
 
 				const canContinue = fileStream.write(Buffer.from(value));
 				bytesDownloaded += value.length;
@@ -282,7 +290,7 @@ export async function downloadArchive(
 			if (signal?.aborted) {
 				throw new CancellationError();
 			}
-			throw new NetworkError(`Download timed out after ${timeout}ms`, { cause: error });
+			throw new NetworkError(`Download timed out: no data received for ${timeout}ms`, { cause: error });
 		}
 		throw error;
 	} finally {

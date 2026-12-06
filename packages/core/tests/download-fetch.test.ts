@@ -8,6 +8,36 @@ import { downloadArchive } from "../src/github/download.js";
 const fetchMock = vi.fn<typeof fetch>();
 vi.stubGlobal("fetch", fetchMock);
 
+/** Bytes that start like a ZIP archive. */
+const ZIP_BYTES = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0]);
+
+/**
+ * A fetch that sends `chunks` with `intervalMs` between them, then ends, or stalls when `stall` is set.
+ * Like the global fetch, the body errors with an AbortError when the request signal aborts.
+ */
+function slowBodyFetch(chunks: Uint8Array[], intervalMs: number, stall = false): void {
+	fetchMock.mockImplementation(async (_url, init) => {
+		const signal = init?.signal ?? undefined;
+		let sent = 0;
+		const body = new ReadableStream<Uint8Array>({
+			start(controller) {
+				signal?.addEventListener("abort", () => controller.error(new DOMException("aborted", "AbortError")));
+			},
+			async pull(controller) {
+				if (sent === chunks.length) {
+					if (!stall) {
+						controller.close();
+					}
+					return new Promise<void>(() => undefined);
+				}
+				await new Promise((resolve) => setTimeout(resolve, intervalMs));
+				controller.enqueue(chunks[sent++]);
+			},
+		});
+		return new Response(body, { status: 200 });
+	});
+}
+
 describe("downloadArchive connection faults", () => {
 	let downloadDir: string;
 
@@ -57,4 +87,40 @@ describe("downloadArchive connection faults", () => {
 		expect((error as NetworkError).cause).toBe(reset);
 		expect(fs.readdirSync(downloadDir)).toEqual([]);
 	});
+});
+
+describe("downloadArchive timeout", () => {
+	let downloadDir: string;
+
+	beforeEach(() => {
+		vi.resetAllMocks();
+		downloadDir = fs.mkdtempSync(path.join(os.tmpdir(), "qw-download-timeout-"));
+	});
+
+	afterEach(() => {
+		fs.rmSync(downloadDir, { recursive: true, force: true });
+	});
+
+	it("does not time out a slow body that keeps sending data", async () => {
+		slowBodyFetch(
+			Array.from({ length: 6 }, () => ZIP_BYTES),
+			30,
+		);
+
+		const archivePath = await downloadArchive("https://example.com/ext.zip", { downloadDir, timeout: 100 });
+
+		expect(fs.statSync(archivePath).size).toBe(6 * ZIP_BYTES.length);
+	}, 2000);
+
+	it("times out a body that stops sending data", async () => {
+		slowBodyFetch([ZIP_BYTES], 10, true);
+
+		const error = await downloadArchive("https://example.com/ext.zip", { downloadDir, timeout: 100 }).catch(
+			(e: unknown) => e,
+		);
+
+		expect(error).toBeInstanceOf(NetworkError);
+		expect((error as NetworkError).message).toContain("100ms");
+		expect(fs.readdirSync(downloadDir)).toEqual([]);
+	}, 2000);
 });
