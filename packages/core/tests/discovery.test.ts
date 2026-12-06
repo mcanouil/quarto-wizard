@@ -56,6 +56,12 @@ describe("discovery.ts", () => {
 			);
 		});
 
+		it("throws for a segment that starts with a dot, which discovery does not list", () => {
+			expect(() => getExtensionInstallPath(tempDir, { owner: null, name: ".demo" })).toThrow(/start with a dot/);
+			expect(() => getExtensionInstallPath(tempDir, { owner: ".acme", name: "demo" })).toThrow(ExtensionError);
+			expect(() => getExtensionInstallPath(tempDir, { owner: "acme", name: ".demo" })).toThrow(ExtensionError);
+		});
+
 		it("throws for a segment that does not name one folder", () => {
 			expect(() => getExtensionInstallPath(tempDir, { owner: null, name: ".." })).toThrow(ExtensionError);
 			expect(() => getExtensionInstallPath(tempDir, { owner: null, name: "." })).toThrow(ExtensionError);

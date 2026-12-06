@@ -376,10 +376,11 @@ export async function findInstalledExtension(
 }
 
 /**
- * Whether a segment of an extension ID names exactly one folder.
+ * Whether a segment of an extension ID names exactly one folder that discovery lists.
+ * A name that starts with a dot, `.` and `..` included, is a hidden folder that discovery skips.
  */
 function isFolderName(segment: string): boolean {
-	return segment !== "" && segment !== "." && segment !== ".." && !/[\\/]/.test(segment);
+	return segment !== "" && !segment.startsWith(".") && !/[\\/]/.test(segment);
 }
 
 /**
@@ -394,7 +395,7 @@ export function getExtensionInstallPath(projectDir: string, extensionId: Extensi
 	const { owner, name } = extensionId;
 	if (!isFolderName(name) || (owner && !isFolderName(owner))) {
 		throw new ExtensionError(
-			`Invalid extension "${formatExtensionId(extensionId)}": the owner and the name must each be one folder name.`,
+			`Invalid extension "${formatExtensionId(extensionId)}": the owner and the name must each be one folder name that does not start with a dot.`,
 		);
 	}
 	const extensionsDir = getExtensionsDir(projectDir);
