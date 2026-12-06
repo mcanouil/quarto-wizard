@@ -131,6 +131,35 @@ jobs:
         shell: bash
         run: npm ci
 
+      # `npm version` also takes a pre-release such as `4.0.0-rc.1`, the
+      # keywords `prerelease` and `premajor`, and a version lower than the
+      # current one. A pre-release here is the `type` input, which publishes a
+      # plain version number, so none of those is a release. A refused input
+      # costs nothing now. An accepted one fails at the Marketplace, after npm
+      # has published a version that cannot be taken back.
+      - name: Check the version input
+        if: ${{ steps.check_unreleased.outputs.UNRELEASED_FOUND == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! [[ "${BUMP_VERSION}" =~ ^(patch|minor|major|[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "::error::The version input must be patch, minor, major or MAJOR.MINOR.PATCH. Read: ${BUMP_VERSION}"
+            exit 1
+          fi
+          CURRENT=$(jq -r .version package.json)
+          if ! [[ "${CURRENT}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error file=package.json::The current version is not MAJOR.MINOR.PATCH. Read: ${CURRENT}"
+            exit 1
+          fi
+          case "${BUMP_VERSION}" in
+            patch | minor | major) exit 0 ;;
+          esac
+          if [ "${BUMP_VERSION}" = "${CURRENT}" ] ||
+            [ "$(printf '%s\n%s\n' "${CURRENT}" "${BUMP_VERSION}" | sort -V | head -n 1)" = "${BUMP_VERSION}" ]; then
+            echo "::error::The version input ${BUMP_VERSION} is not higher than the current version ${CURRENT}."
+            exit 1
+          fi
+
       - name: Bump the version
         id: bump
         if: ${{ steps.check_unreleased.outputs.UNRELEASED_FOUND == 'true' }}
