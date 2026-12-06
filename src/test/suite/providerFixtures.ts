@@ -1,3 +1,4 @@
+import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { invalidateInstalledExtensionsCache } from "../../utils/installedExtensionsCache";
@@ -83,4 +84,70 @@ export function hoverText(hover: vscode.Hover | null): string {
 		return "";
 	}
 	return hover.contents.map((content) => (typeof content === "string" ? content : content.value)).join("\n");
+}
+
+/**
+ * Write a file that a test opens and the caller removes.
+ *
+ * @param directory - The folder to write in.
+ * @param name - The file name, which gets a random prefix so two tests never share a file.
+ * @param text - The content.
+ */
+export function writeTempFile(directory: string, name: string, text: string): vscode.Uri {
+	fs.mkdirSync(directory, { recursive: true });
+	const file = path.join(directory, `tmp-${Math.random().toString(36).slice(2, 10)}-${name}`);
+	fs.writeFileSync(file, text);
+	return vscode.Uri.file(file);
+}
+
+/** The folder that holds the provider fixtures. */
+export const PROVIDER_FIXTURES = FIXTURES;
+
+/**
+ * Wait until the diagnostics of every document satisfy a check.
+ * Rejects after `timeoutMs` with the diagnostics that were found.
+ *
+ * @param uris - The documents to watch.
+ * @param check - Whether the diagnostics of one document are the expected ones.
+ * @param timeoutMs - How long to wait.
+ */
+export async function diagnosticsSettle(
+	uris: readonly vscode.Uri[],
+	check: (diagnostics: readonly vscode.Diagnostic[]) => boolean = (diagnostics) => diagnostics.length > 0,
+	timeoutMs = 5000,
+): Promise<void> {
+	const settled = () => uris.every((uri) => check(vscode.languages.getDiagnostics(uri)));
+	if (settled()) {
+		return;
+	}
+	await new Promise<void>((resolve, reject) => {
+		const listener = vscode.languages.onDidChangeDiagnostics(() => {
+			if (settled()) {
+				clearTimeout(timer);
+				listener.dispose();
+				resolve();
+			}
+		});
+		const timer = setTimeout(() => {
+			listener.dispose();
+			const found = uris.map((uri) => `${uri.fsPath}: ${vscode.languages.getDiagnostics(uri).length}`).join("; ");
+			reject(new Error(`The diagnostics did not settle in ${timeoutMs} ms (${found}).`));
+		}, timeoutMs);
+	});
+}
+
+/**
+ * Replace the whole text of a document in the editor, without saving it.
+ *
+ * @param document - The document to change.
+ * @param text - The new text.
+ */
+export async function replaceText(document: vscode.TextDocument, text: string): Promise<void> {
+	const edit = new vscode.WorkspaceEdit();
+	edit.replace(
+		document.uri,
+		new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length)),
+		text,
+	);
+	await vscode.workspace.applyEdit(edit);
 }

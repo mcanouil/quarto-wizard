@@ -7,7 +7,11 @@ import {
 	extractBareWords,
 	extractBlocks,
 } from "../../utils/inlineAttributeText";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
 import * as vscode from "vscode";
+import { diagnosticsSettle, replaceText } from "./providerFixtures";
 import { isRequiredPresent } from "../../utils/fieldLookup";
 import {
 	InlineAttributeDiagnosticsProvider,
@@ -18,6 +22,7 @@ import { type CellOptionSchemas, mergeCellSchemas } from "../../providers/cellOp
 import { type ExtensionDeclarations, combineDeclarations } from "../../providers/attributeDeclarations";
 import { getDocumentFencedBlocks } from "../../utils/documentScan";
 import type { ExtensionAttributeSchema } from "../../providers/elementAttributeCompletionProvider";
+import { SchemaCache as RealSchemaCache } from "@quarto-wizard/schema";
 import type { FieldDescriptor, SchemaCache, ShortcodeSchema } from "@quarto-wizard/schema";
 
 function cellOptions(
@@ -1723,5 +1728,47 @@ suite("Inline Attribute Diagnostics", () => {
 				]);
 			});
 		});
+	});
+});
+
+suite("Inline Attribute Diagnostics Provider many documents", () => {
+	const invalid = '[text]{.cls key = "value"}\n';
+	const valid = "[text]{.cls}\n";
+	let directory: string;
+	let provider: InlineAttributeDiagnosticsProvider | undefined;
+
+	setup(() => {
+		directory = fs.mkdtempSync(path.join(os.tmpdir(), "qw-inline-"));
+		provider = undefined;
+	});
+
+	teardown(() => {
+		provider?.dispose();
+		fs.rmSync(directory, { recursive: true, force: true });
+	});
+
+	let counter = 0;
+	function qmd(text: string): vscode.Uri {
+		const file = path.join(directory, `doc-${counter++}.qmd`);
+		fs.writeFileSync(file, text);
+		return vscode.Uri.file(file);
+	}
+
+	test("Keeps the findings of every document that a sweep covers", async () => {
+		const first = qmd(invalid);
+		const second = qmd(invalid);
+		await vscode.workspace.openTextDocument(first);
+		await vscode.workspace.openTextDocument(second);
+		provider = new InlineAttributeDiagnosticsProvider(new RealSchemaCache());
+		await diagnosticsSettle([first, second]);
+	});
+
+	test("Validates two documents edited within one debounce window", async () => {
+		const first = await vscode.workspace.openTextDocument(qmd(valid));
+		const second = await vscode.workspace.openTextDocument(qmd(valid));
+		provider = new InlineAttributeDiagnosticsProvider(new RealSchemaCache());
+		await replaceText(first, invalid);
+		await replaceText(second, invalid);
+		await diagnosticsSettle([first.uri, second.uri]);
 	});
 });

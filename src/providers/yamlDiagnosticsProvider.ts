@@ -7,7 +7,7 @@ import type { AnnotatedYaml, YamlPathSegment } from "../utils/yamlAnnotated";
 import type { TextRange } from "../utils/yamlPosition";
 import { logMessage } from "../utils/log";
 import { findFieldDescriptor, isRequiredPresent } from "../utils/fieldLookup";
-import { debounce } from "../utils/debounce";
+import { KeyedDebounce, ValidationVersions } from "../utils/keyedDebounce";
 import { getWorkspaceSchemaIndex } from "../utils/workspaceSchemaIndex";
 import { findOwningProjectRoot } from "../utils/projectRootsRegistry";
 import { isRelevantYaml } from "../utils/metadataFilesRegistry";
@@ -141,13 +141,13 @@ export class DiagnosticRanges {
 export class YamlDiagnosticsProvider implements vscode.Disposable {
 	private diagnosticCollection: vscode.DiagnosticCollection;
 	private disposables: vscode.Disposable[] = [];
-	private debouncedValidate: ReturnType<typeof debounce>;
-	private validationVersion = 0;
+	private readonly debouncedValidate: KeyedDebounce<vscode.TextDocument>;
+	private readonly versions = new ValidationVersions();
 
 	constructor(private schemaCache: SchemaCache) {
 		this.diagnosticCollection = vscode.languages.createDiagnosticCollection("quarto-schema");
 
-		this.debouncedValidate = debounce((document: vscode.TextDocument) => {
+		this.debouncedValidate = new KeyedDebounce((document: vscode.TextDocument) => {
 			this.validateDocument(document);
 		}, 500);
 
@@ -164,7 +164,7 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 		this.disposables.push(
 			vscode.workspace.onDidChangeTextDocument((event) => {
 				if (this.isRelevantDocument(event.document)) {
-					this.debouncedValidate(event.document);
+					this.debouncedValidate.call(event.document.uri.toString(), event.document);
 				}
 			}),
 		);
@@ -172,6 +172,8 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 		// Clear diagnostics when a document is closed.
 		this.disposables.push(
 			vscode.workspace.onDidCloseTextDocument((document) => {
+				this.debouncedValidate.forget(document.uri.toString());
+				this.versions.forget(document.uri.toString());
 				this.diagnosticCollection.delete(document.uri);
 			}),
 		);
@@ -186,6 +188,7 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 
 	dispose(): void {
 		this.debouncedValidate.cancel();
+		this.versions.clear();
 		this.diagnosticCollection.dispose();
 		for (const disposable of this.disposables) {
 			disposable.dispose();
@@ -213,7 +216,8 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 			return;
 		}
 
-		const version = ++this.validationVersion;
+		const key = document.uri.toString();
+		const version = this.versions.begin(key);
 		const projectDir = await findOwningProjectRoot(document.uri);
 		if (!projectDir) {
 			this.setDiagnostics(document, []);
@@ -239,7 +243,7 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 		}
 
 		// A newer validation was started while we awaited; discard this result.
-		if (version !== this.validationVersion) {
+		if (!this.versions.isLatest(key, version)) {
 			return;
 		}
 

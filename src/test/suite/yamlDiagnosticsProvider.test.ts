@@ -2,7 +2,16 @@ import * as assert from "assert";
 import * as vscode from "vscode";
 import { SchemaCache } from "@quarto-wizard/schema";
 import { YamlDiagnosticsProvider } from "../../providers/yamlDiagnosticsProvider";
-import { openProviderFixture, releaseProviderProject, useProviderProject } from "./providerFixtures";
+import * as fs from "node:fs";
+import {
+	diagnosticsSettle,
+	openProviderFixture,
+	PROVIDER_FIXTURES,
+	releaseProviderProject,
+	replaceText,
+	useProviderProject,
+	writeTempFile,
+} from "./providerFixtures";
 
 suite("YAML Diagnostics Provider", () => {
 	let provider: YamlDiagnosticsProvider;
@@ -61,5 +70,48 @@ suite("YAML Diagnostics Provider", () => {
 
 	test("Reports nothing when the document has no optionsKey block", async () => {
 		assert.deepStrictEqual(await findingsOf("diagnostics-options-key-absent.qmd"), []);
+	});
+
+	suite("many documents", () => {
+		const invalid = "---\nrevealjs-plugin:\n  mode: other\n---\n";
+		const valid = "---\ntitle: Plain\n---\n";
+		let files: vscode.Uri[];
+
+		setup(() => {
+			files = [];
+		});
+
+		teardown(() => {
+			for (const file of files) {
+				fs.rmSync(file.fsPath, { force: true });
+			}
+		});
+
+		function temp(text: string): vscode.Uri {
+			const file = writeTempFile(PROVIDER_FIXTURES, "many.qmd", text);
+			files.push(file);
+			return file;
+		}
+
+		test("Keeps the findings of every document that a sweep covers", async () => {
+			const first = temp(invalid);
+			const second = temp(invalid);
+			await vscode.workspace.openTextDocument(first);
+			await vscode.workspace.openTextDocument(second);
+			const swept = new YamlDiagnosticsProvider(new SchemaCache());
+			try {
+				await diagnosticsSettle([first, second]);
+			} finally {
+				swept.dispose();
+			}
+		});
+
+		test("Validates two documents edited within one debounce window", async () => {
+			const first = await vscode.workspace.openTextDocument(temp(valid));
+			const second = await vscode.workspace.openTextDocument(temp(valid));
+			await replaceText(first, invalid);
+			await replaceText(second, invalid);
+			await diagnosticsSettle([first.uri, second.uri]);
+		});
 	});
 });

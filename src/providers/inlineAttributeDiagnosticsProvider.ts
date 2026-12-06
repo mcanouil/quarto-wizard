@@ -33,7 +33,7 @@ import type { FencedBlock } from "../utils/yamlPosition";
 import { getDocumentFencedBlocks } from "../utils/documentScan";
 import { logMessage } from "../utils/log";
 import { findFieldDescriptor, isRequiredPresent, isWrittenAs, replaceWithOf } from "../utils/fieldLookup";
-import { debounce } from "../utils/debounce";
+import { KeyedDebounce, ValidationVersions } from "../utils/keyedDebounce";
 
 // ---------------------------------------------------------------------------
 // Inline value validation (pure, no VS Code dependency)
@@ -317,15 +317,15 @@ function toVsSeverity(severity: InlineValidationSeverity): vscode.DiagnosticSeve
 export class InlineAttributeDiagnosticsProvider implements vscode.Disposable {
 	private diagnosticCollection: vscode.DiagnosticCollection;
 	private disposables: vscode.Disposable[] = [];
-	private debouncedValidate: ReturnType<typeof debounce>;
+	private readonly debouncedValidate: KeyedDebounce<vscode.TextDocument>;
 	private schemaCache: SchemaCache;
-	private validationVersion = 0;
+	private readonly versions = new ValidationVersions();
 
 	constructor(schemaCache: SchemaCache) {
 		this.schemaCache = schemaCache;
 		this.diagnosticCollection = vscode.languages.createDiagnosticCollection("quarto-inline-attributes");
 
-		this.debouncedValidate = debounce((document: vscode.TextDocument) => {
+		this.debouncedValidate = new KeyedDebounce((document: vscode.TextDocument) => {
 			this.validateDocument(document);
 		}, 500);
 
@@ -342,7 +342,7 @@ export class InlineAttributeDiagnosticsProvider implements vscode.Disposable {
 		this.disposables.push(
 			vscode.workspace.onDidChangeTextDocument((event) => {
 				if (this.isRelevantDocument(event.document)) {
-					this.debouncedValidate(event.document);
+					this.debouncedValidate.call(event.document.uri.toString(), event.document);
 				}
 			}),
 		);
@@ -350,6 +350,8 @@ export class InlineAttributeDiagnosticsProvider implements vscode.Disposable {
 		// Clear diagnostics when a document is closed.
 		this.disposables.push(
 			vscode.workspace.onDidCloseTextDocument((document) => {
+				this.debouncedValidate.forget(document.uri.toString());
+				this.versions.forget(document.uri.toString());
 				this.diagnosticCollection.delete(document.uri);
 			}),
 		);
@@ -377,6 +379,7 @@ export class InlineAttributeDiagnosticsProvider implements vscode.Disposable {
 
 	dispose(): void {
 		this.debouncedValidate.cancel();
+		this.versions.clear();
 		this.diagnosticCollection.dispose();
 		for (const disposable of this.disposables) {
 			disposable.dispose();
@@ -392,7 +395,8 @@ export class InlineAttributeDiagnosticsProvider implements vscode.Disposable {
 			return;
 		}
 
-		const version = ++this.validationVersion;
+		const key = document.uri.toString();
+		const version = this.versions.begin(key);
 		const text = document.getText();
 		const codeBlockRanges = getDocumentFencedBlocks(document, text);
 		const blocks = extractBlocks(text, codeBlockRanges);
@@ -438,7 +442,7 @@ export class InlineAttributeDiagnosticsProvider implements vscode.Disposable {
 			]);
 
 			// A newer validation was started while we awaited; discard this result.
-			if (version !== this.validationVersion) {
+			if (!this.versions.isLatest(key, version)) {
 				return;
 			}
 
