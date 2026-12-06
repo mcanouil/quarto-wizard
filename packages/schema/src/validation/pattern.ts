@@ -3,42 +3,93 @@
  * @description Compiles and runs the `pattern` and `propertyNames` keywords.
  *
  * A schema pattern accepts the subset of JavaScript regular expressions that
- * the Lua reference validator (`schema.lua`, `_compile_pattern`) can compile:
- * single characters, character classes and `.`, each with an optional greedy
- * `*`, `+` or `?`, groups without a quantifier, alternation, and `^` and `$`
- * at the ends. A pattern outside the subset is refused with the reason that
- * the Lua validator gives.
+ * the Lua reference validator (`schema.lua`, `_compile_pattern`) can compile,
+ * as the "Pattern syntax" section of the schema specification lists it. A
+ * pattern outside the subset is refused with the reason that the Lua validator
+ * gives.
  *
- * Alternation expands into at most 64 branches, as in Lua, and each branch is
- * a sequence of quantified characters. A match runs as a set of positions in
- * that sequence, so it takes time in proportion to the length of the value
- * times the length of the pattern, and never backtracks.
+ * The parser follows the Lua compiler step by step. Each branch carries the
+ * Lua pattern that the Lua compiler writes for it, so that the 64-branch limit
+ * counts the same branches, and a list of steps that this module matches.
+ * Each step matches one character, or is a word boundary. A match runs as a
+ * set of positions in the steps, so it takes time in proportion to the length
+ * of the value times the length of the pattern, and never backtracks.
  *
  * @module validation
  */
 
-/** Most branches that alternation may expand into, as in the Lua validator. */
+/** Most branches that a pattern may expand into, as in the Lua validator. */
 const MAX_PATTERN_BRANCHES = 64;
 
-/** Escapes outside a class that the Lua validator maps to a class. */
-const SHORTHAND_OUTSIDE = new Set(["d", "D", "w", "W", "s", "S"]);
+/** Highest count of a counted quantifier, as in the Lua validator. */
+const MAX_PATTERN_REPEAT = 100;
 
-/** Escapes inside a class that the Lua validator maps. `\W` has no Lua form there. */
-const SHORTHAND_INSIDE = new Set(["d", "D", "w", "s", "S"]);
+/** Lua forms of the shorthand classes outside a character class. */
+const ESCAPE_OUTSIDE: Readonly<Record<string, string>> = { d: "[0-9]", w: "[A-Za-z0-9_]", s: "[ \t\n\r\f\v]" };
+
+/** The members that each negated shorthand class excludes, in Lua. */
+const NEGATED_OUTSIDE: Readonly<Record<string, string>> = { D: "0-9", W: "A-Za-z0-9_", S: " \t\n\r\f\v" };
+
+/** Lua forms of the shorthand classes inside a character class. `\W` has none. */
+const ESCAPE_INSIDE: Readonly<Record<string, string>> = {
+	d: "0-9",
+	D: "%D",
+	w: "A-Za-z0-9_",
+	s: " \t\n\r\f\v",
+	S: "%S",
+};
+
+/**
+ * JavaScript sources of the shorthand classes, limited to ASCII as in the Lua
+ * validator, where `\s` is not a Unicode space class.
+ */
+const SHORTHAND_SOURCE: Readonly<Record<string, string>> = {
+	d: "0-9",
+	D: "\\D",
+	w: "A-Za-z0-9_",
+	W: "\\W",
+	s: " \\t\\n\\r\\f\\v",
+	S: "\\S",
+};
 
 /** Control escapes with a Lua equivalent. */
-const CONTROL_ESCAPES = new Set(["n", "t", "r", "f", "v"]);
+const CONTROL_ESCAPES: Readonly<Record<string, string>> = { n: "\n", t: "\t", r: "\r", f: "\f", v: "\v" };
 
-interface Step {
-	/** Matches one UTF-16 code unit. */
-	readonly matches: RegExp;
-	/** Whether the step may be skipped. */
-	readonly optional: boolean;
-	/** Whether the step may repeat. */
-	readonly repeats: boolean;
+/** Characters that Lua reads as magic outside a character class. */
+const LUA_MAGIC = "^$()%.[]*+-?";
+
+/** The Lua item of `.`, which matches any character except a line break. */
+const DOT = "[^\n\r]";
+
+const UTF8_CONTINUATION = "\x80-\xbf";
+
+type Step =
+	| { readonly kind: "character"; readonly matches: RegExp; readonly optional: boolean; readonly repeats: boolean }
+	| { readonly kind: "boundary"; readonly wordAfter: boolean };
+
+interface Branch {
+	/** The Lua pattern of the branch, which tells two branches apart. */
+	readonly key: string;
+	readonly steps: readonly Step[];
 }
 
-type Branch = readonly Step[];
+/** One Lua item that matches one character, with the JavaScript source of the same character set. */
+interface ItemAtom {
+	readonly item: string;
+	readonly source: string;
+	/** The Lua sequence of one whole character, for a negated class. */
+	readonly sequence?: string;
+}
+
+/** A group or a character of two or more bytes. */
+interface BranchesAtom {
+	readonly branches: readonly Branch[];
+	/** The Lua item and source of an unbounded run of a two-byte character. */
+	readonly run?: { readonly item: string; readonly source: string };
+	readonly label?: string;
+}
+
+type Atom = ItemAtom | BranchesAtom;
 
 /**
  * A compiled schema pattern.
@@ -64,22 +115,69 @@ function refuse(reason: string): never {
 	throw new Refusal(reason);
 }
 
-function isAlphanumeric(char: string): boolean {
-	return /^[A-Za-z0-9]$/.test(char);
+const BRANCH_LIMIT = `alternation expands past ${MAX_PATTERN_BRANCHES} branches`;
+
+function escapeLiteral(char: string): string {
+	return LUA_MAGIC.includes(char) ? `%${char}` : char;
 }
 
-function addBranch(branches: Branch[], branch: Branch): void {
-	if (branches.length >= MAX_PATTERN_BRANCHES) {
-		refuse(`alternation expands past ${MAX_PATTERN_BRANCHES} branches`);
+function escapeSource(char: string): string {
+	return char.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&");
+}
+
+function utf8Length(char: string): number {
+	const point = char.codePointAt(0) ?? 0;
+	return point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
+}
+
+/** A step that matches one character of a JavaScript character set. */
+function character(source: string, optional = false, repeats = false): Step {
+	let matches: RegExp;
+	try {
+		matches = new RegExp(`^(?:${source})$`);
+	} catch {
+		// The Lua validator compiles a range such as `[z-a]`, and it matches nothing.
+		matches = /(?!)/;
 	}
-	branches.push(branch);
+	return { kind: "character", matches, optional, repeats };
 }
 
-function cross(prefixes: Branch[], continuations: Branch[]): Branch[] {
+function cross(prefixes: readonly Branch[], continuations: readonly Branch[]): Branch[] {
 	const out: Branch[] = [];
 	for (const prefix of prefixes) {
 		for (const continuation of continuations) {
-			addBranch(out, [...prefix, ...continuation]);
+			if (out.length >= MAX_PATTERN_BRANCHES) {
+				refuse(BRANCH_LIMIT);
+			}
+			out.push({ key: prefix.key + continuation.key, steps: [...prefix.steps, ...continuation.steps] });
+		}
+	}
+	return out;
+}
+
+/** Write out each count from `min` to `max` of a repeated atom, without duplicates. */
+function repeatBranches(branches: readonly Branch[], min: number, max: number): Branch[] {
+	const out: Branch[] = [];
+	const seen = new Set<string>();
+	const add = (list: readonly Branch[]): void => {
+		for (const branch of list) {
+			if (!seen.has(branch.key)) {
+				if (out.length >= MAX_PATTERN_BRANCHES) {
+					refuse(BRANCH_LIMIT);
+				}
+				seen.add(branch.key);
+				out.push(branch);
+			}
+		}
+	};
+	let current: Branch[] = [{ key: "", steps: [] }];
+	if (min === 0) {
+		add(current);
+	}
+	for (let count = 1; count <= max; count++) {
+		current = cross(current, branches);
+		if (count >= min) {
+			add(current);
 		}
 	}
 	return out;
@@ -113,7 +211,10 @@ class PatternParser {
 		let alternates = false;
 		for (;;) {
 			for (const branch of this.parseSequence(depth)) {
-				addBranch(all, branch);
+				if (all.length >= MAX_PATTERN_BRANCHES) {
+					refuse(BRANCH_LIMIT);
+				}
+				all.push(branch);
 			}
 			if (this.char() !== "|") {
 				break;
@@ -128,7 +229,7 @@ class PatternParser {
 	}
 
 	private parseSequence(depth: number): Branch[] {
-		let branches: Branch[] = [[]];
+		let branches: Branch[] = [{ key: "", steps: [] }];
 		let first = true;
 		while (this.position < this.source.length) {
 			const char = this.char();
@@ -141,85 +242,236 @@ class PatternParser {
 		return branches;
 	}
 
-	private parseQuantifier(atom: string): Branch[] {
-		const char = this.char();
-		if (char !== "*" && char !== "+" && char !== "?") {
-			return [[step(atom, false, false)]];
-		}
-		if (this.char(1) === "?") {
-			refuse(`unsupported non-greedy quantifier "${char}?"`);
-		}
-		this.position += 1;
-		if (char === "+") {
-			return [[step(atom, false, false), step(atom, true, true)]];
-		}
-		return [[step(atom, true, char === "*")]];
-	}
-
 	/**
-	 * Read the escape at the current position, refusing the escapes that the
-	 * Lua validator has no form for.
+	 * Read a quantifier: `*`, `+`, `?`, `{n}`, `{n,}` or `{n,m}`, with an
+	 * optional lazy `?`, which never changes whether a value matches.
 	 *
-	 * @param shorthands - The shorthand classes, such as `\\d`, allowed here.
+	 * @returns The fewest and most repetitions, with `max` undefined for no
+	 *   bound, or undefined when no quantifier follows.
 	 */
-	private readEscape(shorthands: ReadonlySet<string>): string {
-		const next = this.char(1);
-		if (next === "") {
-			refuse("trailing backslash");
+	private parseQuantifier(): { min: number; max: number | undefined } | undefined {
+		const char = this.char();
+		let min: number;
+		let max: number | undefined;
+		if (char === "*") {
+			[min, max] = [0, undefined];
+			this.position += 1;
+		} else if (char === "+") {
+			[min, max] = [1, undefined];
+			this.position += 1;
+		} else if (char === "?") {
+			[min, max] = [0, 1];
+			this.position += 1;
+		} else if (char === "{") {
+			const counted = /^\{(\d+)(,?)(\d*)\}/.exec(this.source.slice(this.position));
+			if (!counted) {
+				return undefined;
+			}
+			const [whole, low, comma, high] = counted;
+			min = Number(low);
+			max = comma === "" ? min : high !== "" ? Number(high) : undefined;
+			if (max !== undefined && max < min) {
+				refuse(`counted quantifier "{${low},${high}}" is out of order`);
+			}
+			if ((max ?? min) > MAX_PATTERN_REPEAT) {
+				refuse(`counted quantifier above ${MAX_PATTERN_REPEAT}`);
+			}
+			this.position += whole.length;
+		} else {
+			return undefined;
 		}
-		if (next === "W" && !shorthands.has(next)) {
-			refuse('unsupported "\\W" inside a character class');
+		if (this.char() === "?") {
+			this.position += 1;
 		}
-		if (/^[1-9]$/.test(next)) {
-			refuse(`unsupported backreference "\\${next}"`);
-		}
-		if (!shorthands.has(next) && !CONTROL_ESCAPES.has(next) && isAlphanumeric(next)) {
-			refuse(`unsupported escape "\\${next}"`);
-		}
-		this.position += 2;
-		return `\\${next}`;
+		return { min, max };
 	}
 
-	private parseClass(): string {
-		let out = "[";
+	private quantify(atom: Atom): readonly Branch[] {
+		const quantifier = this.parseQuantifier();
+		if ("item" in atom) {
+			const one: Branch = { key: atom.sequence ?? atom.item, steps: [character(atom.source)] };
+			if (quantifier === undefined) {
+				return [one];
+			}
+			const { min, max } = quantifier;
+			const run: Branch = { key: `${atom.item}*`, steps: [character(atom.source, true, true)] };
+			if (atom.sequence !== undefined) {
+				return max === undefined ? cross(repeatBranches([one], min, min), [run]) : repeatBranches([one], min, max);
+			}
+			if (max === undefined) {
+				if (min === 0) {
+					return [run];
+				}
+				const steps = [...Array.from({ length: min }, () => character(atom.source)), run.steps[0]];
+				return [{ key: `${atom.item.repeat(min - 1)}${atom.item}+`, steps }];
+			}
+			if (min === 0 && max === 1) {
+				return [{ key: `${atom.item}?`, steps: [character(atom.source, true)] }];
+			}
+			// One branch per count, as the Lua validator writes them.
+			return repeatBranches([one], min, max);
+		}
+		if (quantifier === undefined) {
+			return atom.branches;
+		}
+		const { min, max } = quantifier;
+		if (max !== undefined) {
+			return repeatBranches(atom.branches, min, max);
+		}
+		if (!atom.run) {
+			refuse(`unsupported unbounded quantifier applied to ${atom.label ?? "a group"}`);
+		}
+		const run: Branch = { key: `${atom.run.item}*`, steps: [character(atom.run.source, true, true)] };
+		return cross(repeatBranches(atom.branches, min, min), [run]);
+	}
+
+	/** Read one literal character, which may take more than one UTF-16 code unit. */
+	private parseLiteral(): readonly Branch[] {
+		const char = String.fromCodePoint(this.source.codePointAt(this.position) ?? 0);
+		this.position += char.length;
+		const size = utf8Length(char);
+		const source = escapeSource(char);
+		if (size === 1) {
+			return this.quantify({ item: escapeLiteral(char), source });
+		}
+		return this.quantify({
+			branches: [{ key: char, steps: [character(source)] }],
+			run: size === 2 ? { item: `[${char}]`, source } : undefined,
+			label: "a non-ASCII character of three or more bytes",
+		});
+	}
+
+	private parseClass(): ItemAtom {
+		let item = "[";
+		let source = "[";
+		let negated = false;
+		let negatedShorthand = false;
 		this.position += 1;
 		if (this.char() === "^") {
-			out += "^";
+			item += "^";
+			source += "^";
+			negated = true;
 			this.position += 1;
 		}
 		if (this.char() === "]") {
-			out += "\\]";
+			item += "%]";
+			source += "\\]";
 			this.position += 1;
 		}
+		// JavaScript reads a hyphen beside a shorthand class, as in `[\w-.]`, as a literal.
+		let afterShorthand = false;
 		while (this.position < this.source.length) {
 			const char = this.char();
+			const next = this.char(1);
+			const literalHyphen =
+				char === "-" && (afterShorthand || (next === "\\" && Object.hasOwn(ESCAPE_INSIDE, this.char(2))));
+			afterShorthand = false;
 			if (char === "]") {
 				this.position += 1;
-				return out + "]";
+				if (negatedShorthand && !negated) {
+					refuse('unsupported "\\D" or "\\S" inside a character class');
+				}
+				const sequence =
+					negated && !negatedShorthand ? `${item}${UTF8_CONTINUATION}][${UTF8_CONTINUATION}]*` : undefined;
+				return { item: `${item}]`, source: `${source}]`, sequence };
 			}
-			if (char === "\\") {
-				out += this.readEscape(SHORTHAND_INSIDE);
+			if (char.charCodeAt(0) >= 0x80 || (char === "\\" && next !== "" && next.charCodeAt(0) >= 0x80)) {
+				refuse("unsupported non-ASCII character inside a character class");
+			}
+			if (literalHyphen) {
+				item += "%-";
+				source += "\\-";
+				this.position += 1;
+			} else if (char === "\\") {
+				if (next === "") {
+					refuse("trailing backslash");
+				}
+				if (next === "W") {
+					refuse('unsupported "\\W" inside a character class');
+				}
+				if (Object.hasOwn(ESCAPE_INSIDE, next)) {
+					afterShorthand = true;
+					negatedShorthand ||= next === "D" || next === "S";
+					item += ESCAPE_INSIDE[next];
+					source += SHORTHAND_SOURCE[next];
+					this.position += 2;
+					continue;
+				} else if (/^[1-9]$/.test(next)) {
+					refuse(`unsupported backreference "\\${next}"`);
+				} else if (Object.hasOwn(CONTROL_ESCAPES, next)) {
+					item += CONTROL_ESCAPES[next];
+				} else if (/^[A-Za-z0-9]$/.test(next)) {
+					refuse(`unsupported escape "\\${next}"`);
+				} else {
+					item += `%${next}`;
+				}
+				source += `\\${next}`;
+				this.position += 2;
 			} else {
-				out += char;
+				item += char === "%" ? "%%" : char;
+				source += char;
 				this.position += 1;
 			}
 		}
 		refuse("unterminated character class");
 	}
 
-	private parseAtom(depth: number, atSequenceStart: boolean): Branch[] {
+	private parseEscape(): readonly Branch[] {
+		const next = this.char(1);
+		if (next === "") {
+			refuse("trailing backslash");
+		}
+		if (/^[1-9]$/.test(next)) {
+			refuse(`unsupported backreference "\\${next}"`);
+		}
+		this.position += 2;
+		if (next === "b") {
+			// A word boundary takes no quantifier, so one that follows has nothing to repeat.
+			return [
+				{ key: "%f[A-Za-z0-9_]", steps: [{ kind: "boundary", wordAfter: true }] },
+				{ key: "%f[^A-Za-z0-9_]", steps: [{ kind: "boundary", wordAfter: false }] },
+			];
+		}
+		if (Object.hasOwn(NEGATED_OUTSIDE, next)) {
+			const body = `[^${NEGATED_OUTSIDE[next]}`;
+			return this.quantify({
+				item: `${body}]`,
+				source: `[^${SHORTHAND_SOURCE[next.toLowerCase()]}]`,
+				sequence: `${body}${UTF8_CONTINUATION}][${UTF8_CONTINUATION}]*`,
+			});
+		}
+		if (next.charCodeAt(0) >= 0x80) {
+			this.position -= 1;
+			return this.parseLiteral();
+		}
+		if (Object.hasOwn(ESCAPE_OUTSIDE, next)) {
+			return this.quantify({ item: ESCAPE_OUTSIDE[next], source: `[${SHORTHAND_SOURCE[next]}]` });
+		}
+		if (Object.hasOwn(CONTROL_ESCAPES, next)) {
+			return this.quantify({ item: CONTROL_ESCAPES[next], source: `\\${next}` });
+		}
+		if (/^[A-Za-z0-9]$/.test(next)) {
+			refuse(`unsupported escape "\\${next}"`);
+		}
+		return this.quantify({ item: escapeLiteral(next), source: escapeSource(next) });
+	}
+
+	private parseAtom(depth: number, atSequenceStart: boolean): readonly Branch[] {
 		const char = this.char();
 
 		if (char === "(") {
 			if (this.char(1) === "?") {
 				const marker = this.char(2);
-				if (marker === "=" || marker === "!" || marker === "<") {
+				const named = marker === "<" ? /^\(\?<[A-Za-z_$][A-Za-z0-9_$]*>/.exec(this.source.slice(this.position)) : null;
+				if (named) {
+					this.position += named[0].length;
+				} else if (marker === "=" || marker === "!" || marker === "<") {
 					refuse("unsupported lookahead or lookbehind");
-				}
-				if (marker !== ":") {
+				} else if (marker !== ":") {
 					refuse(`unsupported group modifier "(?${marker}"`);
+				} else {
+					this.position += 3;
 				}
-				this.position += 3;
 			} else {
 				this.position += 1;
 			}
@@ -228,19 +480,15 @@ class PatternParser {
 				refuse("unterminated group");
 			}
 			this.position += 1;
-			const quantifier = this.char();
-			if (quantifier === "*" || quantifier === "+" || quantifier === "?") {
-				refuse("unsupported quantifier applied to a group");
-			}
-			return branches;
+			return this.quantify({ branches });
 		}
 
 		if (char === "[") {
-			return this.parseQuantifier(this.parseClass());
+			return this.quantify(this.parseClass());
 		}
 
 		if (char === "\\") {
-			return this.parseQuantifier(this.readEscape(SHORTHAND_OUTSIDE));
+			return this.parseEscape();
 		}
 
 		if (char === "^") {
@@ -249,7 +497,7 @@ class PatternParser {
 			}
 			this.position += 1;
 			this.anchorStart = true;
-			return [[]];
+			return [{ key: "", steps: [] }];
 		}
 
 		if (char === "$") {
@@ -258,85 +506,88 @@ class PatternParser {
 			}
 			this.position += 1;
 			this.anchorEnd = true;
-			return [[]];
+			return [{ key: "", steps: [] }];
 		}
 
-		if (char === "{") {
-			refuse('unsupported counted quantifier "{n,m}"');
+		if (char === "{" && /^\{\d+,?\d*\}/.test(this.source.slice(this.position))) {
+			refuse('counted quantifier "{n,m}" with nothing to repeat');
 		}
 
 		if (char === "*" || char === "+" || char === "?") {
 			refuse(`quantifier "${char}" with nothing to repeat`);
 		}
 
-		this.position += 1;
-		return this.parseQuantifier(char === "." ? "." : char.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"));
+		if (char === ".") {
+			this.position += 1;
+			return this.quantify({
+				item: DOT,
+				source: "[^\\n\\r]",
+				sequence: `[^\n\r${UTF8_CONTINUATION}][${UTF8_CONTINUATION}]*`,
+			});
+		}
+
+		return this.parseLiteral();
 	}
 }
 
-function step(atom: string, optional: boolean, repeats: boolean): Step {
-	try {
-		return { matches: new RegExp(`^${atom}$`), optional, repeats };
-	} catch (error) {
-		refuse(error instanceof Error ? error.message : String(error));
-	}
+function isWordCharacter(char: string | undefined): boolean {
+	return char !== undefined && /^[A-Za-z0-9_]$/.test(char);
 }
 
-/** Add a position and every position reachable from it by skipping optional steps. */
-function addClosure(branch: Branch, start: number, states: Set<number>): void {
-	for (let index = start; !states.has(index); index++) {
+/**
+ * Add a position, and every position reachable from it by skipping optional
+ * steps or by passing a word boundary that holds at the offset.
+ */
+function addClosure(
+	steps: readonly Step[],
+	start: number,
+	chars: readonly string[],
+	offset: number,
+	states: Set<number>,
+): void {
+	for (let index = start; index <= steps.length && !states.has(index); index++) {
+		const step = steps[index];
+		if (step?.kind === "boundary") {
+			const before = isWordCharacter(chars[offset - 1]);
+			const after = isWordCharacter(chars[offset]);
+			if (after !== step.wordAfter || before === after) {
+				return;
+			}
+			continue;
+		}
 		states.add(index);
-		if (index >= branch.length || !branch[index].optional) {
+		if (step === undefined || !step.optional) {
 			return;
 		}
 	}
 }
 
-function branchMatches(branch: Branch, value: string, anchorStart: boolean, anchorEnd: boolean): boolean {
+function branchMatches(branch: Branch, chars: readonly string[], anchorStart: boolean, anchorEnd: boolean): boolean {
+	const { steps } = branch;
 	let states = new Set<number>();
-	addClosure(branch, 0, states);
+	addClosure(steps, 0, chars, 0, states);
 	for (let offset = 0; ; offset++) {
-		if (states.has(branch.length) && (!anchorEnd || offset === value.length)) {
+		if (states.has(steps.length) && (!anchorEnd || offset === chars.length)) {
 			return true;
 		}
-		if (offset === value.length) {
+		if (offset === chars.length) {
 			return false;
 		}
-		const unit = value.charAt(offset);
 		const next = new Set<number>();
 		for (const index of states) {
-			if (index < branch.length && branch[index].matches.test(unit)) {
-				if (branch[index].repeats) {
-					addClosure(branch, index, next);
+			const step = steps[index];
+			if (step?.kind === "character" && step.matches.test(chars[offset])) {
+				if (step.repeats) {
+					addClosure(steps, index, chars, offset + 1, next);
 				}
-				addClosure(branch, index + 1, next);
+				addClosure(steps, index + 1, chars, offset + 1, next);
 			}
 		}
 		if (!anchorStart) {
-			addClosure(branch, 0, next);
+			addClosure(steps, 0, chars, offset + 1, next);
 		}
 		states = next;
 	}
-}
-
-/**
- * Compile a schema pattern.
- *
- * @param source - The pattern as the schema writes it.
- * @param exact - Whether the pattern must match the whole value (`patternExact`).
- * @returns The compiled pattern, or the reason the Lua validator refuses it.
- */
-export function compileSchemaPattern(source: string, exact = false): SchemaPatternResult {
-	const key = `${exact ? "exact" : "free"}:${source}`;
-	let result = compiled.get(key);
-	if (result === undefined) {
-		result = compile(source, exact);
-		if (compiled.size >= MAX_COMPILED_PATTERNS) {
-			compiled.clear();
-		}
-		compiled.set(key, result);
-	}
-	return result;
 }
 
 /**
@@ -362,7 +613,30 @@ function compile(source: string, exact: boolean): SchemaPatternResult {
 	const anchorEnd = exact || parser.anchorEnd;
 	return {
 		pattern: {
-			test: (value) => branches.some((branch) => branchMatches(branch, value, anchorStart, anchorEnd)),
+			test: (value) => {
+				const chars = Array.from(value);
+				return branches.some((branch) => branchMatches(branch, chars, anchorStart, anchorEnd));
+			},
 		},
 	};
+}
+
+/**
+ * Compile a schema pattern.
+ *
+ * @param source - The pattern as the schema writes it.
+ * @param exact - Whether the pattern must match the whole value (`patternExact`).
+ * @returns The compiled pattern, or the reason the Lua validator refuses it.
+ */
+export function compileSchemaPattern(source: string, exact = false): SchemaPatternResult {
+	const key = `${exact ? "exact" : "free"}:${source}`;
+	let result = compiled.get(key);
+	if (result === undefined) {
+		result = compile(source, exact);
+		if (compiled.size >= MAX_COMPILED_PATTERNS) {
+			compiled.clear();
+		}
+		compiled.set(key, result);
+	}
+	return result;
 }

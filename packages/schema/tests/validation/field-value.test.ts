@@ -112,17 +112,17 @@ describe("validateFieldValue", () => {
 		const findings = validateFieldValue("name", `${"a".repeat(28)}!`, { type: "string", pattern: "^(a+)+$" });
 		expect(performance.now() - start).toBeLessThan(500);
 		expect(findings.map((finding) => finding.message)).toEqual([
-			'the schema declares a pattern that the validator cannot compile (unsupported quantifier applied to a group): "^(a+)+$".',
+			'the schema declares a pattern that the validator cannot compile (unsupported unbounded quantifier applied to a group): "^(a+)+$".',
 		]);
 	});
 
 	it("propertyNames: reports a pattern that the Lua validator cannot compile", () => {
-		expect(validateFieldValue("map", { a: 1 }, { type: "object", propertyNames: "a{2}" })).toEqual([
+		expect(validateFieldValue("map", { a: 1 }, { type: "object", propertyNames: "(?=a)" })).toEqual([
 			{
 				code: "schema-property-names",
 				severity: "error",
 				message:
-					'the schema declares a propertyNames pattern that the validator cannot compile (unsupported counted quantifier "{n,m}"): "a{2}".',
+					'the schema declares a propertyNames pattern that the validator cannot compile (unsupported lookahead or lookbehind): "(?=a)".',
 			},
 		]);
 	});

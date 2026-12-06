@@ -1009,7 +1009,7 @@ describe("patterns the Lua validator cannot compile", () => {
 	it("are reported with the reason of the Lua validator", () => {
 		const findings = validateSchemaDefinitionStructure({
 			options: {
-				colour: { type: "string", pattern: "^#[0-9a-f]{6}$" },
+				colour: { type: "string", pattern: "^(?!#)" },
 				map: { type: "object", propertyNames: "^(a+)+$" },
 			},
 		});
@@ -1017,12 +1017,13 @@ describe("patterns the Lua validator cannot compile", () => {
 			{
 				code: "invalid-pattern",
 				keyPath: "options.colour.pattern",
-				message: 'The validator cannot compile "pattern" "^#[0-9a-f]{6}$": unsupported counted quantifier "{n,m}".',
+				message: 'The validator cannot compile "pattern" "^(?!#)": unsupported lookahead or lookbehind.',
 			},
 			{
 				code: "invalid-property-names",
 				keyPath: "options.map.propertyNames",
-				message: 'The validator cannot compile "propertyNames" "^(a+)+$": unsupported quantifier applied to a group.',
+				message:
+					'The validator cannot compile "propertyNames" "^(a+)+$": unsupported unbounded quantifier applied to a group.',
 			},
 		]);
 	});
