@@ -139,6 +139,16 @@ export type PreviewReason = "asked" | "surface" | "background";
 const LANES = ["hover", "tracked"] as const;
 type Lane = (typeof LANES)[number];
 
+/**
+ * Whether a compile failed because a file it reads does not exist.
+ *
+ * Such a failure is not remembered: nothing watches a file such as an image,
+ * so the preview could not tell when the file appears.
+ */
+function missesAFile(compiled: TypstCompileResult): boolean {
+	return compiled.svg === undefined && compiled.png === undefined && /\berror: file not found\b/.test(compiled.stderr);
+}
+
 function laneOf(reason: PreviewReason): Lane {
 	return reason === "surface" ? "hover" : "tracked";
 }
@@ -762,7 +772,9 @@ export class TypstPreviewController implements vscode.Disposable {
 			if (stale()) {
 				return undefined;
 			}
-			this.images.remember(key, compiled);
+			if (!missesAFile(compiled)) {
+				this.images.remember(key, compiled);
+			}
 			return this.publish(document, request, compiled, reason, compiledVersion);
 		} catch (error) {
 			if (stale() || error instanceof vscode.CancellationError) {

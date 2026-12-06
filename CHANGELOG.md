@@ -84,7 +84,7 @@
 - fix: Scan a document for attributes, shortcodes and code spans in one pass. A document with many unclosed braces, shortcode openings or code blocks no longer stalls the editor on each edit. (#595)
 - fix: Check the attributes, shortcodes and cell options of open documents again when an extension schema changes, as after an install, an update or a removal. Before, their findings stayed as they were until the next edit. (#595)
 - fix: Read the shortcode, attribute, cell option and snippet completions of a document, and its checks, from the project that owns it, as YAML completion does. Before, a document in one project got completion and errors from an extension that only another project installs. (#595)
-- fix: Compile the Typst preview again after an edit of an imported `.typ` file. Before, the preview kept the image or the error from before the edit. (#595)
+- fix: Compile the Typst preview again after an edit of an imported `.typ` file, and once a missing file such as an image appears. Before, the preview kept the old image or the old error. (#595)
 - fix: Give the Typst preview hover a compiler of its own. Before, a hover during a panel compile stopped it, and the panel kept the image from before the edit. (#595)
 - fix: Hide the Typst preview code lens and command in an untrusted workspace, and say why the preview cannot run each time you ask for it. Before, a second click did nothing visible. (#595)
 - fix: Recognise a full commit of 40 characters as a commit pin.

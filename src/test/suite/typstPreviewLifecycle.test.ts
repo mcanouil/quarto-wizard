@@ -406,7 +406,7 @@ suite("Typst Preview Lifecycle Test Suite", () => {
 		// it answers from the cache, until a file it reads changes.
 		const watchers = captureWatchers();
 		try {
-			const compiler = new StubCompiler({ stderr: "error: file not found" });
+			const compiler = new StubCompiler({ stderr: "error: expected expression" });
 			const { controller } = makeController(compiler);
 			const document = await plainDocument();
 
@@ -422,6 +422,21 @@ suite("Typst Preview Lifecycle Test Suite", () => {
 		} finally {
 			watchers.restore();
 		}
+	});
+
+	test("Should compile again a block that failed on a missing file", async () => {
+		// Nothing watches an image such as `plot.png`, so a remembered failure
+		// would stay after the file appears.
+		const compiler = new StubCompiler({
+			stderr: "error: file not found (searched at /project/plot.png)\n  ┌─ <stdin>:1:8\n",
+		});
+		const { controller } = makeController(compiler);
+		const document = await plainDocument();
+
+		await nextResultFor(controller, document);
+		await nextResultFor(controller, document);
+		assert.strictEqual(compiler.sources.length, 2);
+		controller.dispose();
 	});
 
 	test("Should keep the remembered images when a metadata file changes", async () => {
