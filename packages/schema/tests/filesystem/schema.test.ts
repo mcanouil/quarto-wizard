@@ -1271,3 +1271,17 @@ describe("YAML aliases in a schema file", () => {
 		expect(() => parseSchemaContent(selfReference)).toThrow(/aliases are not supported in a schema file/);
 	});
 });
+
+describe("the $schema URI", () => {
+	it("is accepted with a trailing slash, with no warning", () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+		try {
+			parseSchemaContent(
+				"$schema: https://m.canouil.dev/quarto-wizard/assets/schema/v2/extension-schema.json/\noptions: {}\n",
+			);
+			expect(warn).not.toHaveBeenCalled();
+		} finally {
+			warn.mockRestore();
+		}
+	});
+});

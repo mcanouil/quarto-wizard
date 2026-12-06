@@ -86,6 +86,7 @@
 - fix: Compare an option value with an array or an object in `enum` or `const` by its content. Before, `const: {a: 1}` refused the value `{a: 1}`. (#591)
 - fix: Check `multipleOf`, `uniqueItems`, `propertyNames`, `dependentRequired` and `additionalProperties` in the editor, as the Lua validator does at render. (#591)
 - fix: Report a schema `pattern` or `propertyNames` that the Lua validator cannot compile, such as `a{2}` or `(a+)+`, and match the others without backtracking. Before, a pattern such as `^(a+)+$` could hold the editor for many seconds on a short value. (#591)
+- fix: Accept a schema `$schema` URI that ends with a slash without logging it as an unknown version. (#591)
 - fix: Recognise a full commit of 40 characters as a commit pin.
 - fix: Check YAML options and inline attribute values the same way as the Lua validator. The diagnostic codes `schema-enum-invalid`, `schema-range` and `schema-length` are now `schema-enum`, `schema-min` or `schema-max`, and `schema-min-length` or `schema-max-length`.
 - fix: Install and update the default branch of an extension from the archive GitHub serves for it, so the real default branch is installed and its commit recorded, even when the GitHub API is not available. Quarto Wizard no longer guesses `main`.

@@ -10,7 +10,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { ExtensionSchema, RawSchema } from "../types/schema.js";
-import { normaliseSchema, SUPPORTED_SCHEMA_VERSIONS } from "../types/schema.js";
+import { isSupportedSchemaUri, normaliseSchema, SUPPORTED_SCHEMA_VERSIONS } from "../types/schema.js";
 import { SchemaError, getErrorMessage } from "../errors.js";
 import { loadSchemaYaml } from "../validation/schema-yaml.js";
 
@@ -98,7 +98,7 @@ export function parseSchemaContent(
 		const schema = normaliseSchema(raw);
 
 		// Warn on unrecognised $schema versions (do not reject for forward-compatibility).
-		if (schema.$schema && !SUPPORTED_SCHEMA_VERSIONS.has(schema.$schema)) {
+		if (schema.$schema && !isSupportedSchemaUri(schema.$schema)) {
 			const known = [...SUPPORTED_SCHEMA_VERSIONS].join(", ");
 
 			console.warn(
