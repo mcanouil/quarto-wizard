@@ -1225,3 +1225,41 @@ describe("a keyword with the wrong type", () => {
 		expect(validateFieldValue("theme", "dark", schema.options!["theme"])).toEqual([]);
 	});
 });
+
+describe("v1 spellings in a v2 schema", () => {
+	const V2 = "https://m.canouil.dev/quarto-wizard/assets/schema/v2/extension-schema.json";
+
+	it("are not read, as the Lua validator ignores them", () => {
+		const descriptor = {
+			type: "string",
+			min: 3,
+			max: 9,
+			"pattern-exact": true,
+			patternExact: true,
+			"max-length": 2,
+			pattern: "a",
+			items: { type: "number", max: 2, "min-items": 1 },
+			deprecated: { "replace-with": "y" },
+		};
+		const result = normaliseSchema({
+			$schema: V2,
+			options: { x: descriptor, y: { type: "number", minimum: 1, maximum: 5 } },
+			shortcodes: { sc: { attributes: { a: { type: "number", min: 2 } } } },
+		});
+		expect(result.options!["x"]).toEqual({
+			type: "string",
+			pattern: "a",
+			items: { type: "number" },
+			deprecated: { "replace-with": "y" },
+		});
+		expect(result.options!["y"]).toEqual({ type: "number", min: 1, max: 5 });
+		expect(result.shortcodes!["sc"].attributes!["a"]).toEqual({ type: "number" });
+	});
+
+	it("are still read in a v1 schema", () => {
+		const result = normaliseSchema({
+			options: { x: { type: "string", min: 3, "pattern-exact": true, "max-length": 2 } },
+		});
+		expect(result.options!["x"]).toEqual({ type: "string", min: 3, patternExact: true, maxLength: 2 });
+	});
+});
