@@ -789,6 +789,30 @@ describe("checkForUpdates", () => {
 			expect(found?.releaseUrl).toBe("https://github.com/quarto-ext/fontawesome/releases/tag/v2.5.0");
 		});
 
+		it("sends the token of the check to the GitHub lookups", async () => {
+			setupExtension("quarto-ext", "fontawesome", "1.0.0", "quarto-ext/fontawesome@v1.0.0");
+
+			vi.mocked(fetchReleases).mockResolvedValue([release("v2.5.0")]);
+
+			await checkForUpdates({ projectDirs: [tempDir], auth: TOKEN });
+
+			expect(fetchReleases).toHaveBeenCalledWith("quarto-ext", "fontawesome", expect.objectContaining({ auth: TOKEN }));
+		});
+
+		it("does not pass the token to the registry fallback", async () => {
+			setupExtension("quarto-ext", "fontawesome", "1.0.0", "quarto-ext/fontawesome@v1.0.0");
+
+			refuseGitHub();
+			vi.mocked(fetchRegistry).mockResolvedValue({} as never);
+
+			await checkForUpdates({ projectDirs: [tempDir], auth: TOKEN, registryUrl: "https://example.test/r.json" });
+
+			expect(fetchRegistry).toHaveBeenCalledWith(
+				expect.objectContaining({ registryUrl: "https://example.test/r.json" }),
+			);
+			expect(fetchRegistry).toHaveBeenCalledWith(expect.not.objectContaining({ auth: expect.anything() }));
+		});
+
 		it("source github ignores the registry", async () => {
 			setupExtension("quarto-ext", "fontawesome", "1.0.0", "quarto-ext/fontawesome", "registry");
 

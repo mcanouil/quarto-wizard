@@ -130,6 +130,10 @@
 - fix: Update tar to version 8, which fixes the advisories on archive extraction.
 - fix: Show an error when a template use fails, and when an install or a template use opened from a link fails. Before, both ended without a message.
 
+### Refactoring
+
+- refactor: Remove the unused `auth` option of `fetchRegistry` and the registry search functions of `@quarto-wizard/core`.
+
 ### Documentation
 
 - docs: List Reinstall Extension, Change Update Source and Insert Snippet in the commands reference. (#585)

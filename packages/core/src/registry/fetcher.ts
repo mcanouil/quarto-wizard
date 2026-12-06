@@ -9,7 +9,6 @@
 
 import type { Registry } from "../types/registry.js";
 import { parseRegistry } from "../types/registry.js";
-import type { AuthConfig } from "../types/auth.js";
 import { CancellationError } from "../errors.js";
 import { fetchJson } from "./http.js";
 import {
@@ -35,8 +34,6 @@ export interface RegistryOptions {
 	forceRefresh?: boolean;
 	/** Cache TTL in milliseconds (default: 24 hours). */
 	cacheTtl?: number;
-	/** Authentication configuration. */
-	auth?: AuthConfig;
 	/** Request timeout in milliseconds. */
 	timeout?: number;
 	/** AbortSignal for cancellation. */
