@@ -177,14 +177,14 @@ export function resolveSettings(io: CliIO, startDir: string, flags: UpdateFlags 
 		if (isHttpUrl(registryEnv)) {
 			registryUrl = { value: registryEnv, source: "env" };
 		} else {
-			warnings.push(`Ignored QUARTO_WIZARD_REGISTRY_URL=${registryEnv}: not a URL.`);
+			warnings.push(`Ignored QUARTO_WIZARD_REGISTRY_URL=${registryEnv}: not an http or https URL.`);
 		}
 	}
 	if (registryUrl.source === "default" && registryUser !== undefined) {
 		if (typeof registryUser === "string" && isHttpUrl(registryUser)) {
 			registryUrl = { value: registryUser, source: "user" };
 		} else {
-			warnings.push(`${userConfigPath}: ignored registry.url: not a URL.`);
+			warnings.push(`${userConfigPath}: ignored registry.url: not an http or https URL.`);
 		}
 	}
 
@@ -230,7 +230,11 @@ export function resolveSettings(io: CliIO, startDir: string, flags: UpdateFlags 
 	}
 
 	const trustAuthorsUser = userValue(user, "trust", "authors");
-	if (trustAuthorsUser !== undefined && !Array.isArray(trustAuthorsUser)) {
+	if (Array.isArray(trustAuthorsUser)) {
+		for (const entry of trustAuthorsUser.filter((entry) => typeof entry !== "string" || entry === "")) {
+			warnings.push(`${userConfigPath}: ignored trust.authors entry ${JSON.stringify(entry)}: not a name.`);
+		}
+	} else if (trustAuthorsUser !== undefined) {
 		warnings.push(`${userConfigPath}: ignored trust.authors: not a list.`);
 	}
 
