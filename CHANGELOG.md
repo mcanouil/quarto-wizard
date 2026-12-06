@@ -4,11 +4,23 @@
 
 ### Breaking Changes
 
+- feat: Resolve every update to the latest GitHub tag, the highest version among the releases and tags, and never to a lower version. In `@quarto-wizard/core`, `checkForUpdates()` takes `projectDirs`, checks GitHub when a token is set and returns its failures, while `crossSource` and `getLatestRelease()` are removed. (#476)
+- feat: Install the highest semantic version among the releases and tags of `owner/repo`, and no longer the release that GitHub marks as latest. Tag names that are not versions are ignored, and a repository that has only prereleases installs its default branch. (#476)
+- refactor: Return an `UpdateCheckResult` object from `checkForUpdates()` in `@quarto-wizard/core`, with `updates`, `repositoryFailures`, `extensionFailures` and `checkFailure`, in place of an array of updates. Each `UpdateInfo` now also carries `projectDir`, `latestRef`, `refKind` and `checkedOn`. (#476)
+- refactor: Remove the `projectDir` and `crossSource` options of `update()` and `applyUpdates()` in `@quarto-wizard/core`. Both now take `projectDirs`, and each update installs in the project directory that its `UpdateInfo` names. (#476)
+- feat: Remove the `quartoWizard.update.crossSource` setting. Every update now installs the latest GitHub tag, so the setting had no effect. (#477)
+- refactor: Remove the folder variants of the install and template commands, `quartoWizard.extensionsInstalled.install` and `quartoWizard.extensionsInstalled.useTemplate`. The main commands, `quartoWizard.installExtension` and `quartoWizard.useTemplate`, now accept a tree item. (#478)
+- feat: Remove the `quartoWizard.autoProjectDetection` setting. Quarto Wizard now detects every project down to two folder levels, and `.quartoignore` matches start hidden. (#521)
 - feat: Record where an extension came from in `.quarto-source.yml`, the Quarto 2 format, and stop writing `source` and `source-type` into `_extension.yml`. Records written by Quarto Wizard 3 are still read. (#532)
 - refactor: Make `InstallOptions.force` in `@quarto-wizard/core` replace a locally edited copy and reinstall the same version, as replacing an installed copy no longer needs it. A 3.x caller that passes `force: true` now skips the local-edit protection. (#532)
 - refactor: Remove `sourceDisplay` from `InstallOptions` and `UseOptions` in `@quarto-wizard/core`, and remove `updateManifestSource()` and `installSingleExtension()`. Set the recorded source with `InstallOptions.recordSource`. (#532)
 - refactor: Add `record` and `recordStatus` to `InstalledExtension`, `edits` to the `UpdateResult.skipped` entries, `unchanged` and `replacedUntracked` to `InstallResult`, `replaceSameVersion` to `InstallOptions`, and `LocalEditsError` in `@quarto-wizard/core`. (#532)
-- refactor: Add the update source to `@quarto-wizard/core`: `InstallTrack` (`tag`, `branch` or `commit`), `recordedTrack()`, `track` in `InstallOptions` and `UseOptions`, `InstallTarget`, `reinstallTarget()` and `planSourceChange()`. `UpdateInfo.target` replaces `UpdateInfo.source`. A resolved `commitSha` is now the full commit, and `DownloadResult` has `fromTag`. (#533)
+- refactor: Add the update source to `@quarto-wizard/core`: `InstallTrack` (`tag`, `branch` or `commit`), `recordedTrack()`, `track` in `InstallOptions` and `UseOptions`, `InstallTarget`, `reinstallTarget()` and `planSourceChange()`. `UpdateInfo.target` replaces `UpdateInfo.source`, a resolved `commitSha` is now the full commit, and `DownloadResult` has `fromTag`. (#533)
+- refactor: Make `checkForUpdates()` in `@quarto-wizard/core` check GitHub first in `auto` mode, with the registry as a fallback when GitHub refuses. `fallbackReason` names why GitHub refused, and the `registry-unavailable` kind of `UpdateCheckFailure` is removed. (#539)
+- refactor: Remove the `defaultBranch` and `latestCommit` options of `ResolveVersionOptions` and `DownloadOptions` in `@quarto-wizard/core`. `resolveVersion()` now reads the head of the default branch from GitHub itself. (#540)
+- feat: Require VS Code 1.109 or later. (#552)
+- feat: Keep an extension installed from a commit on that commit. Update no longer offers it a version, and Change Update Source moves it to the latest tag or the default branch. (#552)
+- feat: Record the update source and the installed commit at the top level of `.quarto-source.yml`, as proposed for Quarto 2. (#552)
 - feat: Read `QUARTO_WIZARD_TOKEN` first, then `GH_TOKEN`, then `GITHUB_TOKEN`. `GITHUB_TOKEN` no longer takes precedence. (#554)
 - refactor: Require `./`, `../` or an absolute path for a local source in `parseInstallSource()` of `@quarto-wizard/core`, which no longer checks the file system and rejects a bare name such as `lightbox`. The new `resolveInstallSource()` resolves a bare name through the registry. (#558)
 - refactor: Remove the proxy module from `@quarto-wizard/core`: `proxyFetch()`, `clearProxyAgentCache()`, `getProxyConfig()`, `shouldBypassProxy()`, `getProxyForUrl()`, `ProxyConfig` and `ProxyFetchOptions`. Core now calls the global `fetch`, so a library consumer sets its own proxy, for example with `http.setGlobalProxyFromEnv()`. (#581)
@@ -17,44 +29,34 @@
 - refactor: Keep `owner/repo` only in `RepositoryFailure` of `@quarto-wizard/core`, and report an unreadable manifest or an ambiguous target in the new `extensionFailures` list, with one `ExtensionFailure` for each project. In the JSON output of `quarto-wizard update`, each `unchecked` entry now has a `kind` and the fields `repository`, `extension` and `directory`. (#582)
 - refactor: Remove the `extension` option of `downloadArchive()` in `@quarto-wizard/core`, which now names the file from its content and takes a `maxSize` option, 200 MB by default. (#590)
 - refactor: Remove `auth` from `RegistryOptions` in `@quarto-wizard/core`, so `fetchRegistry()`, `search()`, `listAvailable()`, `getExtension()`, `getExtensionsByOwner()` and `resolveInstallSource()` no longer accept it. `install()`, `use()`, `useBrand()` and `checkForUpdates()` keep their own `auth`. (#597)
-- feat: Resolve every update to the latest GitHub tag, the highest version among the releases and tags, and never to a lower version. In `@quarto-wizard/core`, `checkForUpdates()` takes `projectDirs`, checks GitHub when a token is set and returns its failures, while `crossSource` and `getLatestRelease()` are removed.
-- feat: Install the highest semantic version among the releases and tags of `owner/repo`, and no longer the release that GitHub marks as latest. Tag names that are not versions are ignored, and a repository that has only prereleases installs its default branch.
-- refactor: Return an `UpdateCheckResult` object from `checkForUpdates()` in `@quarto-wizard/core`, with `updates`, `repositoryFailures`, `extensionFailures` and `checkFailure`, in place of an array of updates. Each `UpdateInfo` now also carries `projectDir`, `latestRef`, `refKind` and `checkedOn`.
-- refactor: Remove the `projectDir` and `crossSource` options of `update()` and `applyUpdates()` in `@quarto-wizard/core`. Both now take `projectDirs`, and each update installs in the project directory that its `UpdateInfo` names.
-- feat: Remove the `quartoWizard.update.crossSource` setting. Every update now installs the latest GitHub tag, so the setting had no effect.
-- refactor: Remove the folder variants of the install and template commands, `quartoWizard.extensionsInstalled.install` and `quartoWizard.extensionsInstalled.useTemplate`. The main commands, `quartoWizard.installExtension` and `quartoWizard.useTemplate`, now accept a tree item.
-- feat: Remove the `quartoWizard.autoProjectDetection` setting. Quarto Wizard now detects every project down to two folder levels, and `.quartoignore` matches start hidden.
-- refactor: Remove the `defaultBranch` and `latestCommit` options of `ResolveVersionOptions` and `DownloadOptions` in `@quarto-wizard/core`. `resolveVersion()` now reads the head of the default branch from GitHub itself.
-- refactor: Make `checkForUpdates()` in `@quarto-wizard/core` check GitHub first in `auto` mode, with the registry as a fallback when GitHub refuses. `fallbackReason` names why GitHub refused, and the `registry-unavailable` kind of `UpdateCheckFailure` is removed.
-- feat: Require VS Code 1.109 or later.
-- feat: Keep an extension installed from a commit on that commit. Update no longer offers it a version, and Change Update Source moves it to the latest tag or the default branch.
-- feat: Record the update source and the installed commit at the top level of `.quarto-source.yml`, as proposed for Quarto 2.
 
 ### New Features
 
+- feat: Show where the update check looked, in a message at the top of the Extensions Installed view and in the tooltip and details of each extension. Update and Update All now check GitHub when you click them, and install the tag that their messages name. (#477)
+- feat: Add a Use Brand link to the welcome message of the Extensions Installed view, next to Install Extensions and Use Template. (#479)
 - feat: Add a `cells` schema section for comment-pipe cell options, with completion, hover and diagnostics in executable cells. (#518)
+- feat: Add `discoverProjectDirs()` to `@quarto-wizard/core`, which finds Quarto projects and extensions that embed other extensions. (#521)
+- feat: Add a Detected Projects view, collapsed by default, to show or hide projects, with the `quartoWizard.projectVisibility` setting to share the choice. Extensions that hold other extensions now appear as projects, and those of an installed parent are read-only. (#526)
 - feat: Add `pluralise()` to `@quarto-wizard/core`, which writes a count with the singular or the plural of its noun. (#527)
 - feat: Install, use and update extensions from a repository subdirectory, written `owner/repo/subdirectory` as with `quarto add`. (#530)
 - feat: Refuse to replace an extension with local changes unless you choose Replace anyway, and leave an extension untouched when the same version is installed again. An update still replaces an extension at the same version. (#532)
 - feat: Choose where a GitHub extension updates from, the latest version tag or the default branch. The setting `quartoWizard.install.updateSource` sets the choice for new installs, Update follows the choice saved in the install record, and Change Update Source switches an installed extension. (#533)
+- feat: Check updates on GitHub first, with or without a token, so a new tag shows as soon as it is published. When GitHub refuses the check, each extension that the registry lists falls back to the registry, and the others are logged as not checked. (#539)
+- feat: Complete, describe and check an extension's options under the top-level key that its schema names in `optionsKey`. (#547)
+- feat: Say why Quarto Wizard asks for GitHub sign-in, in the sign-in prompt of VS Code. (#552)
+- feat: Open `_quarto.yml` or `_quarto.yaml` when you open the source folder of a local extension in a new window. (#552)
+- feat: Keep the whitespace of a snippet as written when you insert it, and show an icon on the Typst preview tab. (#552)
+- feat: Show file icons and key hints in the file and project pickers, with one Expand/Collapse toggle. (#552)
 - feat: Read the update policy of a project from `.quarto-wizard.yml`, and hide the updates that it skips in the Extensions Installed view and in Update All. (#560)
 - feat: Add the `quarto-wizard` command-line tool, also available as `qw`, to install, update and remove extensions from a terminal. (#566)
-- feat: Add `confirmLocalEdits` to `InstallOptions` and `UseOptions` in `@quarto-wizard/core`, with the `EditedExtension` type that it receives. It is called once with every extension of the selection that has local changes, before any of them is replaced, so the source is downloaded once. Without it, `LocalEditsError` is thrown as before. (#576)
+- feat: Say when the GitHub rate limit resets, when it stops the update check of `quarto-wizard update`. (#567)
+- feat: Add `confirmLocalEdits` to `InstallOptions` and `UseOptions` in `@quarto-wizard/core`, with the `EditedExtension` type that it receives. It is called once with every selected extension that has local changes, before any of them is replaced, and without it `LocalEditsError` is thrown as before. (#576)
 - feat: Add `extensionIds` to `InstallOptions`, and `validateQuartoVersion` to `UseOptions` and `UpdateOptions`, in `@quarto-wizard/core`. `applyUpdates()` skips an update refused for `quarto-required` with the reason `quarto-version`. (#587)
-- feat: Show where the update check looked, in a message at the top of the Extensions Installed view and in the tooltip and details of each extension. Update and Update All now check GitHub when you click them, and install the tag that their messages name.
-- feat: Add a Use Brand link to the welcome message of the Extensions Installed view, next to Install Extensions and Use Template.
-- feat: Add a Detected Projects view, collapsed by default, to show or hide projects, with the `quartoWizard.projectVisibility` setting to share the choice. Extensions that hold other extensions now appear as projects, and those of an installed parent are read-only.
-- feat: Add `discoverProjectDirs()` to `@quarto-wizard/core`, which finds Quarto projects and extensions that embed other extensions.
-- feat: Check updates on GitHub first, with or without a token, so a new tag shows as soon as it is published. When GitHub refuses the check, each extension that the registry lists falls back to the registry, and the others are logged as not checked.
-- feat: Complete, describe and check an extension's options under the top-level key that its schema names in `optionsKey`.
-- feat: Say why Quarto Wizard asks for GitHub sign-in, in the sign-in prompt of VS Code.
-- feat: Open `_quarto.yml` or `_quarto.yaml` when you open the source folder of a local extension in a new window.
-- feat: Keep the whitespace of a snippet as written when you insert it, and show an icon on the Typst preview tab.
-- feat: Show file icons and key hints in the file and project pickers, with one Expand/Collapse toggle.
-- feat: Say when the GitHub rate limit resets, when it stops the update check of `quarto-wizard update`.
 
 ### Bug Fixes
 
+- fix: Check YAML options and inline attribute values the same way as the Lua validator. The diagnostic codes `schema-enum-invalid`, `schema-range` and `schema-length` are now `schema-enum`, `schema-min` or `schema-max`, and `schema-min-length` or `schema-max-length`. (#482)
+- fix: Recognise a full commit of 40 characters as a commit pin. (#494)
 - fix: Discover installed extensions in a stable order on every filesystem. An extension installed without an owner keeps its short name. (#499)
 - fix: Say that the GitHub rate limit was reached when an install or a use hits it, instead of asking to sign in, and stop retrying the request. (#509)
 - fix: Refuse to remove or update an extension by a short name that two owners share, and resolve a short name to the extension installed without an owner first. (#510)
@@ -68,11 +70,14 @@
 - fix: Update only the extension an update names when its source holds several, in Update, Update All and Reinstall. (#530)
 - fix: Update, reinstall or change the update source of an extension installed without an owner in its own folder, instead of adding a second copy under the owner of its source. (#534)
 - fix: Keep the keys of `.quarto-source.yml` that Quarto Wizard does not write when it replaces an extension, so the data of Quarto 2 and other tools survives an update. (#537)
+- fix: Install and update the default branch of an extension from the archive GitHub serves for it, so the real default branch is installed and its commit recorded, even when the GitHub API is not available. Quarto Wizard no longer guesses `main`. (#540)
 - fix: Report `required`, `uniqueItems`, `enumCaseInsensitive` or `additionalProperties` in a schema file when the value is not `true` or `false`. A `yes` or `no` there is a string in YAML 1.2, and `required: yes` no longer makes a field required. (#543)
+- fix: Update tar to version 8, which fixes the advisories on archive extraction. (#552)
 - fix: Refuse an extension owner or name that is `.` or `..`, so installing, using or removing an extension cannot write or delete files outside `_extensions`. (#557)
 - fix: Refuse to replace an installed extension with its own folder, which deleted the extension and reported success. (#571)
 - fix: Refuse a template target folder outside the project, and check the `-C` folder before running a command. (#572)
 - fix: Report an extension whose manifest cannot be read when checking for updates, and exit the command-line `update` with 4. (#575)
+- fix: Show an error when a template use fails, and when an install or a template use opened from a link fails. Before, both ended without a message. (#578)
 - fix: Refuse a brand file that a brand extension declares outside its own folder, so Use Brand cannot copy a file from elsewhere on the computer into the project. (#584)
 - fix: Retry a request that cannot connect or that is cut while its answer is read, and name the host and the error code, such as `ENOTFOUND`, in place of a bare "fetch failed". (#584)
 - fix: Stop an install from a tar archive when a file cannot be written, instead of installing part of the extension and reporting success. (#584)
@@ -104,7 +109,7 @@
 - fix: Report an install source with an invalid owner or repository name, such as `owner/re po`, as an extension error with a code, instead of an untyped internal error. (#592)
 - fix: Check the shape of the extension registry when it is downloaded, and use the cached registry when it is malformed. Before, an entry without a title or an owner was cached and made every search fail until the cache expired. (#592)
 - fix: Ignore a `.DS_Store`, `Thumbs.db` or `desktop.ini` file that the operating system adds to an installed extension, so Update no longer skips the extension for local changes. (#592)
-- fix: Name an extension whose manifest is at the root of its repository or archive after the repository, or after the archive folder without its version, so each version installs into the same folder. Before, the folder took the name of the archive wrapper, such as `repo-v1.0.0`. An extension installed that way is updated in its own folder. (#592)
+- fix: Name an extension whose manifest is at the root of its repository or archive after the repository, or after the archive folder without its version, so each version installs into the same folder. Before, the folder took the name of the archive wrapper, such as `repo-v1.0.0`, and an extension installed that way is still updated in its own folder. (#592)
 - fix: Copy the logos and fonts of a brand extension from the folder of its brand file, as Quarto reads them, and report each referenced file that does not exist. Before, a brand file in a subfolder lost its assets without a message. (#592)
 - fix: Install a ref that names a branch but looks like a version, such as `owner/repo@v2-dev`, or a tag that looks like a branch, such as `owner/repo@stable`, and a tag that the first pages of the tag list do not reach. The install record states whether the ref is a tag or a branch. (#592)
 - fix: Keep checking for updates after a Reinstall of an extension that Quarto Wizard 3 installed at a commit. Before, the Reinstall recorded the commit as a pin, and the update checks stopped without a message. (#592)
@@ -127,20 +132,15 @@
 - fix: Hide the Typst preview code lens and command in an untrusted workspace, and say why the preview cannot run each time you ask for it. Before, a second click did nothing visible. (#595)
 - fix: Write the `path` of each extension in the JSON of `qw install` and `qw remove`, and the project label of `qw update -r`, with forward slashes on every platform. Before, Windows wrote backslashes. (#596)
 - fix: Read `~\` as the home folder on Windows, and `~` alone as the home folder on every platform, in a local install source. Before, `qw install ~\my-extension` failed as an invalid GitHub name. (#596)
-- fix: Recognise a full commit of 40 characters as a commit pin.
-- fix: Check YAML options and inline attribute values the same way as the Lua validator. The diagnostic codes `schema-enum-invalid`, `schema-range` and `schema-length` are now `schema-enum`, `schema-min` or `schema-max`, and `schema-min-length` or `schema-max-length`.
-- fix: Install and update the default branch of an extension from the archive GitHub serves for it, so the real default branch is installed and its commit recorded, even when the GitHub API is not available. Quarto Wizard no longer guesses `main`.
-- fix: Update tar to version 8, which fixes the advisories on archive extraction.
-- fix: Show an error when a template use fails, and when an install or a template use opened from a link fails. Before, both ended without a message.
 
 ### Documentation
 
+- docs: Refresh the Getting Started walkthrough with steps to sign in to GitHub, write with extensions and use a brand, and link each step to its page on the documentation website. (#480)
 - docs: List Reinstall Extension, Change Update Source and Insert Snippet in the commands reference. (#585)
-- docs: Refresh the Getting Started walkthrough with steps to sign in to GitHub, write with extensions and use a brand, and link each step to its page on the documentation website.
 
 ### Build System
 
-- build: Publish the Lua reference validator on its own release, tagged `schema-v<version>`. An extension now pins the version of the validator and not the version of the editor extension.
+- build: Publish the Lua reference validator on its own release, tagged `schema-v<version>`. An extension now pins the version of the validator and not the version of the editor extension. (#461)
 
 ## 3.6.3 (2026-09-12)
 
