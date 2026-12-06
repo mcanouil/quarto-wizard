@@ -158,14 +158,14 @@ export interface UpdateCheckOptions extends RegistryOptions {
 	 * `"github"` never falls back.
 	 */
 	source?: "auto" | "github";
+	/** Authentication configuration for the GitHub lookups. */
+	auth?: AuthConfig;
 }
 
 /**
  * Options for applying updates.
  */
 export interface UpdateOptions extends UpdateCheckOptions {
-	/** Authentication configuration. */
-	auth?: AuthConfig;
 	/** Progress callback. */
 	onProgress?: (info: { extension: string; phase: string; message: string }) => void;
 	/**
@@ -273,7 +273,7 @@ interface GitHubLookups {
  * @returns Available updates and the failures met on the way
  */
 export async function checkForUpdates(options: UpdateCheckOptions): Promise<UpdateCheckResult> {
-	const { projectDirs, extension: targetExtension, source = "auto", ...registryOptions } = options;
+	const { projectDirs, extension: targetExtension, source = "auto", auth, ...registryOptions } = options;
 
 	if (registryOptions.signal?.aborted) {
 		throw new CancellationError();
@@ -285,7 +285,7 @@ export async function checkForUpdates(options: UpdateCheckOptions): Promise<Upda
 	}
 
 	const lookups = createGitHubLookups({
-		auth: registryOptions.auth,
+		auth,
 		timeout: registryOptions.timeout,
 		signal: registryOptions.signal,
 	});

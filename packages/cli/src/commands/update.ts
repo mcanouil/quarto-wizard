@@ -385,13 +385,14 @@ export function createUpdateCommand(overrides: Partial<UpdateDeps> = {}): Comman
 				"No GitHub token was found, so GitHub allows 60 requests an hour. Set GH_TOKEN, or run gh auth login.",
 			);
 		}
+		const registry = registryOptions(io, settings, output);
 		const checkOptions: Omit<UpdateCheckOptions, "projectDirs"> = {
-			...registryOptions(io, settings, output),
+			...registry,
 			auth: createAuthConfig({ githubToken: token.token }),
 		};
 
 		if (flags.refresh) {
-			await deps.fetchRegistry({ ...checkOptions, forceRefresh: true, allowStale: false });
+			await deps.fetchRegistry({ ...registry, forceRefresh: true, allowStale: false });
 		}
 
 		const runs: ProjectRun[] = [];
