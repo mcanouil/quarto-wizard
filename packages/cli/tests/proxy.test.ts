@@ -155,6 +155,14 @@ describe("enableEnvProxy", () => {
 		expect((error as CliError).message).not.toContain("secret");
 	});
 
+	it("masks a password that holds a slash", () => {
+		const error = thrown(() => enableEnvProxy({ HTTPS_PROXY: "http://user:pa/ss@host:1" }));
+		expect(error).toBeInstanceOf(CliError);
+		expect((error as CliError).message).not.toContain("pa/ss");
+		expect((error as CliError).message).not.toContain("user");
+		expect((error as CliError).message).toContain("host:1");
+	});
+
 	it("masks the credentials of a proxy value in the error", () => {
 		const error = thrown(() => enableEnvProxy({ HTTPS_PROXY: "user:secret@proxy.corp:8080" }));
 		expect(error).toBeInstanceOf(CliError);

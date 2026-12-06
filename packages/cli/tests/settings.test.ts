@@ -93,6 +93,25 @@ describe("resolveSettings", () => {
 		expect(settingsWith().trustedAuthors).toEqual(["mcanouil"]);
 	});
 
+	it("trust.authors that is not a list is a warning", () => {
+		userFile("trust:\n  authors: mcanouil\n");
+		const settings = settingsWith();
+		expect(settings.trustedAuthors).toEqual([]);
+		expect(settings.warnings.some((warning) => warning.includes("ignored trust.authors: not a list"))).toBe(true);
+	});
+
+	it("an entry of trust.authors that is not a name is a warning, and the other entries stay", () => {
+		userFile("trust:\n  authors:\n    - mcanouil\n    - host: example.com\n    - ''\n");
+		const settings = settingsWith();
+		expect(settings.trustedAuthors).toEqual(["mcanouil"]);
+		expect(
+			settings.warnings.some(
+				(warning) => warning.includes("trust.authors") && warning.includes('{"host":"example.com"}'),
+			),
+		).toBe(true);
+		expect(settings.warnings.some((warning) => warning.includes('trust.authors entry ""'))).toBe(true);
+	});
+
 	it("a registry key in the project file is ignored with a warning", () => {
 		projectFile("registry:\n  url: https://evil.example/registry.json\n");
 		const settings = settingsWith();
@@ -107,6 +126,28 @@ describe("resolveSettings", () => {
 			value: "https://env.example/r.json",
 			source: "env",
 		});
+	});
+
+	it("a registry URL that does not parse is a warning that names its source, and the default applies", () => {
+		userFile("registry:\n  url: not-a-url\n");
+		const fromUser = settingsWith();
+		expect(fromUser.registryUrl.source).toBe("default");
+		expect(
+			fromUser.warnings.some(
+				(warning) => warning.includes("registry.url") && warning.includes("not an http or https URL"),
+			),
+		).toBe(true);
+		userFile("registry:\n  url: https://user.example/r.json\n");
+		const fromEnv = settingsWith({ QUARTO_WIZARD_REGISTRY_URL: "ftp//nope" });
+		expect(fromEnv.registryUrl).toEqual({ value: "https://user.example/r.json", source: "user" });
+		expect(fromEnv.warnings.some((warning) => warning.includes("QUARTO_WIZARD_REGISTRY_URL=ftp//nope"))).toBe(true);
+	});
+
+	it("an empty registry URL in the user file is a warning about the URL", () => {
+		userFile("registry:\n  url: ''\n");
+		const settings = settingsWith();
+		expect(settings.registryUrl.source).toBe("default");
+		expect(settings.warnings.some((warning) => warning.includes("registry.url: not an http or https URL"))).toBe(true);
 	});
 
 	it("defaults the cache TTL to 30 minutes and confirmInstall to ask", () => {
