@@ -1135,9 +1135,11 @@ suite("Inline Attribute Diagnostics", () => {
 				assert.ok(isRequiredPresent("underscored", exact.underscored, { old: 1 }, exact));
 			});
 
-			test("a required field that is itself deprecated with replaceWith is never present", () => {
+			test("a required field that is itself deprecated with replaceWith is present when written", () => {
 				const both: FieldDescriptor = { type: "number", required: true, deprecated: { replaceWith: "new" } };
-				assert.ok(!isRequiredPresent("old", both, { old: 1 }, { old: both, new: { type: "number" } }));
+				const descriptors = { old: both, new: { type: "number" } };
+				assert.ok(isRequiredPresent("old", both, { old: 1 }, descriptors));
+				assert.ok(!isRequiredPresent("old", both, {}, descriptors));
 			});
 
 			test("a required object is not present through the defaults of its properties", () => {
@@ -1170,14 +1172,14 @@ suite("Inline Attribute Diagnostics", () => {
 				assert.deepStrictEqual(validateInlineValue("x", "1", nulled), []);
 			});
 
-			test("a required field with a default is not present when it is cleared by replaceWith", () => {
+			test("a required field with a default is present when it is written and forwarded by replaceWith", () => {
 				const cleared: FieldDescriptor = {
 					type: "number",
 					required: true,
 					default: 1,
 					deprecated: { replaceWith: "new" },
 				};
-				assert.ok(!isRequiredPresent("old", cleared, { old: "1" }, { old: cleared, new: { type: "number" } }));
+				assert.ok(isRequiredPresent("old", cleared, { old: "1" }, { old: cleared, new: { type: "number" } }));
 			});
 
 			test("a required field with a default and replaceWith is present when it is not written", () => {

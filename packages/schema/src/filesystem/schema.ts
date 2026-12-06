@@ -9,10 +9,10 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import * as yaml from "js-yaml";
 import type { ExtensionSchema, RawSchema } from "../types/schema.js";
-import { normaliseSchema, SUPPORTED_SCHEMA_VERSIONS } from "../types/schema.js";
+import { isSupportedSchemaUri, normaliseSchema, SUPPORTED_SCHEMA_VERSIONS } from "../types/schema.js";
 import { SchemaError, getErrorMessage } from "../errors.js";
+import { loadSchemaYaml } from "../validation/schema-yaml.js";
 
 /** Supported schema file names, ordered by precedence (JSON first). */
 export const SCHEMA_FILENAMES = ["_schema.json", "_schema.yml", "_schema.yaml"] as const;
@@ -89,9 +89,7 @@ export function parseSchemaContent(
 	format: "yaml" | "json" = "yaml",
 ): ExtensionSchema {
 	try {
-		// js-yaml v5 throws on empty input; treat it as an empty document instead.
-		const empty = format === "yaml" && content.trim() === "";
-		const raw = (empty ? null : format === "json" ? JSON.parse(content) : yaml.load(content)) as RawSchema;
+		const raw = (format === "json" ? JSON.parse(content) : loadSingleDocument(content, sourcePath)) as RawSchema;
 
 		if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
 			throw new SchemaError("Schema file is empty or invalid", { schemaPath: sourcePath });
@@ -100,7 +98,7 @@ export function parseSchemaContent(
 		const schema = normaliseSchema(raw);
 
 		// Warn on unrecognised $schema versions (do not reject for forward-compatibility).
-		if (schema.$schema && !SUPPORTED_SCHEMA_VERSIONS.has(schema.$schema)) {
+		if (schema.$schema && !isSupportedSchemaUri(schema.$schema)) {
 			const known = [...SUPPORTED_SCHEMA_VERSIONS].join(", ");
 
 			console.warn(
@@ -118,6 +116,18 @@ export function parseSchemaContent(
 			cause: error,
 		});
 	}
+}
+
+/**
+ * Load the one YAML document of a schema file. Content with no document, such
+ * as comments only, gives null.
+ */
+function loadSingleDocument(content: string, sourcePath: string | undefined): unknown {
+	const documents = loadSchemaYaml(content);
+	if (documents.length > 1) {
+		throw new SchemaError("Schema file holds more than one YAML document", { schemaPath: sourcePath });
+	}
+	return documents[0] ?? null;
 }
 
 /**

@@ -1,6 +1,12 @@
 import * as vscode from "vscode";
-import { formatType, validateFieldValue, deprecationMessage, coerceFieldValue } from "@quarto-wizard/schema";
-import type { SchemaCache, FieldDescriptor } from "@quarto-wizard/schema";
+import {
+	formatType,
+	validateFieldValue,
+	deprecationMessage,
+	coerceFieldValue,
+	matchesDeclaredType,
+} from "@quarto-wizard/schema";
+import type { SchemaCache, FieldDescriptor, FieldFinding } from "@quarto-wizard/schema";
 import { getErrorMessage, pluralise } from "@quarto-wizard/core";
 import { getDocumentYaml } from "../utils/documentScan";
 import type { AnnotatedYaml, YamlPathSegment } from "../utils/yamlAnnotated";
@@ -14,68 +20,49 @@ import { isRelevantYaml } from "../utils/metadataFilesRegistry";
 import { readYamlValueForType } from "../utils/quartoYamlScalar";
 import { optionsKeysOf, usesExtensionsKey } from "./optionsScope";
 
+/** A finding about a value, with the severity that the Lua validator gives it. */
+export interface ValueFinding {
+	message: string;
+	severity: vscode.DiagnosticSeverity;
+}
+
+const FINDING_SEVERITY: Readonly<Record<FieldFinding["severity"], vscode.DiagnosticSeverity>> = {
+	error: vscode.DiagnosticSeverity.Error,
+	warning: vscode.DiagnosticSeverity.Warning,
+	information: vscode.DiagnosticSeverity.Information,
+};
+
 /**
- * Validate a single value against a field descriptor, returning error messages.
+ * Validate a single value against a field descriptor, returning its findings.
  * Used for array item validation where each item is checked independently.
  * The messages name no key, so the caller adds the prefix.
  *
  * Exported for its own tests, as the provider needs a workspace to run.
  */
-export function validateSingleValue(key: string, rawValue: unknown, descriptor: FieldDescriptor): string[] {
-	const errors: string[] = [];
+export function validateSingleValue(key: string, rawValue: unknown, descriptor: FieldDescriptor): ValueFinding[] {
+	const findings: ValueFinding[] = [];
 	const value = coerceFieldValue(readYamlValueForType(rawValue, descriptor.type), descriptor.type);
 
 	if (value === null || value === undefined) {
-		return errors;
+		return findings;
 	}
 
-	// Type check.
-	if (descriptor.type) {
-		const knownTypes = new Set(["string", "number", "boolean", "array", "object", "integer"]);
-		const types = Array.isArray(descriptor.type) ? descriptor.type : [descriptor.type];
-		const relevantTypes = types.filter((t) => knownTypes.has(t));
-		if (relevantTypes.length > 0) {
-			const matchesAny = relevantTypes.some((t) => {
-				switch (t) {
-					case "string":
-						return typeof value === "string";
-					case "number":
-						return typeof value === "number";
-					case "integer":
-						return typeof value === "number" && Number.isInteger(value);
-					case "boolean":
-						return typeof value === "boolean";
-					case "array":
-						return Array.isArray(value);
-					case "object":
-						return typeof value === "object" && !Array.isArray(value);
-					default:
-						return false;
-				}
-			});
-			if (!matchesAny) {
-				errors.push(
-					`expected type "${formatType(descriptor.type)}", got ${Array.isArray(value) ? "array" : typeof value}.`,
-				);
-				return errors;
-			}
-		}
+	if (!matchesDeclaredType(value, descriptor.type)) {
+		findings.push({
+			message: `expected type "${formatType(descriptor.type)}", got ${Array.isArray(value) ? "array" : typeof value}.`,
+			severity: vscode.DiagnosticSeverity.Error,
+		});
+		return findings;
 	}
 
-	// Const check.
-	if (descriptor.const !== undefined && value !== descriptor.const) {
-		errors.push(`value must be ${JSON.stringify(descriptor.const)}.`);
-	}
-
-	// Enum, numeric range, pattern and string length checks. A deprecation
-	// is about the key, so the caller reports it there.
+	// A deprecation is about the key, so the caller reports it there.
 	for (const finding of validateFieldValue(key, value, descriptor)) {
 		if (finding.code !== "schema-deprecated") {
-			errors.push(finding.message);
+			findings.push({ message: finding.message, severity: FINDING_SEVERITY[finding.severity] });
 		}
 	}
 
-	return errors;
+	return findings;
 }
 
 /**
@@ -424,6 +411,7 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 		diagnostics: vscode.Diagnostic[],
 		skipKeys?: ReadonlySet<string>,
 		checkRequired = true,
+		reportUndeclared = true,
 	): void {
 		// Check for required fields that are missing.
 		for (const [key, descriptor] of Object.entries(checkRequired ? fields : {})) {
@@ -453,7 +441,7 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 
 			if (!descriptor) {
 				// Unknown option.
-				if (keyRange) {
+				if (reportUndeclared && keyRange) {
 					diagnostics.push(
 						new vscode.Diagnostic(keyRange, `Unknown option "${key}".`, vscode.DiagnosticSeverity.Information),
 					);
@@ -485,8 +473,8 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 
 			// Value constraint checks (const, enum, numeric range, pattern, string length).
 			if (value !== null && value !== undefined) {
-				for (const msg of validateSingleValue(key, value, descriptor)) {
-					diagnostics.push(new vscode.Diagnostic(range, `Option "${key}": ${msg}`, vscode.DiagnosticSeverity.Error));
+				for (const { message, severity } of validateSingleValue(key, value, descriptor)) {
+					diagnostics.push(new vscode.Diagnostic(range, `Option "${key}": ${message}`, severity));
 				}
 			}
 
@@ -519,17 +507,19 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 						// The entry itself is written, so a finding about it points there
 						// rather than at the whole sequence.
 						const itemRange = where.value([...currentPath, i]) ?? range;
-						for (const msg of itemErrors) {
-							diagnostics.push(
-								new vscode.Diagnostic(itemRange, `Item ${i + 1} of "${key}": ${msg}`, vscode.DiagnosticSeverity.Error),
-							);
+						for (const { message, severity } of itemErrors) {
+							diagnostics.push(new vscode.Diagnostic(itemRange, `Item ${i + 1} of "${key}": ${message}`, severity));
 						}
 					}
 				}
 			}
 
-			// Recurse into nested objects.
+			// Recurse into nested objects. A key that `properties` does not declare
+			// belongs to `additionalProperties` when it is set, and the value
+			// checks above already report it.
 			if (descriptor.properties && value && typeof value === "object" && !Array.isArray(value)) {
+				const reportUndeclared =
+					descriptor.additionalProperties === undefined || descriptor.additionalProperties === true;
 				this.validateFields(
 					value as Record<string, unknown>,
 					descriptor.properties,
@@ -538,6 +528,7 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 					diagnostics,
 					undefined,
 					checkRequired,
+					reportUndeclared,
 				);
 			}
 		}

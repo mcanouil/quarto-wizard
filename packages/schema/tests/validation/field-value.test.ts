@@ -3,6 +3,7 @@ import {
 	coerceFieldValue,
 	deprecationMessage,
 	validateFieldValue,
+	valuesEqual,
 	type FieldFinding,
 } from "../../src/validation/field-value.js";
 import type { FieldDescriptor } from "../../src/types/schema.js";
@@ -91,19 +92,39 @@ describe("validateFieldValue", () => {
 		]);
 	});
 
-	it("skips patterns longer than 1024 characters", () => {
-		const descriptor: FieldDescriptor = { type: "string", pattern: `^${"a".repeat(1024)}$` };
-		expect(validateFieldValue("name", "b", descriptor)).toEqual([]);
+	it("applies a long pattern", () => {
+		const descriptor: FieldDescriptor = { type: "string", pattern: `^${"a".repeat(2048)}$` };
+		expect(codes(validateFieldValue("name", "b", descriptor))).toEqual(["schema-pattern"]);
 	});
 
-	it("still applies a pattern of exactly 1024 characters", () => {
-		const pattern = `^${"a".repeat(1022)}$`;
-		expect(pattern).toHaveLength(1024);
-		expect(codes(validateFieldValue("name", "b", { type: "string", pattern }))).toEqual(["schema-pattern"]);
+	it("reports a pattern that the Lua validator cannot compile, as the Lua validator does", () => {
+		expect(validateFieldValue("name", "b", { type: "string", pattern: "(" })).toEqual([
+			{
+				code: "schema-pattern",
+				severity: "error",
+				message: 'the schema declares a pattern that the validator cannot compile (unterminated group): "(".',
+			},
+		]);
 	});
 
-	it("skips a pattern that does not compile", () => {
-		expect(validateFieldValue("name", "b", { type: "string", pattern: "(" })).toEqual([]);
+	it("does not backtrack on a pattern with nested quantifiers", () => {
+		const start = performance.now();
+		const findings = validateFieldValue("name", `${"a".repeat(28)}!`, { type: "string", pattern: "^(a+)+$" });
+		expect(performance.now() - start).toBeLessThan(500);
+		expect(findings.map((finding) => finding.message)).toEqual([
+			'the schema declares a pattern that the validator cannot compile (unsupported unbounded quantifier applied to a group): "^(a+)+$".',
+		]);
+	});
+
+	it("propertyNames: reports a pattern that the Lua validator cannot compile", () => {
+		expect(validateFieldValue("map", { a: 1 }, { type: "object", propertyNames: "(?=a)" })).toEqual([
+			{
+				code: "schema-property-names",
+				severity: "error",
+				message:
+					'the schema declares a propertyNames pattern that the validator cannot compile (unsupported lookahead or lookbehind): "(?=a)".',
+			},
+		]);
 	});
 
 	it("minLength: accepts the bound and rejects shorter", () => {
@@ -282,5 +303,134 @@ describe("coerceFieldValue", () => {
 		]) {
 			expect(coerceFieldValue(text, "number"), JSON.stringify(text)).toBe(text);
 		}
+	});
+});
+
+describe("structural equality", () => {
+	it("enum: matches an array or an object by its content", () => {
+		expect(validateFieldValue("x", [1], { type: "array", enum: [[1]] })).toEqual([]);
+		expect(validateFieldValue("x", { a: 1, b: [2] }, { type: "object", enum: [{ b: [2], a: 1 }] })).toEqual([]);
+		expect(codes(validateFieldValue("x", [2], { type: "array", enum: [[1]] }))).toEqual(["schema-enum"]);
+		expect(codes(validateFieldValue("x", { a: 1 }, { type: "object", enum: [{ a: 1, b: 2 }] }))).toEqual([
+			"schema-enum",
+		]);
+		expect(codes(validateFieldValue("x", [1], { type: "array", enum: [{ 0: 1 }] }))).toEqual(["schema-enum"]);
+	});
+
+	it("valuesEqual compares scalars strictly and collections by content", () => {
+		expect(valuesEqual(1, 1)).toBe(true);
+		expect(valuesEqual("1", 1)).toBe(false);
+		expect(valuesEqual([1, [2]], [1, [2]])).toBe(true);
+		expect(valuesEqual([1, 2], [2, 1])).toBe(false);
+		expect(valuesEqual({ a: null }, {})).toBe(false);
+		expect(valuesEqual(null, {})).toBe(false);
+	});
+});
+
+describe("keywords on numbers, arrays and objects", () => {
+	it("multipleOf: accepts a multiple and rejects another value", () => {
+		const descriptor: FieldDescriptor = { type: "number", multipleOf: 0.5 };
+		expect(validateFieldValue("step", 1.5, descriptor)).toEqual([]);
+		expect(validateFieldValue("step", 1.2, descriptor)).toEqual([
+			{ code: "schema-multiple-of", severity: "error", message: "value 1.2 is not a multiple of 0.5." },
+		]);
+	});
+
+	it("uniqueItems: reports the first repeated item, compared by content", () => {
+		const descriptor: FieldDescriptor = { type: "array", uniqueItems: true };
+		expect(validateFieldValue("list", [{ a: 1 }, { a: 2 }, 1, "1"], descriptor)).toEqual([]);
+		expect(validateFieldValue("list", [{ a: 1 }, 2, { a: 1 }, 2], descriptor)).toEqual([
+			{
+				code: "schema-unique-items",
+				severity: "error",
+				message: 'items must be unique, but {"a":1} appears more than once.',
+			},
+		]);
+	});
+
+	it("propertyNames: reports each key that does not match", () => {
+		const descriptor: FieldDescriptor = { type: "object", propertyNames: "^[a-z]+$" };
+		expect(validateFieldValue("map", { abc: 1, Bad: 2, ok: 3, "x-1": 4 }, descriptor)).toEqual([
+			{
+				code: "schema-property-names",
+				severity: "error",
+				message: 'key "Bad" does not match the required pattern "^[a-z]+$".',
+			},
+			{
+				code: "schema-property-names",
+				severity: "error",
+				message: 'key "x-1" does not match the required pattern "^[a-z]+$".',
+			},
+		]);
+	});
+
+	it("dependentRequired: reports a missing dependent, under either separator", () => {
+		const descriptor: FieldDescriptor = {
+			type: "object",
+			dependentRequired: { "credit-card": ["billing_address", "name"] },
+		};
+		expect(validateFieldValue("pay", { name: "x" }, descriptor)).toEqual([]);
+		expect(validateFieldValue("pay", { credit_card: 1, "billing-address": "y", name: "x" }, descriptor)).toEqual([]);
+		expect(validateFieldValue("pay", { "credit-card": 1 }, descriptor)).toEqual([
+			{
+				code: "schema-dependent-required",
+				severity: "error",
+				message: '"billing_address" is required when "credit-card" is present.',
+			},
+			{
+				code: "schema-dependent-required",
+				severity: "error",
+				message: '"name" is required when "credit-card" is present.',
+			},
+		]);
+	});
+
+	it("additionalProperties false: warns about each undeclared key", () => {
+		const descriptor: FieldDescriptor = {
+			type: "object",
+			properties: { "font-size": { type: "number" }, colour: { type: "string", aliases: ["color"] } },
+			additionalProperties: false,
+		};
+		expect(validateFieldValue("box", { font_size: 1, color: "red" }, descriptor)).toEqual([]);
+		expect(validateFieldValue("box", { colour: "red", extra: 1 }, descriptor)).toEqual([
+			{
+				code: "schema-additional-properties",
+				severity: "warning",
+				message: 'key "extra" is not a declared property.',
+			},
+		]);
+	});
+
+	it("additionalProperties descriptor: checks each undeclared member against it", () => {
+		const descriptor: FieldDescriptor = {
+			type: "object",
+			properties: { name: { type: "string" } },
+			additionalProperties: { type: "number", min: 0 },
+		};
+		expect(validateFieldValue("box", { name: "x", a: 1, b: "2" }, descriptor)).toEqual([]);
+		expect(validateFieldValue("box", { name: "x", a: -1, b: "text" }, descriptor)).toEqual([
+			{ code: "schema-min", severity: "error", message: 'key "a": value -1 is below the minimum of 0.' },
+			{
+				code: "schema-additional-properties",
+				severity: "error",
+				message: 'key "b": expected type "number", got "text".',
+			},
+		]);
+	});
+});
+
+describe("const", () => {
+	it("compares by content, after coercing the constant to the declared type", () => {
+		expect(validateFieldValue("box", { a: 1 }, { type: "object", const: { a: 1 } })).toEqual([]);
+		expect(validateFieldValue("flag", true, { type: "boolean", const: "TRUE" })).toEqual([]);
+		expect(validateFieldValue("box", { a: 2 }, { type: "object", const: { a: 1 } })).toEqual([
+			{ code: "schema-const", severity: "error", message: 'value must be {"a":1}.' },
+		]);
+	});
+
+	it("applies to a member that additionalProperties checks", () => {
+		expect(
+			validateFieldValue("box", { a: "x" }, { type: "object", additionalProperties: { type: "string", const: "y" } }),
+		).toEqual([{ code: "schema-const", severity: "error", message: 'key "a": value must be "y".' }]);
 	});
 });

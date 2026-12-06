@@ -8,7 +8,12 @@
  * @module types
  */
 
-import { isValidOptionsKey } from "../validation/schema-derived.js";
+import { luaToNumber } from "../validation/field-value.js";
+import {
+	ALLOWED_FIELD_PROPERTIES,
+	ALLOWED_FIELD_PROPERTIES_V2,
+	isValidOptionsKey,
+} from "../validation/schema-derived.js";
 
 /**
  * Completion specification for a field.
@@ -87,6 +92,8 @@ export interface FieldDescriptor {
 	minItems?: number;
 	/** Maximum number of items (for arrays). */
 	maxItems?: number;
+	/** Whether the items of an array must all differ. */
+	uniqueItems?: boolean;
 	/** Fixed value the field must equal. */
 	const?: unknown;
 	/** Alternative names for the field. */
@@ -119,7 +126,11 @@ export interface ShortcodeSchema {
 	description?: string;
 	/** Positional arguments accepted by the shortcode. */
 	arguments?: (FieldDescriptor & { name: string })[];
-	/** Named attributes accepted by the shortcode. */
+	/**
+	 * Named attributes accepted by the shortcode. A name in the shortcode-level
+	 * `required` list marks its attribute as required, and a name that no
+	 * attribute declares gets a descriptor with `required` only.
+	 */
 	attributes?: Record<string, FieldDescriptor>;
 }
 
@@ -273,10 +284,10 @@ export const FIELD_ALIAS_PAIRS: readonly (readonly [string, string])[] = Object.
  * @param raw - Raw deprecated spec object from YAML
  * @returns Normalised DeprecatedSpec
  */
-function normaliseDeprecatedSpec(raw: Record<string, unknown>): DeprecatedSpec {
-	const result: Record<string, unknown> = {};
+function normaliseDeprecatedSpec(raw: Record<string, unknown>, version: SchemaVersion): DeprecatedSpec {
+	const result: Record<string, unknown> = Object.create(null);
 	for (const [key, value] of Object.entries(raw)) {
-		const camelKey = KEY_ALIASES[key] ?? key;
+		const camelKey = version === "v1" ? (KEY_ALIASES[key] ?? key) : key;
 		result[camelKey] = value;
 	}
 	return result as DeprecatedSpec;
@@ -315,32 +326,118 @@ export const BOOLEAN_KEYWORDS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * A type that the meta-schema gives the value of a descriptor keyword.
+ */
+export interface KeywordValueType {
+	/** Whether a value has the type. */
+	test(value: unknown): boolean;
+	/** How to write a value of the type, for a message: "write <hint>". */
+	readonly hint: string;
+	/**
+	 * Read a value as the Lua validator reads it: a numeric bound written as
+	 * text becomes a number, an alias that is not a string is skipped, and any
+	 * other value of the wrong type gives undefined.
+	 */
+	read(value: unknown): unknown;
+}
+
+function readNumber(value: unknown): unknown {
+	return typeof value === "number" ? value : typeof value === "string" ? luaToNumber(value) : undefined;
+}
+
+function exact(test: (value: unknown) => boolean, hint: string): KeywordValueType {
+	return { test, hint, read: (value) => (test(value) ? value : undefined) };
+}
+
+const NUMBER: KeywordValueType = { test: (value) => typeof value === "number", hint: "a number", read: readNumber };
+const INTEGER: KeywordValueType = { test: Number.isInteger, hint: "a whole number", read: readNumber };
+const STRING = exact((value) => typeof value === "string", "a string");
+const ARRAY = exact(Array.isArray, "an array");
+const MAPPING = exact((value) => !!value && typeof value === "object" && !Array.isArray(value), "a mapping");
+const STRINGS: KeywordValueType = {
+	test: (value) => Array.isArray(value) && value.every((entry) => typeof entry === "string"),
+	hint: "an array of strings",
+	read: (value) => (Array.isArray(value) ? value.filter((entry) => typeof entry === "string") : undefined),
+};
+
+const KEYWORD_VALUE_TYPES: Readonly<Record<string, KeywordValueType>> = {
+	min: NUMBER,
+	max: NUMBER,
+	exclusiveMinimum: NUMBER,
+	exclusiveMaximum: NUMBER,
+	multipleOf: NUMBER,
+	minLength: INTEGER,
+	maxLength: INTEGER,
+	minItems: INTEGER,
+	maxItems: INTEGER,
+	description: STRING,
+	title: STRING,
+	format: STRING,
+	pattern: STRING,
+	propertyNames: STRING,
+	contentEncoding: STRING,
+	contentMediaType: STRING,
+	enum: ARRAY,
+	examples: ARRAY,
+	aliases: STRINGS,
+	dependentRequired: MAPPING,
+	completion: MAPPING,
+};
+
+/**
+ * The type that the meta-schema gives the value of a descriptor keyword.
+ *
+ * @param keyword - The normalised name of the keyword.
+ * @returns The type, or undefined for a keyword with no single type.
+ */
+export function keywordValueType(keyword: string): KeywordValueType | undefined {
+	return Object.hasOwn(KEYWORD_VALUE_TYPES, keyword) ? KEYWORD_VALUE_TYPES[keyword] : undefined;
+}
+
+/**
+ * Descriptor keys of the v1 vocabulary that v2 does not have, such as `min`
+ * and `pattern-exact`. A v2 reader ignores them, as the Lua validator does.
+ */
+const V1_ONLY_FIELD_PROPERTIES: ReadonlySet<string> = new Set(
+	[...ALLOWED_FIELD_PROPERTIES].filter((key) => !ALLOWED_FIELD_PROPERTIES_V2.has(key)),
+);
+
+/**
  * Normalise a raw field descriptor from YAML, converting kebab-case keys to camelCase.
+ * A v2 descriptor keeps its v2 keys only, and reads `minimum` and `maximum` as `min` and `max`.
  *
  * @param raw - Raw field descriptor object from YAML
+ * @param version - Schema version that the descriptor belongs to
  * @returns Normalised FieldDescriptor
  */
-export function normaliseFieldDescriptor(raw: Record<string, unknown>): FieldDescriptor {
-	const result: Record<string, unknown> = {};
+export function normaliseFieldDescriptor(raw: Record<string, unknown>, version: SchemaVersion = "v1"): FieldDescriptor {
+	const result: Record<string, unknown> = Object.create(null);
 
 	for (const [key, value] of Object.entries(raw)) {
+		if (version === "v2" && V1_ONLY_FIELD_PROPERTIES.has(key)) {
+			continue;
+		}
 		const camelKey = KEY_ALIASES[key] ?? key;
 
 		if (camelKey === "items" && value && typeof value === "object" && !Array.isArray(value)) {
-			result[camelKey] = normaliseFieldDescriptor(value as Record<string, unknown>);
+			result[camelKey] = normaliseFieldDescriptor(value as Record<string, unknown>, version);
 		} else if (camelKey === "properties" && value && typeof value === "object" && !Array.isArray(value)) {
-			result[camelKey] = normaliseFieldDescriptorMap(value as Record<string, unknown>);
+			result[camelKey] = normaliseFieldDescriptorMap(value as Record<string, unknown>, version);
 		} else if (camelKey === "deprecated" && value && typeof value === "object" && !Array.isArray(value)) {
-			result[camelKey] = normaliseDeprecatedSpec(value as Record<string, unknown>);
+			result[camelKey] = normaliseDeprecatedSpec(value as Record<string, unknown>, version);
 		} else if (camelKey === "additionalProperties" && value && typeof value === "object" && !Array.isArray(value)) {
-			result[camelKey] = normaliseFieldDescriptor(value as Record<string, unknown>);
+			result[camelKey] = normaliseFieldDescriptor(value as Record<string, unknown>, version);
 		} else if (BOOLEAN_KEYWORDS.has(camelKey)) {
 			const flag = readBooleanKeyword(value);
 			if (flag !== undefined) {
 				result[camelKey] = flag;
 			}
 		} else {
-			result[camelKey] = value;
+			const valueType = keywordValueType(camelKey);
+			const kept = valueType ? valueType.read(value) : value;
+			if (kept !== undefined) {
+				result[camelKey] = kept;
+			}
 		}
 	}
 
@@ -353,12 +450,15 @@ export function normaliseFieldDescriptor(raw: Record<string, unknown>): FieldDes
  * @param raw - Raw object mapping field names to descriptors
  * @returns Normalised map of FieldDescriptor objects
  */
-export function normaliseFieldDescriptorMap(raw: Record<string, unknown>): Record<string, FieldDescriptor> {
-	const result: Record<string, FieldDescriptor> = {};
+export function normaliseFieldDescriptorMap(
+	raw: Record<string, unknown>,
+	version: SchemaVersion = "v1",
+): Record<string, FieldDescriptor> {
+	const result: Record<string, FieldDescriptor> = Object.create(null);
 
 	for (const [key, value] of Object.entries(raw)) {
 		if (value && typeof value === "object" && !Array.isArray(value)) {
-			result[key] = normaliseFieldDescriptor(value as Record<string, unknown>);
+			result[key] = normaliseFieldDescriptor(value as Record<string, unknown>, version);
 		}
 	}
 
@@ -371,7 +471,7 @@ export function normaliseFieldDescriptorMap(raw: Record<string, unknown>): Recor
  * @param raw - Raw shortcode schema object from YAML
  * @returns Normalised ShortcodeSchema
  */
-export function normaliseShortcodeSchema(raw: Record<string, unknown>): ShortcodeSchema {
+export function normaliseShortcodeSchema(raw: Record<string, unknown>, version: SchemaVersion = "v1"): ShortcodeSchema {
 	const result: ShortcodeSchema = {};
 
 	if (typeof raw["description"] === "string") {
@@ -382,7 +482,7 @@ export function normaliseShortcodeSchema(raw: Record<string, unknown>): Shortcod
 		result.arguments = raw["arguments"].map((arg: unknown) => {
 			if (arg && typeof arg === "object" && !Array.isArray(arg)) {
 				const rawArg = arg as Record<string, unknown>;
-				const normalised = normaliseFieldDescriptor(rawArg);
+				const normalised = normaliseFieldDescriptor(rawArg, version);
 				return { ...normalised, name: String(rawArg["name"] ?? "") };
 			}
 			return { name: "" };
@@ -390,10 +490,65 @@ export function normaliseShortcodeSchema(raw: Record<string, unknown>): Shortcod
 	}
 
 	if (raw["attributes"] && typeof raw["attributes"] === "object" && !Array.isArray(raw["attributes"])) {
-		result.attributes = normaliseFieldDescriptorMap(raw["attributes"] as Record<string, unknown>);
+		result.attributes = normaliseFieldDescriptorMap(raw["attributes"] as Record<string, unknown>, version);
+	}
+
+	if (Array.isArray(raw["required"])) {
+		const attributes: Record<string, FieldDescriptor> = result.attributes ?? Object.create(null);
+		for (const name of raw["required"]) {
+			if (typeof name !== "string") {
+				continue;
+			}
+			const declared = findDeclaredField(attributes, name);
+			if (declared === undefined) {
+				attributes[name] = { required: true };
+			} else {
+				attributes[declared].required = true;
+			}
+		}
+		result.attributes = attributes;
 	}
 
 	return result;
+}
+
+/**
+ * The spellings under which the Lua validator reads a name: as written, then
+ * underscored, then hyphenated.
+ */
+export function nameSpellings(name: string): string[] {
+	return [name, name.replace(/-/g, "_"), name.replace(/_/g, "-")];
+}
+
+/**
+ * Tell whether a name is written, under any of its spellings.
+ *
+ * @param written - The names written in the document, as keys.
+ * @param name - The name to look for.
+ */
+export function isWrittenAs(written: Record<string, unknown>, name: string): boolean {
+	return nameSpellings(name).some((spelling) => Object.hasOwn(written, spelling));
+}
+
+/**
+ * Find the field that a name refers to, as the Lua validator resolves it: a
+ * declared name first, then an alias, each in its written, underscored and
+ * hyphenated spelling.
+ *
+ * @param fields - Descriptors by declared name.
+ * @param name - The name to resolve.
+ * @returns The declared name, or undefined when no field declares the name.
+ */
+export function findDeclaredField(fields: Record<string, FieldDescriptor>, name: string): string | undefined {
+	const spellings = nameSpellings(name);
+	const declared = spellings.find((spelling) => Object.hasOwn(fields, spelling));
+	if (declared !== undefined) {
+		return declared;
+	}
+	return Object.keys(fields).find((key) => {
+		const aliases = fields[key].aliases;
+		return Array.isArray(aliases) && aliases.some((alias) => spellings.includes(alias));
+	});
 }
 
 /**
@@ -410,31 +565,33 @@ export function normaliseSchema(raw: RawSchema): ExtensionSchema {
 		result.$schema = raw["$schema"];
 	}
 
+	const version = resolveSchemaVersion(result.$schema);
+
 	// `optionsKey` is v2-only, so a v1 schema keeps reading `extensions.<name>`.
 	// A key that the validator would refuse is dropped, as the Lua reader does.
-	if (resolveSchemaVersion(result.$schema) === "v2" && isValidOptionsKey(raw.optionsKey)) {
+	if (version === "v2" && isValidOptionsKey(raw.optionsKey)) {
 		result.optionsKey = raw.optionsKey;
 	}
 
 	if (raw.options && typeof raw.options === "object" && !Array.isArray(raw.options)) {
-		result.options = normaliseFieldDescriptorMap(raw.options);
+		result.options = normaliseFieldDescriptorMap(raw.options, version);
 	}
 
 	if (raw.shortcodes && typeof raw.shortcodes === "object") {
-		const shortcodes: Record<string, ShortcodeSchema> = {};
+		const shortcodes: Record<string, ShortcodeSchema> = Object.create(null);
 		for (const [key, value] of Object.entries(raw.shortcodes)) {
 			if (value && typeof value === "object" && !Array.isArray(value)) {
-				shortcodes[key] = normaliseShortcodeSchema(value as Record<string, unknown>);
+				shortcodes[key] = normaliseShortcodeSchema(value as Record<string, unknown>, version);
 			}
 		}
 		result.shortcodes = shortcodes;
 	}
 
 	if (raw.formats && typeof raw.formats === "object") {
-		const formats: Record<string, Record<string, FieldDescriptor>> = {};
+		const formats: Record<string, Record<string, FieldDescriptor>> = Object.create(null);
 		for (const [formatName, formatValue] of Object.entries(raw.formats)) {
 			if (formatValue && typeof formatValue === "object" && !Array.isArray(formatValue)) {
-				formats[formatName] = normaliseFieldDescriptorMap(formatValue as Record<string, unknown>);
+				formats[formatName] = normaliseFieldDescriptorMap(formatValue as Record<string, unknown>, version);
 			}
 		}
 		result.formats = formats;
@@ -445,17 +602,17 @@ export function normaliseSchema(raw: RawSchema): ExtensionSchema {
 	}
 
 	if (raw.attributes && typeof raw.attributes === "object" && !Array.isArray(raw.attributes)) {
-		const groups: Record<string, Record<string, FieldDescriptor>> = {};
+		const groups: Record<string, Record<string, FieldDescriptor>> = Object.create(null);
 		for (const [groupKey, groupValue] of Object.entries(raw.attributes as Record<string, unknown>)) {
 			if (groupValue && typeof groupValue === "object" && !Array.isArray(groupValue)) {
-				groups[groupKey] = normaliseFieldDescriptorMap(groupValue as Record<string, unknown>);
+				groups[groupKey] = normaliseFieldDescriptorMap(groupValue as Record<string, unknown>, version);
 			}
 		}
 		result.attributes = groups;
 	}
 
 	if (raw.classes && typeof raw.classes === "object" && !Array.isArray(raw.classes)) {
-		const classes: Record<string, ClassDefinition> = {};
+		const classes: Record<string, ClassDefinition> = Object.create(null);
 		for (const [className, classDef] of Object.entries(raw.classes as Record<string, unknown>)) {
 			if (classDef && typeof classDef === "object" && !Array.isArray(classDef)) {
 				const rawDef = classDef as Record<string, unknown>;
@@ -470,7 +627,7 @@ export function normaliseSchema(raw: RawSchema): ExtensionSchema {
 	}
 
 	if (raw.cells && typeof raw.cells === "object" && !Array.isArray(raw.cells)) {
-		const cells: Record<string, CellSchema> = {};
+		const cells: Record<string, CellSchema> = Object.create(null);
 		for (const [language, cellDef] of Object.entries(raw.cells)) {
 			if (cellDef && typeof cellDef === "object" && !Array.isArray(cellDef)) {
 				const rawCell = cellDef as Record<string, unknown>;
@@ -480,7 +637,7 @@ export function normaliseSchema(raw: RawSchema): ExtensionSchema {
 				}
 				const rawOptions = rawCell["options"];
 				if (rawOptions && typeof rawOptions === "object" && !Array.isArray(rawOptions)) {
-					cell.options = normaliseFieldDescriptorMap(rawOptions as Record<string, unknown>);
+					cell.options = normaliseFieldDescriptorMap(rawOptions as Record<string, unknown>, version);
 				}
 				cells[language] = cell;
 			}

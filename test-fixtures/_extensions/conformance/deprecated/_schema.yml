@@ -3,7 +3,8 @@
 # The directory holds no `_extension.yml`, so the extension discovery does not
 # list it. The Lua conformance sweep reads every `_schema.yml`, and these
 # descriptors give it a deprecated field forwarded through `replaceWith`, next
-# to the bounds, pattern and lengths that the other schemas do not declare.
+# to the bounds, pattern, lengths, multiple and unique items that the other
+# schemas do not declare.
 
 $schema: https://m.canouil.dev/quarto-wizard/assets/schema/v2/extension-schema.json
 
@@ -41,6 +42,12 @@ options:
     enum: [red, blue]
     deprecated:
       replaceWith: colour
+  step:
+    type: number
+    multipleOf: 0.5
+  tags:
+    type: array
+    uniqueItems: true
 
 cells:
   typst:

@@ -26,4 +26,7 @@ export {
 	normaliseSchema,
 	typeIncludes,
 	formatType,
+	nameSpellings,
+	findDeclaredField,
+	isWrittenAs,
 } from "./schema.js";
