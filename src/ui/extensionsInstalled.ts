@@ -21,6 +21,7 @@ import {
 	PROJECT_CONFIG_FILENAME,
 } from "@quarto-wizard/core";
 import { REGISTRY_FETCH_TIMEOUT_MS } from "../constants";
+import { logUncheckedFailures, uncheckedText } from "../utils/updateFailures";
 import { logMessage, showMessageWithLogs } from "../utils/log";
 import {
 	removeQuartoExtension,
@@ -84,6 +85,7 @@ async function checkGitHubUpdates(
 			checkedOn: "github",
 			updates: [],
 			repositoryFailures: [],
+			extensionFailures: [],
 			checkFailure: { kind: "network", message: getErrorMessage(error) },
 		};
 	}
@@ -99,9 +101,7 @@ async function reportCheckFailures(
 	failureMessage: string,
 	auth: AuthConfig,
 ): Promise<boolean> {
-	for (const failure of result.repositoryFailures) {
-		logMessage(`Failed to check updates for ${failure.repository}: ${failure.message}.`, "warn");
-	}
+	logUncheckedFailures(result);
 	if (!result.checkFailure) {
 		return false;
 	}
@@ -457,7 +457,7 @@ export class ExtensionsInstalled {
 					if (!check || token.isCancellationRequested) {
 						return {};
 					}
-					if (check.checkFailure || check.repositoryFailures.length > 0) {
+					if (check.checkFailure || uncheckedText(check) !== "") {
 						return { check };
 					}
 					const update = applyProjectPolicies(check.updates)[0];
@@ -471,7 +471,7 @@ export class ExtensionsInstalled {
 					if (await reportCheckFailures(outcome.check, failureMessage, auth)) {
 						return;
 					}
-					if (outcome.check.repositoryFailures.length > 0) {
+					if (uncheckedText(outcome.check) !== "") {
 						showMessageWithLogs(failureMessage, "error");
 						return;
 					}
@@ -739,12 +739,11 @@ export class ExtensionsInstalled {
 				const updates = allowedUpdates.filter(
 					(update) => !this.treeDataProvider.isSelfEmbedded(update.projectDir, update.extension),
 				);
-				const uncheckedCount = check.repositoryFailures.length;
-				const uncheckedRepositories = pluralise(uncheckedCount, "repository", "repositories");
+				const unchecked = uncheckedText(check);
 
 				if (updates.length === 0) {
-					if (uncheckedCount > 0) {
-						showMessageWithLogs(`Failed to check updates for ${uncheckedRepositories}.`, "warning");
+					if (unchecked) {
+						showMessageWithLogs(`Failed to check updates for ${unchecked}.`, "warning");
 					} else if (skippedByPolicy > 0) {
 						vscode.window.showInformationMessage(
 							`An update policy skips ${pluralise(skippedByPolicy, "available update")}.`,
@@ -820,7 +819,7 @@ export class ExtensionsInstalled {
 						.join(", ");
 					const problems = [
 						...(failedCount > 0 ? [`${failedCount} failed`] : []),
-						...(uncheckedCount > 0 ? [`${uncheckedRepositories} could not be checked`] : []),
+						...(unchecked ? [`${unchecked} could not be checked`] : []),
 						...(skippedByPolicy > 0 ? [`${pluralise(skippedByPolicy, "update")} skipped by an update policy`] : []),
 						...(cancelled && notAttempted > 0 ? [`cancelled before ${notAttempted} more`] : []),
 					];

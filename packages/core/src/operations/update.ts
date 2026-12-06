@@ -89,12 +89,25 @@ export interface UpdateInfo {
  * A repository that could not be checked.
  */
 export interface RepositoryFailure {
-	/** Repository as `owner/repo`, or the extension name when it matches several owners. */
+	/** Repository as `owner/repo`. */
 	repository: string;
 	/** Reason of the failure. */
 	message: string;
-	/** Folder of an extension whose manifest cannot be read. Set only then, and `repository` is its id. */
+}
+
+/**
+ * An extension that could not be checked before any repository was looked up:
+ * its manifest cannot be read, or the target names no single installed extension.
+ */
+export interface ExtensionFailure {
+	/** Extension id, or the target as given when it matches several owners. */
+	extension: string;
+	/** Project directory where the failure happened. */
+	projectDir: string;
+	/** Folder of an extension whose manifest cannot be read. Set only then. */
 	directory?: string;
+	/** Reason of the failure. */
+	message: string;
 }
 
 /**
@@ -119,6 +132,8 @@ export interface UpdateCheckResult {
 	updates: UpdateInfo[];
 	/** Repositories that could not be checked, one entry each. */
 	repositoryFailures: RepositoryFailure[];
+	/** Extensions that could not be checked, one entry for each project and extension. */
+	extensionFailures: ExtensionFailure[];
 	/** Set when the check could not complete. */
 	checkFailure?: UpdateCheckFailure;
 	/** Why GitHub refused, set when at least one extension fell back to the registry. */
@@ -256,9 +271,10 @@ export async function checkForUpdates(options: UpdateCheckOptions): Promise<Upda
 	if (registryOptions.signal?.aborted) {
 		throw new CancellationError();
 	}
-	const { candidates, failures: repositoryFailures } = await collectCandidates(projectDirs, targetExtension);
+	const { candidates, extensionFailures } = await collectCandidates(projectDirs, targetExtension);
+	const repositoryFailures = new Map<string, RepositoryFailure>();
 	if (candidates.length === 0) {
-		return { checkedOn: "github", updates: [], repositoryFailures: [...repositoryFailures.values()] };
+		return { checkedOn: "github", updates: [], repositoryFailures: [], extensionFailures };
 	}
 
 	const lookups = createGitHubLookups({
@@ -313,6 +329,7 @@ export async function checkForUpdates(options: UpdateCheckOptions): Promise<Upda
 		checkedOn: outcomes.some((outcome) => outcome.fellBack) ? "registry" : "github",
 		updates: outcomes.flatMap((outcome) => (outcome.update ? [outcome.update] : [])),
 		repositoryFailures: [],
+		extensionFailures,
 	};
 	const firstRefusal = outcomes.find((outcome) => outcome.refusal)?.refusal;
 	if (result.checkedOn === "registry") {
@@ -349,8 +366,8 @@ interface CheckOutcome {
 async function collectCandidates(
 	projectDirs: string[],
 	target?: ExtensionId,
-): Promise<{ candidates: UpdateCandidate[]; failures: Map<string, RepositoryFailure> }> {
-	const failures = new Map<string, RepositoryFailure>();
+): Promise<{ candidates: UpdateCandidate[]; extensionFailures: ExtensionFailure[] }> {
+	const failures = new Map<string, ExtensionFailure>();
 	const installedParents = new Map<string, boolean>();
 	const perDirectory = await Promise.all(
 		projectDirs.map(async (projectDir) => {
@@ -363,8 +380,12 @@ async function collectCandidates(
 					if (!(error instanceof ExtensionError)) {
 						throw error;
 					}
-					const repository = formatExtensionId(target);
-					failures.set(repository.toLowerCase(), { repository, message: error.message });
+					const extension = formatExtensionId(target);
+					failures.set(`target:${projectDir}:${extension.toLowerCase()}`, {
+						extension,
+						projectDir,
+						message: error.message,
+					});
 					extensions = [];
 				}
 			} else {
@@ -382,9 +403,10 @@ async function collectCandidates(
 					// Each folder is reported once, so two projects with the same id give two entries.
 					if (ext.invalid === "unparseable") {
 						failures.set(`invalid:${ext.directory}`, {
-							repository: formatExtensionId(ext.id),
-							message: `The manifest in ${ext.directory} cannot be read.`,
+							extension: formatExtensionId(ext.id),
+							projectDir,
 							directory: ext.directory,
+							message: `The manifest in ${ext.directory} cannot be read.`,
 						});
 					}
 					return false;
@@ -393,7 +415,7 @@ async function collectCandidates(
 				.filter((c): c is UpdateCandidate => c !== null);
 		}),
 	);
-	return { candidates: perDirectory.flat(), failures };
+	return { candidates: perDirectory.flat(), extensionFailures: [...failures.values()] };
 }
 
 function toCandidate(extension: InstalledExtension, projectDir: string): UpdateCandidate | null {

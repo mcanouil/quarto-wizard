@@ -11,6 +11,7 @@ import {
 } from "@quarto-wizard/core";
 import { REGISTRY_FETCH_TIMEOUT_MS } from "../constants";
 import { debounce } from "../utils/debounce";
+import { logUncheckedFailures } from "../utils/updateFailures";
 import { logMessage } from "../utils/log";
 import {
 	getInstalledExtensionsRecord,
@@ -685,8 +686,8 @@ export class QuartoExtensionTreeDataProvider implements vscode.TreeDataProvider<
 					"warn",
 				);
 			}
-			for (const failure of result?.repositoryFailures ?? []) {
-				logMessage(`Failed to check updates for ${failure.repository}: ${failure.message}.`, "warn");
+			if (result) {
+				logUncheckedFailures(result);
 			}
 
 			let state: UpdateCheckState;
@@ -775,12 +776,7 @@ export class QuartoExtensionTreeDataProvider implements vscode.TreeDataProvider<
 	 * Replaces the updates and the failed checks of each project with the result of a complete check.
 	 */
 	private storeUpdates(projectDirs: string[], result: UpdateCheckResult): void {
-		// A failure with a folder names an unreadable manifest, and its id is no repository.
-		const failedRepositories = new Set(
-			result.repositoryFailures
-				.filter((failure) => !failure.directory)
-				.map((failure) => failure.repository.toLowerCase()),
-		);
+		const failedRepositories = new Set(result.repositoryFailures.map((failure) => failure.repository.toLowerCase()));
 		for (const dir of projectDirs) {
 			// A refresh during the check can replace the cache and drop a project.
 			const folderCache = this.cache[dir];
