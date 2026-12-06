@@ -4,7 +4,7 @@ import { formatExtensionId, getErrorMessage, type InstalledExtension } from "@qu
 import { getInstalledExtensionsCached } from "./installedExtensionsCache";
 import { AsyncKeyedCache } from "./asyncKeyedCache";
 import { logMessage } from "./log";
-import { findOwningProjectRoot } from "./projectRootsRegistry";
+import { findDocumentProjectRoots } from "./projectRootsRegistry";
 
 /** One installed extension that has a schema. */
 export interface SchemaEntry {
@@ -78,25 +78,27 @@ export async function getWorkspaceSchemaIndex(
 
 /**
  * The schemas of the extensions installed in the project that owns a document,
- * in discovery order.
+ * or in every known project when none owns it, in discovery order.
  *
- * @returns The entries, or none when no known project owns the document or the
- *   extensions cannot be discovered.
+ * @returns The entries, without those of a project whose extensions cannot be
+ *   discovered.
  */
 export async function getDocumentSchemas(
 	documentUri: vscode.Uri,
 	schemaCache: SchemaCache,
 ): Promise<readonly SchemaEntry[]> {
-	const root = await findOwningProjectRoot(documentUri);
-	if (!root) {
-		return [];
-	}
-	try {
-		return (await getWorkspaceSchemaIndex(root, schemaCache)).entries;
-	} catch (error) {
-		logMessage(`Failed to read the extension schemas in ${root}: ${getErrorMessage(error)}.`, "warn");
-		return [];
-	}
+	const roots = await findDocumentProjectRoots(documentUri);
+	const perRoot = await Promise.all(
+		roots.map(async (root) => {
+			try {
+				return (await getWorkspaceSchemaIndex(root, schemaCache)).entries;
+			} catch (error) {
+				logMessage(`Failed to read the extension schemas in ${root}: ${getErrorMessage(error)}.`, "warn");
+				return [];
+			}
+		}),
+	);
+	return perRoot.flat();
 }
 
 /**

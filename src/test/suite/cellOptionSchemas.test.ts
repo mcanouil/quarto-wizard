@@ -207,8 +207,11 @@ suite("Schemas of the project that owns a document", () => {
 		assert.deepStrictEqual(collectClassDefinitions(await getDocumentSchemas(inOther(), new SchemaCache())), {});
 	});
 
-	test("reads nothing for a document outside every project", async () => {
+	test("reads every project for a document that no project owns", async () => {
+		// An untitled buffer, such as a new reprex, belongs to no project.
+		const untitled = vscode.Uri.parse("untitled:Untitled-1");
+		assert.ok(collectShortcodeSchemas(await getDocumentSchemas(untitled, new SchemaCache())).has("demo"));
 		const outside = vscode.Uri.file(path.join(PROVIDER_FIXTURES, "..", "..", "outside.qmd"));
-		assert.strictEqual(collectShortcodeSchemas(await getDocumentSchemas(outside, new SchemaCache())).size, 0);
+		assert.ok(collectShortcodeSchemas(await getDocumentSchemas(outside, new SchemaCache())).has("demo"));
 	});
 });
