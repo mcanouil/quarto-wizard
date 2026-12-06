@@ -83,6 +83,7 @@
 - fix: Ask for confirmation before Remove deletes an extension, as Remove Multiple does.
 - fix: Hide Remove Multiple Extensions from the Command Palette, where it failed with an error, and hide Update All and the Detected Projects commands when no folder is open.
 - fix: Stop the download when Use Template or Use Brand is cancelled, instead of applying the template or brand and reporting success.
+- fix: Say that a folder must be open when an install, template, brand or link command runs in an empty window, and show an error for a link with a missing or invalid repository. Before, these did nothing and said nothing.
 - fix: Recognise a full commit of 40 characters as a commit pin.
 - fix: Check YAML options and inline attribute values the same way as the Lua validator. The diagnostic codes `schema-enum-invalid`, `schema-range` and `schema-length` are now `schema-enum`, `schema-min` or `schema-max`, and `schema-min-length` or `schema-max-length`.
 - fix: Install and update the default branch of an extension from the archive GitHub serves for it, so the real default branch is installed and its commit recorded, even when the GitHub API is not available. Quarto Wizard no longer guesses `main`.

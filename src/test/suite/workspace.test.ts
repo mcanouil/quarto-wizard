@@ -65,6 +65,22 @@ suite("Workspace Utils Test Suite", () => {
 			assert.strictEqual(result, undefined);
 		});
 
+		test("says that a folder must be open when none is", async () => {
+			mockWorkspaceFolders = undefined;
+			const shown: string[] = [];
+			const originalShowError = vscode.window.showErrorMessage;
+			vscode.window.showErrorMessage = (async (message: string) => {
+				shown.push(message);
+				return undefined;
+			}) as typeof vscode.window.showErrorMessage;
+			try {
+				await selectWorkspaceFolder();
+			} finally {
+				vscode.window.showErrorMessage = originalShowError;
+			}
+			assert.deepStrictEqual(shown, ["Open a folder or a workspace to use Quarto Wizard."]);
+		});
+
 		test("returns undefined when workspace folders array is empty", async () => {
 			mockWorkspaceFolders = [];
 			const result = await selectWorkspaceFolder();

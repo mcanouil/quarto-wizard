@@ -77,9 +77,11 @@ async function handleUriAction(
 ): Promise<InstallStatus | UseStatus | undefined> {
 	const repo = new URLSearchParams(uri.query).get("repo");
 	if (!repo || !isValidGitHubReference(repo) || !isGitHubSource(repo)) {
-		if (repo) {
-			logMessage(`Invalid repo format in URI: ${repo}.`, "warn");
-		}
+		const message = repo
+			? `The link names an invalid repository: "${repo}". Use owner/repo.`
+			: "The link names no repository. Use ?repo=owner/repo.";
+		logMessage(message, "warn");
+		void showMessageWithLogs(message, "error");
 		return;
 	}
 	const workspaceFolder = await selectWorkspaceFolder();

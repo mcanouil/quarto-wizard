@@ -145,6 +145,18 @@ suite("Handle URI Test Suite", () => {
 			});
 		}
 
+		test("shows an error for a link with an invalid repository", async () => {
+			await handleUri(vscode.Uri.parse("vscode://mcanouil.quarto-wizard/install?repo=../x"), context);
+
+			assert.deepStrictEqual(toasts, ['The link names an invalid repository: "../x". Use owner/repo.']);
+		});
+
+		test("shows an error for a link without a repository", async () => {
+			await handleUri(vscode.Uri.parse("vscode://mcanouil.quarto-wizard/use"), context);
+
+			assert.deepStrictEqual(toasts, ["The link names no repository. Use ?repo=owner/repo."]);
+		});
+
 		test("stays quiet when the install is cancelled", async () => {
 			stubInstall({ status: "cancelled" });
 
