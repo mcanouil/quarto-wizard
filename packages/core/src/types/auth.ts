@@ -42,7 +42,7 @@ export interface HttpHeader {
 export interface AuthConfig {
 	/** GitHub personal access token for GitHub API and private repos. */
 	githubToken?: string;
-	/** Custom HTTP headers for URL downloads. */
+	/** Custom HTTP headers, sent only to the host of a URL source. */
 	httpHeaders: HttpHeader[];
 }
 
@@ -131,22 +131,16 @@ export function resolveEnvToken(env: NodeJS.ProcessEnv = process.env): { token: 
  * @returns Headers object for fetch
  */
 export function getAuthHeaders(auth: AuthConfig | undefined, isGitHub: boolean): Record<string, string> {
-	const headers: Record<string, string> = {};
+	return isGitHub && auth?.githubToken ? { Authorization: `Bearer ${auth.githubToken}` } : {};
+}
 
-	if (isGitHub && auth?.githubToken) {
-		headers["Authorization"] = `Bearer ${auth.githubToken}`;
-	}
-
-	if (auth?.httpHeaders) {
-		for (const header of auth.httpHeaders) {
-			// Prevent user-supplied headers from overriding the Authorization
-			// header, which is set from the GitHub token above.
-			if (header.name.toLowerCase() === "authorization" && headers["Authorization"]) {
-				continue;
-			}
-			headers[header.name] = header.value;
-		}
-	}
-
-	return headers;
+/**
+ * Get the custom `httpHeaders` as a headers object.
+ * Send them only to the host of a URL source.
+ *
+ * @param auth - Authentication configuration
+ * @returns Headers object for fetch
+ */
+export function getCustomHttpHeaders(auth: AuthConfig | undefined): Record<string, string> {
+	return Object.fromEntries((auth?.httpHeaders ?? []).map((header) => [header.name, header.value]));
 }
