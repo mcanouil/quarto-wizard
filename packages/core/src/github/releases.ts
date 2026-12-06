@@ -223,23 +223,14 @@ function handleGitHubError(
 }
 
 /**
- * Validate that a branch exists in a repository.
+ * Whether a repository API path names something that exists.
  *
- * @param owner - Repository owner
- * @param repo - Repository name
- * @param branch - Branch name
- * @param options - GitHub options
- * @throws VersionError if branch does not exist
+ * @param url - API URL of the ref
+ * @returns True when GitHub answers, false when it answers 404
+ * @throws The GitHub error for any other failure, such as a rate limit or an authentication error
  */
-export async function validateBranch(
-	owner: string,
-	repo: string,
-	branch: string,
-	options: GitHubOptions = {},
-): Promise<void> {
+async function refExists(url: string, owner: string, repo: string, options: GitHubOptions): Promise<boolean> {
 	const { auth, timeout, signal } = options;
-	const url = repoApiUrl(owner, repo, "branches", branch);
-
 	try {
 		await fetchJson(url, {
 			headers: getGitHubHeaders(auth),
@@ -247,51 +238,48 @@ export async function validateBranch(
 			retries: 1,
 			signal,
 		});
+		return true;
 	} catch (error) {
 		if (error instanceof NetworkError && error.statusCode === 404) {
-			throw new VersionError(`Branch "${branch}" not found for ${owner}/${repo}`, {
-				suggestion: `Check available branches at: https://github.com/${owner}/${repo}/branches`,
-			});
+			return false;
 		}
 		handleGitHubError(error, owner, repo);
 	}
 }
 
 /**
- * Validate that a tag exists in a repository.
+ * Whether a branch exists in a repository.
  *
+ * @param owner - Repository owner
+ * @param repo - Repository name
+ * @param branch - Branch name
+ * @param options - GitHub options
+ */
+export async function branchExists(
+	owner: string,
+	repo: string,
+	branch: string,
+	options: GitHubOptions = {},
+): Promise<boolean> {
+	return refExists(repoApiUrl(owner, repo, "branches", branch), owner, repo, options);
+}
+
+/**
+ * Whether a tag exists in a repository.
  * It asks for the tag itself, so it finds a tag that the tag list does not reach.
  *
  * @param owner - Repository owner
  * @param repo - Repository name
  * @param tag - Tag name
  * @param options - GitHub options
- * @throws VersionError if tag does not exist
  */
-export async function validateTag(
+export async function tagExists(
 	owner: string,
 	repo: string,
 	tag: string,
 	options: GitHubOptions = {},
-): Promise<void> {
-	const { auth, timeout, signal } = options;
-	const url = repoApiUrl(owner, repo, "git", "ref", "tags", tag);
-
-	try {
-		await fetchJson(url, {
-			headers: getGitHubHeaders(auth),
-			timeout,
-			retries: 1,
-			signal,
-		});
-	} catch (error) {
-		if (error instanceof NetworkError && error.statusCode === 404) {
-			throw new VersionError(`Tag "${tag}" not found for ${owner}/${repo}`, {
-				suggestion: `Check available tags at: https://github.com/${owner}/${repo}/tags`,
-			});
-		}
-		handleGitHubError(error, owner, repo);
-	}
+): Promise<boolean> {
+	return refExists(repoApiUrl(owner, repo, "git", "ref", "tags", tag), owner, repo, options);
 }
 
 /**
@@ -309,24 +297,10 @@ export async function validateCommit(
 	commit: string,
 	options: GitHubOptions = {},
 ): Promise<void> {
-	const { auth, timeout, signal } = options;
-	const url = repoApiUrl(owner, repo, "commits", commit);
-
-	try {
-		await fetchJson(url, {
-			headers: getGitHubHeaders(auth),
-			timeout,
-			retries: 1,
-			signal,
+	if (!(await refExists(repoApiUrl(owner, repo, "commits", commit), owner, repo, options))) {
+		throw new VersionError(`Commit "${commit.substring(0, 7)}" not found for ${owner}/${repo}`, {
+			suggestion: `Check commits at: https://github.com/${owner}/${repo}/commits`,
 		});
-	} catch (error) {
-		if (error instanceof NetworkError && error.statusCode === 404) {
-			const shortCommit = commit.substring(0, 7);
-			throw new VersionError(`Commit "${shortCommit}" not found for ${owner}/${repo}`, {
-				suggestion: `Check commits at: https://github.com/${owner}/${repo}/commits`,
-			});
-		}
-		handleGitHubError(error, owner, repo);
 	}
 }
 
