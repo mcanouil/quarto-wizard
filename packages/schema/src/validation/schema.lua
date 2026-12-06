@@ -1114,7 +1114,16 @@ local function _trim(text)
   return (text:gsub('^%s+', ''):gsub('%s+$', ''))
 end
 
-local _DOUBLE_QUOTED_ESCAPES = { n = '\n', t = '\t', r = '\r' }
+--- The single-character escapes of a YAML 1.2 double-quoted scalar.
+local _DOUBLE_QUOTED_ESCAPES = {
+  ['0'] = '\0', a = '\a', b = '\b', t = '\t', ['\t'] = '\t', n = '\n', v = '\v',
+  f = '\f', r = '\r', e = '\27', [' '] = ' ', ['"'] = '"', ['/'] = '/',
+  ['\\'] = '\\', N = '\194\133', _ = '\194\160',
+  L = '\226\128\168', P = '\226\128\169',
+}
+
+--- The number of hexadecimal digits after each code point escape.
+local _HEX_ESCAPE_DIGITS = { x = 2, u = 4, U = 8 }
 
 --- Read the body of a quoted scalar up to its closing quote.
 --- In double quotes, `\` escapes the next character.
@@ -1136,8 +1145,21 @@ local function _parse_quoted(text, line_number)
         break
       end
       local escaped = text:sub(index + 1, index + 1)
-      out[#out + 1] = _DOUBLE_QUOTED_ESCAPES[escaped] or escaped
-      index = index + 2
+      local digits = _HEX_ESCAPE_DIGITS[escaped]
+      if digits then
+        local hex = text:sub(index + 2, index + 1 + digits)
+        local code = #hex == digits and hex:match('^%x+$') and tonumber(hex, 16)
+        if not code or code > 0x10FFFF then
+          return nil, _yaml_error(line_number, 'invalid escape "\\' .. escaped .. hex .. '"')
+        end
+        out[#out + 1] = utf8.char(code)
+        index = index + 2 + digits
+      elseif _DOUBLE_QUOTED_ESCAPES[escaped] then
+        out[#out + 1] = _DOUBLE_QUOTED_ESCAPES[escaped]
+        index = index + 2
+      else
+        return nil, _yaml_error(line_number, 'unknown escape "\\' .. escaped .. '" in a double-quoted scalar')
+      end
     elseif char == quote and quote == "'" and text:sub(index + 1, index + 1) == "'" then
       out[#out + 1] = "'"
       index = index + 2
@@ -1192,6 +1214,21 @@ local function _parse_scalar(text, line_number)
   local number = tonumber(text)
   if number ~= nil and text:match('^[%-+]?[%d%.eE%+%-]+$') then
     return number, nil
+  end
+
+  -- The other numbers of the YAML 1.2 core schema, which js-yaml reads too.
+  if text:match('^0x%x+$') then
+    return tonumber(text:sub(3), 16), nil
+  end
+  if text:match('^0o[0-7]+$') then
+    return tonumber(text:sub(3), 8), nil
+  end
+  local sign, infinity = text:match('^([%-+]?)%.([iI][nN][fF])$')
+  if infinity == 'inf' or infinity == 'Inf' or infinity == 'INF' then
+    return sign == '-' and -math.huge or math.huge, nil
+  end
+  if text == '.nan' or text == '.NaN' or text == '.NAN' then
+    return 0 / 0, nil
   end
 
   return text, nil
@@ -1272,13 +1309,15 @@ _parse_flow = function(text, line_number, depth)
     if text:sub(-1) ~= ']' then
       return nil, _yaml_error(line_number, 'unterminated flow sequence')
     end
+    -- A null item is absent, as in a block sequence. A running count keeps the
+    -- items after it, which an index would leave behind a gap.
     local out = {}
-    for index, item in ipairs(_split_flow(text:sub(2, -2))) do
+    for _, item in ipairs(_split_flow(text:sub(2, -2))) do
       local value, err = _parse_flow(item, line_number, depth + 1)
       if err then
         return nil, err
       end
-      out[index] = value
+      out[#out + 1] = value
     end
     return out, nil
   end
@@ -1288,6 +1327,7 @@ _parse_flow = function(text, line_number, depth)
       return nil, _yaml_error(line_number, 'unterminated flow mapping')
     end
     local out = {}
+    local seen = {}
     for _, item in ipairs(_split_flow(text:sub(2, -2))) do
       local key, rest = item:match('^%s*(.-)%s*:%s*(.*)$')
       if not key or key == '' then
@@ -1297,6 +1337,10 @@ _parse_flow = function(text, line_number, depth)
       if key_err then
         return nil, key_err
       end
+      if seen[name] then
+        return nil, _yaml_error(line_number, 'duplicate key "' .. name .. '"')
+      end
+      seen[name] = true
       local value, err = _parse_flow(rest, line_number, depth + 1)
       if err then
         return nil, err
@@ -1573,6 +1617,7 @@ local _key_order = setmetatable({}, { __mode = 'k' })
 local function _parse_map(lines, start, indent, depth)
   local map = {}
   local order = {}
+  local seen = {}
   local index = start
 
   while index <= #lines do
@@ -1613,9 +1658,11 @@ local function _parse_map(lines, start, indent, depth)
         if key_err then
           return nil, index, key_err
         end
-        if map[key] == nil then
-          order[#order + 1] = key
+        if seen[key] then
+          return nil, index, _yaml_error(line.number, 'duplicate key "' .. key .. '"')
         end
+        seen[key] = true
+        order[#order + 1] = key
         index = index + 1
 
         -- An explicit indentation indicator (`|2`, `>2-`) is reported rather

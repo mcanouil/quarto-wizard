@@ -3042,6 +3042,41 @@ test('a deeper mapping line under a plain value is still refused', function()
   assert_contains(yaml_error('a: 1\n  b: 2\n'), 'unexpected indentation')
 end)
 
+test('a null item in a flow sequence does not drop the items after it', function()
+  local value = yaml_value('enum: [a, null, b]\n')
+  assert_eq(#value.enum, 2, 'the null item is absent')
+  assert_eq(value.enum[1], 'a')
+  assert_eq(value.enum[2], 'b')
+end)
+
+test('double-quoted escapes are decoded', function()
+  local value = yaml_value('a: "\\x41\\u00e9\\U0001F600"\nb: "\\0\\a\\b\\e\\v\\f\\/\\ \\_"\n')
+  assert_eq(value.a, 'Aé\240\159\152\128')
+  assert_eq(value.b, '\0\a\b\27\v\f/ \194\160')
+end)
+
+test('an unknown double-quoted escape is refused', function()
+  assert_contains(yaml_error('a: "\\q"\n'), 'unknown escape')
+  assert_contains(yaml_error('a: "\\xZZ"\n'), 'escape')
+end)
+
+test('hexadecimal, octal and infinite numbers are numbers', function()
+  local value = yaml_value('a: 0x10\nb: 0o17\nc: .inf\nd: -.Inf\ne: +.INF\nf: .nan\ng: 0x\n')
+  assert_eq(value.a, 16)
+  assert_eq(value.b, 15)
+  assert_eq(value.c, math.huge)
+  assert_eq(value.d, -math.huge)
+  assert_eq(value.e, math.huge)
+  assert_true(value.f ~= value.f, '.nan is not a number')
+  assert_eq(value.g, '0x', 'a bare prefix stays a string')
+end)
+
+test('a duplicate key is refused', function()
+  assert_contains(yaml_error('a: 1\nb: 2\na: 3\n'), 'line 3: duplicate key "a"')
+  assert_contains(yaml_error('a: ~\na: 3\n'), 'duplicate key "a"')
+  assert_contains(yaml_error('a: {x: 1, x: 2}\n'), 'duplicate key "x"')
+end)
+
 -- ============================================================================
 -- MALFORMED INPUT
 -- ============================================================================
