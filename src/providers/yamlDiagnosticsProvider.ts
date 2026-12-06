@@ -383,6 +383,7 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 		diagnostics: vscode.Diagnostic[],
 		skipKeys?: ReadonlySet<string>,
 		checkRequired = true,
+		reportUndeclared = true,
 	): void {
 		// Check for required fields that are missing.
 		for (const [key, descriptor] of Object.entries(checkRequired ? fields : {})) {
@@ -412,7 +413,7 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 
 			if (!descriptor) {
 				// Unknown option.
-				if (keyRange) {
+				if (reportUndeclared && keyRange) {
 					diagnostics.push(
 						new vscode.Diagnostic(keyRange, `Unknown option "${key}".`, vscode.DiagnosticSeverity.Information),
 					);
@@ -491,13 +492,18 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 			// belongs to `additionalProperties` when it is set, and the value
 			// checks above already report it.
 			if (descriptor.properties && value && typeof value === "object" && !Array.isArray(value)) {
-				const nested = value as Record<string, unknown>;
-				const properties = descriptor.properties;
-				const additional =
-					descriptor.additionalProperties !== undefined && descriptor.additionalProperties !== true
-						? new Set(Object.keys(nested).filter((name) => !findFieldDescriptor(properties, name)))
-						: undefined;
-				this.validateFields(nested, properties, currentPath, where, diagnostics, additional, checkRequired);
+				const reportUndeclared =
+					descriptor.additionalProperties === undefined || descriptor.additionalProperties === true;
+				this.validateFields(
+					value as Record<string, unknown>,
+					descriptor.properties,
+					currentPath,
+					where,
+					diagnostics,
+					undefined,
+					checkRequired,
+					reportUndeclared,
+				);
 			}
 		}
 	}

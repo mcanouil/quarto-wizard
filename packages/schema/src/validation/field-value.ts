@@ -353,11 +353,18 @@ function checkArray(value: unknown[], descriptor: FieldDescriptor, findings: Fie
 	if (descriptor.uniqueItems !== true) {
 		return;
 	}
-	const repeated = value.find((item, index) => value.slice(0, index).some((earlier) => valuesEqual(earlier, item)));
-	if (repeated !== undefined) {
-		findings.push(
-			error("schema-unique-items", `items must be unique, but ${JSON.stringify(repeated)} appears more than once.`),
-		);
+	for (let index = 1; index < value.length; index++) {
+		for (let earlier = 0; earlier < index; earlier++) {
+			if (valuesEqual(value[earlier], value[index])) {
+				findings.push(
+					error(
+						"schema-unique-items",
+						`items must be unique, but ${JSON.stringify(value[index])} appears more than once.`,
+					),
+				);
+				return;
+			}
+		}
 	}
 }
 
