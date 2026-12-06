@@ -384,6 +384,11 @@ export class TypstPreviewController implements vscode.Disposable {
 	private brandModeOverride: TypstBrandMode | undefined;
 	/** Said once per session unless the user asks, because an unavailable machine stays unavailable. */
 	private reportedUnavailable = false;
+	/**
+	 * Rises with every change to a `.typ` file, so a compile that read the file
+	 * before the change is not remembered after the memory was cleared.
+	 */
+	private typstFileGeneration = 0;
 	private disposed = false;
 
 	/** Fires when the preview changes, carrying nothing when there is none. */
@@ -400,7 +405,10 @@ export class TypstPreviewController implements vscode.Disposable {
 			() => this.contextDebounce(),
 			// An imported `.typ` file decides the image, failure included, and the key
 			// of a remembered image holds only the source, the command and the binary.
-			() => this.images.clear(),
+			() => {
+				this.typstFileGeneration++;
+				this.images.clear();
+			},
 		);
 		this.disposables.push(this.watchers);
 		this.wireEvents();
@@ -763,6 +771,7 @@ export class TypstPreviewController implements vscode.Disposable {
 			return this.publish(document, request, held, reason, compiledVersion);
 		}
 
+		const generation = this.typstFileGeneration;
 		try {
 			const compiled = await this.useCompiler(lane, binary, settings.timeoutMs).compile(
 				request.source,
@@ -772,7 +781,7 @@ export class TypstPreviewController implements vscode.Disposable {
 			if (stale()) {
 				return undefined;
 			}
-			if (!missesAFile(compiled)) {
+			if (generation === this.typstFileGeneration && !missesAFile(compiled)) {
 				this.images.remember(key, compiled);
 			}
 			return this.publish(document, request, compiled, reason, compiledVersion);

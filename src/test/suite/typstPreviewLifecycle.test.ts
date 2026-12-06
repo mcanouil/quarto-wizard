@@ -401,6 +401,33 @@ suite("Typst Preview Lifecycle Test Suite", () => {
 		}
 	});
 
+	test("Should not remember an image compiled before an imported Typst file changed", async () => {
+		// The second change lands while the first recompile runs. Its image was
+		// read from the file as it was before, so it must not answer later.
+		const watchers = captureWatchers();
+		try {
+			const compiler = new StubCompiler();
+			const { controller } = makeController(compiler);
+			const document = await plainDocument();
+
+			const first = nextResultFor(controller, document);
+			await settle();
+			compiler.answer(0, { svg: SVG, stderr: "" });
+			await first;
+
+			watchers.change("**/*.typ");
+			await settle(400);
+			assert.strictEqual(compiler.sources.length, 2, "the first change recompiled");
+			watchers.change("**/*.typ");
+			compiler.answer(1, { svg: "<svg id='before'/>", stderr: "" });
+			await settle(400);
+			assert.strictEqual(compiler.sources.length, 3, "the second change compiled again");
+			controller.dispose();
+		} finally {
+			watchers.restore();
+		}
+	});
+
 	test("Should remember a failure until an imported Typst file changes", async () => {
 		// An unchanged broken block is the normal state halfway through an edit, so
 		// it answers from the cache, until a file it reads changes.
