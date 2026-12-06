@@ -17,7 +17,7 @@ import { isBareName, parseInstallSource, type InstallSource } from "./install.js
  *
  * A bare name, such as `lightbox@v1.0.0`, matches the repository segment of each registry key
  * (`quarto-ext/lightbox`), exactly and case-insensitively, not the display title.
- * A local source must exist, and `~/` in its path is expanded to the home directory.
+ * A local source must exist, and a home path (`~`, `~/`, or `~\` on Windows) is expanded to the home directory.
  * Any other input goes to `parseInstallSource`.
  *
  * @param input - Source string (bare name, GitHub ref, URL, or local path)
