@@ -69,4 +69,20 @@ suite("Coalesce Runs Test Suite", () => {
 		await assert.rejects(first, /first run failed/);
 		assert.strictEqual(await second, 2);
 	});
+
+	test("a call made as the run ends joins the queued run", async () => {
+		const gated = gatedRun();
+		const coalesced = coalesceRuns(gated.run);
+
+		const first = coalesced("first");
+		const queued = coalesced("second");
+		const late = first.then(() => coalesced("late"));
+		gated.release();
+		await first;
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		gated.release();
+
+		assert.strictEqual(await late, await queued);
+		assert.deepStrictEqual(gated.started, ["first", "second"]);
+	});
 });

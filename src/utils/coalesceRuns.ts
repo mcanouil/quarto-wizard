@@ -24,17 +24,20 @@ export function coalesceRuns<A extends unknown[], T>(run: (...args: A) => Promis
 	};
 
 	return (...args: A): Promise<T> => {
+		// The queued run goes first: between the end of a run and the start of the queued one,
+		// `current` is already clear.
+		if (next) {
+			return next;
+		}
 		if (!current) {
 			return start(args);
 		}
-		if (!next) {
-			next = current
-				.catch(() => undefined)
-				.then(() => {
-					next = null;
-					return start(args);
-				});
-		}
+		next = current
+			.catch(() => undefined)
+			.then(() => {
+				next = null;
+				return start(args);
+			});
 		return next;
 	};
 }
