@@ -13,6 +13,7 @@ import {
 	SchemaFormatTreeItem,
 	SchemaTreeItem,
 	WorkspaceFolderTreeItem,
+	type FolderCache,
 	type TreeItemType,
 } from "../../ui/extensionTreeItems";
 import type { InstalledExtension } from "../../utils/extensions";
@@ -581,7 +582,14 @@ suite("Extension Tree Data Provider Test Suite", () => {
 			assert.strictEqual(view.message, undefined);
 		});
 
-		test("a check asked while another runs starts a new check after it", async () => {
+		/**
+		 * Runs one check alone, then two overlapping checks, and returns the requests of each part.
+		 * `between` runs after the first of the two overlapping checks starts.
+		 */
+		async function overlappingChecks(between: (provider: QuartoExtensionTreeDataProvider) => void): Promise<{
+			alone: number;
+			overlapping: number;
+		}> {
 			restoreBoundary = stubUpdateBoundary({
 				token: "test-token",
 				repositories: { "acme/registry-demo": { githubTags: ["v1.3.0"] } },
@@ -601,14 +609,34 @@ suite("Extension Tree Data Provider Test Suite", () => {
 				return stubbedFetch(...args);
 			}) as typeof fetch;
 			await provider.checkUpdate(context);
-			const requestsPerCheck = requests;
+			const alone = requests;
 			requests = 0;
 
-			// The second check is asked after a write, while the first one still runs.
-			await Promise.all([provider.checkUpdate(context), provider.checkUpdate(context)]);
+			const first = provider.checkUpdate(context);
+			between(provider);
+			await Promise.all([first, provider.checkUpdate(context)]);
 
-			assert.ok(requestsPerCheck > 0);
-			assert.strictEqual(requests, 2 * requestsPerCheck);
+			assert.ok(alone > 0);
+			return { alone, overlapping: requests };
+		}
+
+		test("checks asked together with the same extensions share one check", async () => {
+			const { alone, overlapping } = await overlappingChecks(() => undefined);
+
+			assert.strictEqual(overlapping, alone);
+		});
+
+		test("a check asked after an install, while another runs, starts a new check after it", async () => {
+			const { alone, overlapping } = await overlappingChecks((provider) => {
+				const cache = (provider as unknown as { cache: Record<string, FolderCache> }).cache[TREE_COMMANDS_ROOT];
+				const [id, extension] = Object.entries(cache.extensions)[0];
+				cache.extensions = {
+					...cache.extensions,
+					[id]: { ...extension, manifest: { ...extension.manifest, version: "9.9.9" } },
+				};
+			});
+
+			assert.strictEqual(overlapping, 2 * alone);
 		});
 
 		test("the crossSource setting is gone", () => {

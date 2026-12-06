@@ -1373,7 +1373,7 @@ suite("Extensions Installed Commands Test Suite", () => {
 		}
 	});
 
-	test("an extension added outside the extension reloads the view when the projects stay the same", async () => {
+	test("an extension added outside the extension reloads the view without an update check", async () => {
 		const createHandlers = new Map<string, (uri: vscode.Uri) => void>();
 		const originalCreateWatcher = vscode.workspace.createFileSystemWatcher;
 		vscode.workspace.createFileSystemWatcher = ((glob: string) => ({
@@ -1385,26 +1385,31 @@ suite("Extensions Installed Commands Test Suite", () => {
 			onDidDelete: () => new vscode.Disposable(() => undefined),
 			dispose: () => undefined,
 		})) as unknown as typeof vscode.workspace.createFileSystemWatcher;
-		let reloads = 0;
+		let updateChecks = 0;
 		QuartoExtensionTreeDataProvider.prototype.refreshAfterAction = () => {
-			reloads++;
+			updateChecks++;
 		};
 		try {
 			// The instance of the setup owns the command ids, so it goes first.
 			for (const subscription of subscriptions.splice(0)) {
 				subscription.dispose();
 			}
-			new ExtensionsInstalled(createContext(), new SchemaCache(), new SnippetCache());
+			const instance = new ExtensionsInstalled(createContext(), new SchemaCache(), new SnippetCache());
+			const tree = (instance as unknown as { treeDataProvider: QuartoExtensionTreeDataProvider }).treeDataProvider;
+			let treeEvents = 0;
+			subscriptions.push(tree.onDidChangeTreeData(() => treeEvents++));
 			const onManifestCreated = createHandlers.get(EXTENSION_MANIFEST_GLOB);
 			assert.ok(onManifestCreated, "no watcher for extension manifests");
 			// Let the discovery of the constructor settle before the event.
 			await new Promise((resolve) => setTimeout(resolve, 1000));
-			reloads = 0;
+			updateChecks = 0;
+			treeEvents = 0;
 
 			onManifestCreated(vscode.Uri.file(path.join(FIXTURE_ROOT, "_extensions", "acme", "new", "_extension.yml")));
 			await new Promise((resolve) => setTimeout(resolve, 1000));
 
-			assert.strictEqual(reloads, 1);
+			assert.ok(treeEvents > 0, "the view was not reloaded");
+			assert.strictEqual(updateChecks, 0);
 		} finally {
 			vscode.workspace.createFileSystemWatcher = originalCreateWatcher;
 			QuartoExtensionTreeDataProvider.prototype.refreshAfterAction = () => undefined;
