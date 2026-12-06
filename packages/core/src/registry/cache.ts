@@ -179,7 +179,7 @@ export async function clearRegistryCache(cacheDir?: string): Promise<void> {
  * Checks that:
  * - The registry is a non-empty object.
  * - Entry count matches the stored count (when available).
- * - At least one entry has expected fields.
+ * - Every entry has the fields that search and update checks read.
  *
  * @param cached - Cached registry data
  * @returns True if the cache appears valid
@@ -200,12 +200,22 @@ function isValidCachedRegistry(cached: CachedRegistry): boolean {
 		return false;
 	}
 
-	const sample = registry[keys[0]];
-	if (!sample || typeof sample.fullName !== "string") {
+	return Object.values(registry).every(isUsableCachedEntry);
+}
+
+/** Whether a cached entry has the fields that search and update checks read without a guard. */
+function isUsableCachedEntry(entry: unknown): boolean {
+	if (typeof entry !== "object" || entry === null) {
 		return false;
 	}
-
-	return true;
+	const { owner, name, fullName, topics } = entry as Partial<Record<string, unknown>>;
+	return (
+		typeof owner === "string" &&
+		typeof name === "string" &&
+		typeof fullName === "string" &&
+		Array.isArray(topics) &&
+		topics.every((topic) => typeof topic === "string")
+	);
 }
 
 /**

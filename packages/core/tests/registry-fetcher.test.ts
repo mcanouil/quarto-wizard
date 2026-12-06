@@ -29,7 +29,13 @@ describe("fetchRegistry", () => {
 describe("fetchRegistry with allowStale", () => {
 	const url = "https://registry.test/extensions.json";
 	const entry = parseRegistry({
-		"owner/name": { owner: "owner", title: "T", nameWithOwner: "owner/name", description: "D" },
+		"owner/name": {
+			owner: "owner",
+			title: "T",
+			nameWithOwner: "owner/name",
+			description: "D",
+			url: "https://github.com/owner/name",
+		},
 	});
 	let cacheDir: string;
 	let cachedAt: number;
@@ -88,6 +94,20 @@ describe("fetchRegistry with allowStale", () => {
 		writeCache(url, 48 * 60 * 60 * 1000);
 		const registry = await withRetries(fetchRegistry({ cacheDir, registryUrl: url, allowStale: true }));
 		expect(Object.keys(registry)).toEqual(["owner/name"]);
+	});
+
+	it("returns an expired cache when the fetched registry is malformed and allowStale is set", async () => {
+		writeCache(url, 48 * 60 * 60 * 1000);
+		fetchMock.mockResolvedValue(new Response('{"owner/bad": {"owner": "owner"}}', { status: 200 }));
+		const onStale = vi.fn();
+		const registry = await withRetries(fetchRegistry({ cacheDir, registryUrl: url, allowStale: true, onStale }));
+		expect(Object.keys(registry)).toEqual(["owner/name"]);
+		expect(onStale.mock.calls[0][0].reason).toMatch(/owner\/bad/);
+	});
+
+	it("throws a clear error for a malformed registry without allowStale", async () => {
+		fetchMock.mockResolvedValue(new Response('{"owner/bad": {"owner": "owner"}}', { status: 200 }));
+		await expect(withRetries(fetchRegistry({ cacheDir, registryUrl: url }))).rejects.toThrow(/owner\/bad.*title/);
 	});
 
 	it("calls onStale with the cache time and the reason", async () => {

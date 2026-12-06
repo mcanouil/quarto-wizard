@@ -87,6 +87,7 @@
 - fix: Remove an extension whose manifest cannot be read, and report it when an update check names it. Before, the removal failed and the check stopped with an error.
 - fix: Stop offering the installed tag again as an update when the manifest version of the extension is lower than its tag.
 - fix: Report an install source with an invalid owner or repository name, such as `owner/re po`, as an extension error with a code, instead of an untyped internal error.
+- fix: Check the shape of the extension registry when it is downloaded, and use the cached registry when it is malformed. Before, an entry without a title or an owner was cached and made every search fail until the cache expired.
 
 ### Documentation
 
