@@ -112,9 +112,10 @@ jobs:
       # keywords `prerelease` and `premajor`, and a version lower than the
       # current one. A pre-release here is the `type` input, which publishes a
       # plain version number, so none of those is a release. A refused input
-      # costs nothing, and it is refused before the toolchain is set up. An
-      # accepted one fails at the Marketplace, after npm has published a
-      # version that cannot be taken back.
+      # stops this job before the toolchain is set up, and after `verify`,
+      # because the comparison needs the checkout. An accepted one fails at
+      # the Marketplace, after npm has published a version that cannot be
+      # taken back.
       - name: Check the version input
         if: ${{ steps.check_unreleased.outputs.UNRELEASED_FOUND == 'true' }}
         shell: bash
