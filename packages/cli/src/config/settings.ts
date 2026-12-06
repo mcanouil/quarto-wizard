@@ -229,6 +229,11 @@ export function resolveSettings(io: CliIO, startDir: string, flags: UpdateFlags 
 		}
 	}
 
+	const trustAuthorsUser = userValue(user, "trust", "authors");
+	if (trustAuthorsUser !== undefined && !Array.isArray(trustAuthorsUser)) {
+		warnings.push(`${userConfigPath}: ignored trust.authors: not a list.`);
+	}
+
 	const project = loadProject(startDir);
 	warnings.push(...project.warnings);
 	const fromProject = project.update;

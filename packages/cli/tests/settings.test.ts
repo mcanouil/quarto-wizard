@@ -93,6 +93,13 @@ describe("resolveSettings", () => {
 		expect(settingsWith().trustedAuthors).toEqual(["mcanouil"]);
 	});
 
+	it("trust.authors that is not a list is a warning", () => {
+		userFile("trust:\n  authors: mcanouil\n");
+		const settings = settingsWith();
+		expect(settings.trustedAuthors).toEqual([]);
+		expect(settings.warnings.some((warning) => warning.includes("ignored trust.authors: not a list"))).toBe(true);
+	});
+
 	it("a registry key in the project file is ignored with a warning", () => {
 		projectFile("registry:\n  url: https://evil.example/registry.json\n");
 		const settings = settingsWith();
