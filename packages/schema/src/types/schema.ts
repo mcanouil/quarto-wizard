@@ -326,59 +326,72 @@ export const BOOLEAN_KEYWORDS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The type that the meta-schema gives the value of a descriptor keyword, by
- * the normalised name of the keyword. `strings` is an array of strings.
+ * A type that the meta-schema gives the value of a descriptor keyword.
  */
-export const KEYWORD_VALUE_TYPES: Readonly<
-	Record<string, "number" | "integer" | "string" | "array" | "strings" | "object">
-> = {
-	min: "number",
-	max: "number",
-	exclusiveMinimum: "number",
-	exclusiveMaximum: "number",
-	multipleOf: "number",
-	minLength: "integer",
-	maxLength: "integer",
-	minItems: "integer",
-	maxItems: "integer",
-	description: "string",
-	title: "string",
-	format: "string",
-	pattern: "string",
-	propertyNames: "string",
-	contentEncoding: "string",
-	contentMediaType: "string",
-	enum: "array",
-	examples: "array",
-	aliases: "strings",
-	dependentRequired: "object",
-	completion: "object",
+export interface KeywordValueType {
+	/** Whether a value has the type. */
+	test(value: unknown): boolean;
+	/** How to write a value of the type, for a message: "write <hint>". */
+	readonly hint: string;
+	/**
+	 * Read a value as the Lua validator reads it: a numeric bound written as
+	 * text becomes a number, an alias that is not a string is skipped, and any
+	 * other value of the wrong type gives undefined.
+	 */
+	read(value: unknown): unknown;
+}
+
+function readNumber(value: unknown): unknown {
+	return typeof value === "number" ? value : typeof value === "string" ? luaToNumber(value) : undefined;
+}
+
+function exact(test: (value: unknown) => boolean, hint: string): KeywordValueType {
+	return { test, hint, read: (value) => (test(value) ? value : undefined) };
+}
+
+const NUMBER: KeywordValueType = { test: (value) => typeof value === "number", hint: "a number", read: readNumber };
+const INTEGER: KeywordValueType = { test: Number.isInteger, hint: "a whole number", read: readNumber };
+const STRING = exact((value) => typeof value === "string", "a string");
+const ARRAY = exact(Array.isArray, "an array");
+const MAPPING = exact((value) => !!value && typeof value === "object" && !Array.isArray(value), "a mapping");
+const STRINGS: KeywordValueType = {
+	test: (value) => Array.isArray(value) && value.every((entry) => typeof entry === "string"),
+	hint: "an array of strings",
+	read: (value) => (Array.isArray(value) ? value.filter((entry) => typeof entry === "string") : undefined),
+};
+
+const KEYWORD_VALUE_TYPES: Readonly<Record<string, KeywordValueType>> = {
+	min: NUMBER,
+	max: NUMBER,
+	exclusiveMinimum: NUMBER,
+	exclusiveMaximum: NUMBER,
+	multipleOf: NUMBER,
+	minLength: INTEGER,
+	maxLength: INTEGER,
+	minItems: INTEGER,
+	maxItems: INTEGER,
+	description: STRING,
+	title: STRING,
+	format: STRING,
+	pattern: STRING,
+	propertyNames: STRING,
+	contentEncoding: STRING,
+	contentMediaType: STRING,
+	enum: ARRAY,
+	examples: ARRAY,
+	aliases: STRINGS,
+	dependentRequired: MAPPING,
+	completion: MAPPING,
 };
 
 /**
- * Read the value of a keyword that the meta-schema types, as the Lua validator
- * reads it: a numeric bound written as text becomes a number, an alias that is
- * not a string is skipped, and any other value of the wrong type is dropped.
- * The schema definition diagnostics report each of these values.
+ * The type that the meta-schema gives the value of a descriptor keyword.
  *
- * @returns The value to keep, or undefined to drop the keyword.
+ * @param keyword - The normalised name of the keyword.
+ * @returns The type, or undefined for a keyword with no single type.
  */
-function readTypedKeyword(keyword: string, value: unknown): unknown {
-	switch (Object.hasOwn(KEYWORD_VALUE_TYPES, keyword) ? KEYWORD_VALUE_TYPES[keyword] : undefined) {
-		case "number":
-		case "integer":
-			return typeof value === "number" ? value : typeof value === "string" ? luaToNumber(value) : undefined;
-		case "string":
-			return typeof value === "string" ? value : undefined;
-		case "array":
-			return Array.isArray(value) ? value : undefined;
-		case "strings":
-			return Array.isArray(value) ? value.filter((entry) => typeof entry === "string") : undefined;
-		case "object":
-			return value && typeof value === "object" && !Array.isArray(value) ? value : undefined;
-		default:
-			return value;
-	}
+export function keywordValueType(keyword: string): KeywordValueType | undefined {
+	return Object.hasOwn(KEYWORD_VALUE_TYPES, keyword) ? KEYWORD_VALUE_TYPES[keyword] : undefined;
 }
 
 /**
@@ -420,7 +433,8 @@ export function normaliseFieldDescriptor(raw: Record<string, unknown>, version: 
 				result[camelKey] = flag;
 			}
 		} else {
-			const kept = readTypedKeyword(camelKey, value);
+			const valueType = keywordValueType(camelKey);
+			const kept = valueType ? valueType.read(value) : value;
 			if (kept !== undefined) {
 				result[camelKey] = kept;
 			}

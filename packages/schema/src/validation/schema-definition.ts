@@ -18,7 +18,7 @@ import {
 	FIELD_ALIAS_PAIRS,
 	isSupportedSchemaUri,
 	KEY_ALIASES,
-	KEYWORD_VALUE_TYPES,
+	keywordValueType,
 	readBooleanKeyword,
 	resolveSchemaVersion,
 	type SchemaVersion,
@@ -533,32 +533,6 @@ function validateBooleanKeywords(
 	}
 }
 
-const KEYWORD_TYPE_HINTS = {
-	number: "a number",
-	integer: "a whole number",
-	string: "a string",
-	array: "an array",
-	strings: "an array of strings",
-	object: "a mapping",
-} as const;
-
-function hasKeywordType(value: unknown, expected: keyof typeof KEYWORD_TYPE_HINTS): boolean {
-	switch (expected) {
-		case "number":
-			return typeof value === "number";
-		case "integer":
-			return Number.isInteger(value);
-		case "string":
-			return typeof value === "string";
-		case "array":
-			return Array.isArray(value);
-		case "strings":
-			return Array.isArray(value) && value.every((entry) => typeof entry === "string");
-		case "object":
-			return isPlainObject(value);
-	}
-}
-
 function validateKeywordTypes(
 	raw: Record<string, unknown>,
 	keyPath: string,
@@ -566,12 +540,12 @@ function validateKeywordTypes(
 ): void {
 	for (const [keyword, value] of Object.entries(raw)) {
 		const name = KEY_ALIASES[keyword] ?? keyword;
-		const expected = Object.hasOwn(KEYWORD_VALUE_TYPES, name) ? KEYWORD_VALUE_TYPES[name] : undefined;
-		if (expected === undefined || hasKeywordType(value, expected)) {
+		const expected = keywordValueType(name);
+		if (expected === undefined || expected.test(value)) {
 			continue;
 		}
 		findings.push({
-			message: `"${keyword}" is ${JSON.stringify(value)}; write ${KEYWORD_TYPE_HINTS[expected]}.`,
+			message: `"${keyword}" is ${JSON.stringify(value)}; write ${expected.hint}.`,
 			severity: "error",
 			code: "invalid-keyword-type",
 			keyPath: `${keyPath}.${keyword}`,
