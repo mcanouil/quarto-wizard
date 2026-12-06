@@ -357,6 +357,7 @@ function createConfirmLocalEditsCallback(
 
 /**
  * Creates a callback for validating Quarto version requirements.
+ * A requirement that the user accepted is not asked again by the same callback.
  *
  * @param prefix - Log prefix for messages
  * @returns Callback function
@@ -364,8 +365,12 @@ function createConfirmLocalEditsCallback(
 function createValidateQuartoVersionCallback(
 	prefix: string,
 ): (required: string, manifest: ExtensionManifest) => Promise<boolean> {
+	const accepted = new Set<string>();
 	// eslint-disable-next-line @typescript-eslint/no-unused-vars
 	return async (required: string, _manifest: ExtensionManifest): Promise<boolean> => {
+		if (accepted.has(required)) {
+			return true;
+		}
 		const quartoInfo = await getQuartoVersionInfo();
 		const validation = validateQuartoRequirement(required, quartoInfo.version);
 
@@ -384,6 +389,7 @@ function createValidateQuartoVersionCallback(
 			}
 
 			logMessage(`${prefix} User chose to install despite version mismatch.`, "info");
+			accepted.add(required);
 		}
 		return true;
 	};

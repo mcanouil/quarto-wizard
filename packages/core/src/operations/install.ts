@@ -585,26 +585,19 @@ export async function install(source: InstallSource, options: InstallOptions): P
 			throw new ExtensionError("Failed to read extension manifest");
 		}
 
-		if (!(await confirmQuartoRequirements(selectedExtensions, options.validateQuartoVersion))) {
-			// User cancelled due to version mismatch
-			const manifestPath = path.join(
-				getExtensionInstallPath(projectDir, selectedExtensions[0].id),
-				manifestResult.filename,
-			);
-			return {
-				success: false,
-				cancelled: true,
-				extension: {
-					id: selectedExtensions[0].id,
-					manifest: manifestResult.manifest,
-					manifestPath,
-					directory: getExtensionInstallPath(projectDir, selectedExtensions[0].id),
-					...NO_SOURCE_RECORD,
-				},
-				filesCreated: [],
-				source: recordData.source,
-			};
-		}
+		const refusedForQuarto = (): InstallResult => ({
+			success: false,
+			cancelled: true,
+			extension: {
+				id: selectedExtensions[0].id,
+				manifest: manifestResult.manifest,
+				manifestPath: path.join(getExtensionInstallPath(projectDir, selectedExtensions[0].id), manifestResult.filename),
+				directory: getExtensionInstallPath(projectDir, selectedExtensions[0].id),
+				...NO_SOURCE_RECORD,
+			},
+			filesCreated: [],
+			source: recordData.source,
+		});
 
 		onProgress?.({ phase: "installing", message: dryRun ? "Checking installation..." : "Installing extension..." });
 
@@ -616,6 +609,9 @@ export async function install(source: InstallSource, options: InstallOptions): P
 
 		// In dry-run mode, return what would happen without making changes
 		if (dryRun) {
+			if (!(await confirmQuartoRequirements(selectedExtensions, options.validateQuartoVersion))) {
+				return refusedForQuarto();
+			}
 			// Collect files that would be created
 			const wouldCreate = await collectExtensionFiles(extensionRoot);
 			const manifestPath = path.join(targetDir, manifestResult.filename);
@@ -649,6 +645,15 @@ export async function install(source: InstallSource, options: InstallOptions): P
 			replaceSameVersion,
 			options.confirmLocalEdits,
 		);
+		// Asked after the plan, so an extension that local edits refuse is never asked about.
+		if (
+			!(await confirmQuartoRequirements(
+				plans.map((plan) => plan.extension),
+				options.validateQuartoVersion,
+			))
+		) {
+			return refusedForQuarto();
+		}
 
 		const primary = await installPlannedExtension(plans[0], recordData, onProgress, options.confirmOverwrite);
 		if (primary.cancelled) {

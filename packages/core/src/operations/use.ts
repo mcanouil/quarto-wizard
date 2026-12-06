@@ -535,6 +535,15 @@ async function twoPhaseUse(source: InstallSource, options: UseOptions): Promise<
 		if (extensionsToInstall.length > 0) {
 			onProgress?.({ phase: "installing", message: "Installing extension(s)..." });
 
+			// Every extension is checked before the first is written, so a refusal writes nothing.
+			const plans = await planExtensionInstalls(
+				extensionsToInstall,
+				projectDir,
+				recordData,
+				options.force ?? false,
+				false,
+				options.confirmLocalEdits,
+			);
 			if (!(await confirmQuartoRequirements(extensionsToInstall, options.validateQuartoVersion))) {
 				return {
 					install: {
@@ -548,16 +557,6 @@ async function twoPhaseUse(source: InstallSource, options: UseOptions): Promise<
 					cancelled: true,
 				};
 			}
-
-			// Every extension is checked before the first is written, so a refusal writes nothing.
-			const plans = await planExtensionInstalls(
-				extensionsToInstall,
-				projectDir,
-				recordData,
-				options.force ?? false,
-				false,
-				options.confirmLocalEdits,
-			);
 
 			for (const plan of plans) {
 				throwIfCancelled(signal);

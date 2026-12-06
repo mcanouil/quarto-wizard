@@ -744,19 +744,26 @@ suite("Quarto Utils Test Suite", () => {
 						assert.doesNotMatch(manifest, /local edit/);
 					});
 
-					test("checks quarto-required and writes nothing when the user declines", async () => {
-						archiveBody = await buildArchive(["demo"], "1.0.0", "quarto-required: '>=99.0.0'\n");
+					function stubQuartoVersion(version: string): () => void {
 						const originalGetExtension = vscode.extensions.getExtension;
 						(vscode.extensions as { getExtension: unknown }).getExtension = (id: string) =>
 							id === "quarto.quarto"
 								? {
 										activate: async () => ({
 											isQuartoAvailable: () => true,
-											getQuartoVersion: () => "1.4.0",
+											getQuartoVersion: () => version,
 											getQuartoPath: () => "/opt/quarto/bin",
 										}),
 									}
 								: originalGetExtension(id);
+						return () => {
+							(vscode.extensions as { getExtension: unknown }).getExtension = originalGetExtension;
+						};
+					}
+
+					test("checks quarto-required and writes nothing when the user declines", async () => {
+						archiveBody = await buildArchive(["demo"], "1.0.0", "quarto-required: '>=99.0.0'\n");
+						const restore = stubQuartoVersion("1.4.0");
 						try {
 							const result = await useTemplate();
 
@@ -765,7 +772,26 @@ suite("Quarto Utils Test Suite", () => {
 							assert.match(warnings[0], /99\.0\.0/);
 							assert.strictEqual(fs.existsSync(installedDir), false);
 						} finally {
-							(vscode.extensions as { getExtension: unknown }).getExtension = originalGetExtension;
+							restore();
+						}
+					});
+
+					test("asks once for a quarto-required that several extensions share", async () => {
+						archiveBody = await buildArchive(["demo", "extra"], "1.0.0", "quarto-required: '>=99.0.0'\n");
+						warningChoice = "Install Anyway";
+						const restore = stubQuartoVersion("1.4.0");
+						const originalShowQuickPick = vscode.window.showQuickPick;
+						(vscode.window as { showQuickPick: unknown }).showQuickPick = async (items: readonly unknown[]) => items;
+						try {
+							const result = await useTemplate();
+
+							assert.strictEqual(result.status, "used");
+							assert.strictEqual(warnings.filter((message) => /99\.0\.0/.test(message)).length, 1);
+							assert.strictEqual(fs.existsSync(path.join(installedDir, MANIFEST_NAME)), true);
+							assert.strictEqual(fs.existsSync(path.join(testWorkspaceDir, "_extensions", "acme", "extra")), true);
+						} finally {
+							(vscode.window as { showQuickPick: unknown }).showQuickPick = originalShowQuickPick;
+							restore();
 						}
 					});
 
