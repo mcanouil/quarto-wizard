@@ -72,7 +72,7 @@
 		"webpack": "npm run build:schema && npm run build:snippets && npm run build:core && npx webpack --mode development --stats-error-details",
 		"watch": "npm run build:schema && npm run build:snippets && npm run build:core && npx webpack --watch --mode development --stats-error-details",
 		"test-compile": "npm run build:schema && npm run build:snippets && npm run build:core && npx tsc -p ./",
-		"pretest": "npm run test-compile && npm run lint",
+		"pretest": "npm run test-compile && npm run lint:check",
 		"test": "vscode-test",
 		"test:watch": "npm run test-compile && vscode-test",
 		"test:manual": "node ./out/test/runTest.js",
