@@ -28,16 +28,15 @@ import { resolveToken } from "../config/token";
 import { cancelled, CliError, errorMessage, InputNeededError } from "../errors";
 import { ExitCode } from "../exitCodes";
 import type { CommandContext, CommandHandler } from "../main";
-import type { CliIO } from "../io";
 import { findProjects } from "../projects";
-import { createQuartoDetector, createQuartoVersionCheck } from "../quarto";
+import { createQuartoDetector, createQuartoVersionCheck, type QuartoDetectorFactory } from "../quarto";
 import { registryOptions } from "../registry";
 
 export interface UpdateDeps {
 	checkForUpdates: typeof checkForUpdates;
 	applyUpdates: typeof applyUpdates;
 	fetchRegistry: typeof fetchRegistry;
-	detectQuarto: (io: CliIO) => () => Promise<string | null>;
+	detectQuarto: QuartoDetectorFactory;
 }
 
 const defaultDeps: UpdateDeps = {

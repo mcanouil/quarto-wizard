@@ -5,13 +5,12 @@ import {
 	findInstalledExtension,
 	findProjectRoot,
 	formatExtensionId,
-	parseExtensionId,
 	pluralise,
 	remove,
 	type ExtensionId,
 	type InstalledExtension,
 } from "@quarto-wizard/core";
-import { cancelled, CliError, errorMessage, InputNeededError } from "../errors";
+import { cancelled, CliError, errorMessage, InputNeededError, parseIdArgument } from "../errors";
 import { ExitCode } from "../exitCodes";
 import type { CommandHandler } from "../main";
 
@@ -25,14 +24,6 @@ interface FailedItem {
 	error: string;
 }
 
-function parseId(input: string): ExtensionId {
-	try {
-		return parseExtensionId(input);
-	} catch (error) {
-		throw new CliError(`Invalid extension id "${input}": ${errorMessage(error)}`, ExitCode.Usage, undefined, "USAGE");
-	}
-}
-
 /** The installed extension that embeds `id`, or null when no installed extension embeds it. */
 async function findEmbeddingParent(parents: DiscoveredProject[], id: ExtensionId): Promise<ExtensionId | null> {
 	for (const parent of parents) {
@@ -44,7 +35,9 @@ async function findEmbeddingParent(parents: DiscoveredProject[], id: ExtensionId
 }
 
 export const removeCommand: CommandHandler = async ({ io, cwd, args, options, output, decider, interactive }) => {
-	const inputs = (args[0] as string[]).map((input) => ({ input: input.trim(), id: parseId(input.trim()) }));
+	const inputs = (args[0] as string[])
+		.map((input) => input.trim())
+		.map((input) => ({ input, id: parseIdArgument(input, "extension id") }));
 	const yes = options.yes === true;
 	const projectDir = findProjectRoot(cwd);
 	io.interrupt.arm();

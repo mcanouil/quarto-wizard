@@ -1,4 +1,4 @@
-import { QuartoWizardError, RateLimitError } from "@quarto-wizard/core";
+import { parseExtensionId, QuartoWizardError, RateLimitError, type ExtensionId } from "@quarto-wizard/core";
 import { ExitCode } from "./exitCodes";
 
 /**
@@ -60,4 +60,19 @@ export function errorMessage(error: unknown): string {
 /** The error for a command that the user stopped at a prompt. */
 export function cancelled(message: string): CliError {
 	return new CliError(message, ExitCode.Error, undefined, "CANCELLED");
+}
+
+/**
+ * Parses an extension id that the user typed.
+ *
+ * @param value - The id as typed
+ * @param label - What the value is, for the message, such as `extension id` or `--extension`
+ * @throws CliError with exit code 2 when the id is not valid
+ */
+export function parseIdArgument(value: string, label: string): ExtensionId {
+	try {
+		return parseExtensionId(value);
+	} catch (error) {
+		throw new CliError(`Invalid ${label} "${value}": ${errorMessage(error)}`, ExitCode.Usage, undefined, "USAGE");
+	}
 }

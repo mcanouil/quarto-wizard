@@ -14,6 +14,9 @@ export interface RunOptions {
 	cwd: string;
 }
 
+/** Builds the Quarto detection of a run; commands take it as a dependency so tests can replace it. */
+export type QuartoDetectorFactory = (io: CliIO) => () => Promise<string | null>;
+
 /** Runs a program and resolves with its stdout. */
 export type RunProgram = (file: string, args: string[], options: RunOptions) => Promise<string>;
 
