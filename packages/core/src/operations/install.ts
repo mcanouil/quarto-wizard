@@ -7,6 +7,7 @@
  * @module operations
  */
 
+import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { AuthConfig } from "../types/auth.js";
@@ -531,6 +532,7 @@ export async function install(source: InstallSource, options: InstallOptions): P
 		const searchRoot = source.type === "github" ? await resolveSourceRoot(extractDir, source, tagName) : extractDir;
 		const { root: archiveRoot, extensions: allExtensions } = await readArchiveExtensions(searchRoot, {
 			stripWrapper: searchRoot === extractDir,
+			...(temporaryDir !== undefined && searchRoot === extractDir && { archive: archiveNaming(source) }),
 		});
 
 		if (allExtensions.length === 0) {
@@ -544,13 +546,18 @@ export async function install(source: InstallSource, options: InstallOptions): P
 		const expected = options.expectedExtensionId;
 		// An expected extension installed without an owner is replaced in that folder,
 		// not copied next to it under the owner of the source.
-		const offered = expected
+		let offered = expected
 			? allExtensions
 					.filter((candidate) => isSameExtensionId(candidate.id, expected))
 					.map((candidate) =>
 						expected.owner === null ? { ...candidate, id: { owner: null, name: expected.name } } : candidate,
 					)
 			: allExtensions;
+		// Before version 4, an extension at the root of an archive took the name of the archive folder,
+		// such as `repo-v1.0.0`, so such a copy is replaced in its own folder.
+		if (expected && offered.length === 0 && allExtensions.length === 1 && allExtensions[0].path === archiveRoot) {
+			offered = [{ ...allExtensions[0], id: { ...expected } }];
+		}
 		if (expected && offered.length === 0) {
 			const location = formatResolvedSource(source, tagName, commitSha);
 			throw new ExtensionError(`${formatExtensionId(expected)} is no longer in ${location}`);
@@ -767,6 +774,17 @@ export function resolveExtensionId(source: InstallSource, extensionRoot: string)
 }
 
 /**
+ * How `readArchiveExtensions` names an extension at the top of an archive of this source.
+ * A GitHub archive is named after the repository.
+ *
+ * @internal
+ * Exported for `use`. Not part of the public API.
+ */
+export function archiveNaming(source: InstallSource): { repo?: string } {
+	return source.type === "github" ? { repo: source.repo } : {};
+}
+
+/**
  * Apply GitHub owner to all discovered extensions.
  * When installing from GitHub, extensions are namespaced under the repository owner.
  *
@@ -937,12 +955,11 @@ function githubRecordSource(
 			}
 			return { recorded: base, track: "branch" };
 		}
-		case "branch":
-			return { recorded: formatInstallSource(source), track: "branch" };
 		case "commit":
 			return { recorded: formatInstallSource(source), track: "commit" };
 		default:
-			return { recorded: formatInstallSource(source), track: "tag" };
+			// The shape of a ref only guesses its kind; the download says whether it was a tag.
+			return { recorded: formatInstallSource(source), track: context.fromTag ? "tag" : "branch" };
 	}
 }
 
@@ -1043,12 +1060,14 @@ function checkReplacement(
 }
 
 /**
- * Write an extension to disk with transactional rollback.
+ * Write an extension to disk, replacing the installed copy only once the new one is complete.
  *
- * Copies extension files to the target directory, then writes the install record at the
+ * Copies extension files to a sibling staging folder and writes the install record at the
  * top of it. Extensions embedded in the copied folder get no record of their own.
  * The manifest is left as the source had it.
- * If any step fails, the target directory is cleaned up to avoid leaving an inconsistent state.
+ * The staging folder then takes the place of the target folder by rename, and the replaced
+ * copy is removed last. If any step fails, the staging folder is removed and the replaced
+ * copy is put back, so the project keeps the extension it had.
  *
  * @param sourceDir - Source directory containing the extension
  * @param targetDir - Destination directory for the extension
@@ -1062,14 +1081,46 @@ async function writeExtensionToDisk(
 	recordData: SourceRecordData,
 	previousKeys: Record<string, unknown> | undefined,
 ): Promise<{ filesCreated: string[]; record: SourceRecord }> {
+	const parentDir = path.dirname(targetDir);
+	await fs.promises.mkdir(parentDir, { recursive: true });
+	// A sibling of the target, so that the final rename stays on one file system.
+	// `mkdir` applies the umask, where `mkdtemp` would leave the installed folder readable by its owner only.
+	const stagingDir = path.join(parentDir, `.${path.basename(targetDir)}.qw-${crypto.randomBytes(6).toString("hex")}`);
+	await fs.promises.mkdir(stagingDir);
+	const backupDir = `${stagingDir}.old`;
+	let movedAside = false;
 	try {
-		const filesCreated = await copyDirectory(sourceDir, targetDir);
-		const record = writeSourceRecord(targetDir, recordData, previousKeys);
+		const staged = await copyDirectory(sourceDir, stagingDir);
+		const record = writeSourceRecord(stagingDir, recordData, previousKeys);
+		try {
+			await fs.promises.rename(targetDir, backupDir);
+			movedAside = true;
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+				throw error;
+			}
+		}
+		await fs.promises.rename(stagingDir, targetDir);
+		if (movedAside) {
+			// The new copy is in place; a replaced copy that cannot be removed only costs disk space.
+			// eslint-disable-next-line @typescript-eslint/no-empty-function
+			await fs.promises.rm(backupDir, { recursive: true, force: true }).catch(() => {});
+		}
+		const filesCreated = staged.map((file) => path.join(targetDir, path.relative(stagingDir, file)));
 		return { filesCreated, record };
 	} catch (error) {
-		// Rollback: remove partially installed extension to maintain consistency.
 		// eslint-disable-next-line @typescript-eslint/no-empty-function
-		await fs.promises.rm(targetDir, { recursive: true, force: true }).catch(() => {});
+		await fs.promises.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
+		if (movedAside) {
+			try {
+				await fs.promises.rename(backupDir, targetDir);
+			} catch (restoreError) {
+				throw new ExtensionError(
+					`Failed to install into ${targetDir} (${getErrorMessage(error)}), and the previous copy could not be moved back (${getErrorMessage(restoreError)}).`,
+					{ cause: error, suggestion: `Move ${backupDir} back to ${targetDir} by hand.` },
+				);
+			}
+		}
 		throw error;
 	}
 }
@@ -1195,7 +1246,8 @@ export async function planExtensionInstalls(
 
 /**
  * Refuse to replace an installed copy with a source that is, holds or lies inside that copy.
- * The replacement deletes the installed folder before it copies, so such a source would be deleted too.
+ * The replacement removes the installed folder, so such a source would be removed too,
+ * and a source that holds it would be copied into its own staging folder.
  * Both paths are resolved with `realpath`, so a symbolic link cannot hide the overlap.
  */
 async function assertSourceIsOutsideTarget(sourcePath: string, targetDir: string, id: ExtensionId): Promise<void> {
@@ -1271,7 +1323,6 @@ export async function installPlannedExtension(
 		}
 		await assertSourceIsOutsideTarget(extension.path, targetDir, extensionId);
 		previousKeys = readSourceRecordKeys(targetDir);
-		await fs.promises.rm(targetDir, { recursive: true, force: true });
 	}
 
 	onProgress?.({ phase: "installing", message: `Installing ${formatExtensionId(extensionId)}...` });

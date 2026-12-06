@@ -14,7 +14,8 @@ import {
 	fetchLatestCommit,
 	fetchReleases,
 	fetchTags,
-	validateBranch,
+	branchExists,
+	tagExists,
 	validateCommit,
 	type GitHubOptions,
 } from "./releases.js";
@@ -109,6 +110,13 @@ export async function resolveVersion(
 				};
 			}
 
+			// The lists stop after a number of pages, and a ref shaped like a version can name a branch.
+			if (await tagExists(owner, repo, tagName, options)) {
+				return tagArchive(owner, repo, tagName);
+			}
+			if (version.type === "tag" && (await branchExists(owner, repo, tagName, options))) {
+				return resolveBranchHead(owner, repo, tagName, options);
+			}
 			throw new VersionError(`Version "${tagName}" not found for ${owner}/${repo}`, {
 				suggestion: `Check available releases at: https://github.com/${owner}/${repo}/releases`,
 			});
@@ -127,13 +135,32 @@ export async function resolveVersion(
 		}
 
 		case "branch": {
-			const head = resolveBranchHead(owner, repo, version.branch, options);
-			// The head lookup runs alongside the check that the branch exists, whose error wins.
+			const { branch } = version;
+			const head = resolveBranchHead(owner, repo, branch, options);
+			// The head lookup runs alongside the check that the branch exists, whose answer wins.
 			head.catch(() => undefined);
-			await validateBranch(owner, repo, version.branch, options);
-			return head;
+			if (await branchExists(owner, repo, branch, options)) {
+				return head;
+			}
+			// A ref that is not shaped like a version can still name a tag.
+			if (await tagExists(owner, repo, branch, options)) {
+				return tagArchive(owner, repo, branch);
+			}
+			throw new VersionError(`Branch "${branch}" not found for ${owner}/${repo}`, {
+				suggestion: `Check available branches at: https://github.com/${owner}/${repo}/branches`,
+			});
 		}
 	}
+}
+
+/** Archive of a tag that the release and tag lists did not give. */
+function tagArchive(owner: string, repo: string, tag: string): ResolvedVersion {
+	return {
+		tagName: tag,
+		zipballUrl: constructArchiveUrl(owner, repo, tag, "tag", "zip"),
+		tarballUrl: constructArchiveUrl(owner, repo, tag, "tag", "tarball"),
+		fromTag: true,
+	};
 }
 
 /**

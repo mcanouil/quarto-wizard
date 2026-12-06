@@ -7,7 +7,7 @@
  * @module registry
  */
 
-import type { Registry, RawRegistryEntry } from "../types/registry.js";
+import type { Registry } from "../types/registry.js";
 import { parseRegistry } from "../types/registry.js";
 import type { AuthConfig } from "../types/auth.js";
 import { CancellationError } from "../errors.js";
@@ -72,12 +72,13 @@ export async function fetchRegistry(options: RegistryOptions = {}): Promise<Regi
 		}
 	}
 
-	let raw: Record<string, RawRegistryEntry>;
+	let registry: Registry;
 	try {
-		raw = await fetchJson<Record<string, RawRegistryEntry>>(registryUrl, {
+		const raw = await fetchJson<unknown>(registryUrl, {
 			timeout,
 			signal,
 		});
+		registry = parseRegistry(raw);
 	} catch (error) {
 		if (allowStale && cacheDir && !signal?.aborted && !(error instanceof CancellationError)) {
 			const stale = await readCachedRegistryEntry(cacheDir, registryUrl, Infinity);
@@ -88,8 +89,6 @@ export async function fetchRegistry(options: RegistryOptions = {}): Promise<Regi
 		}
 		throw error;
 	}
-
-	const registry = parseRegistry(raw);
 
 	if (cacheDir) {
 		await writeCachedRegistry(cacheDir, registryUrl, registry);

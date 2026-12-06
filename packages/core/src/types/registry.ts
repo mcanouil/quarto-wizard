@@ -7,6 +7,9 @@
  * @module types
  */
 
+import { QuartoWizardError } from "../errors.js";
+import { isPlainObject } from "./guards.js";
+
 /**
  * Entry for an extension in the registry.
  */
@@ -141,16 +144,77 @@ export function parseRegistryEntry(key: string, raw: RawRegistryEntry): Registry
 	};
 }
 
+/** Fields of a raw registry entry that must hold a string. */
+const REQUIRED_STRING_FIELDS = ["owner", "title", "nameWithOwner", "url"] as const;
+/** Fields of a raw registry entry that may be absent or null, and otherwise hold a string. */
+const OPTIONAL_STRING_FIELDS = [
+	"description",
+	"latestRelease",
+	"latestReleaseUrl",
+	"licenseInfo",
+	"defaultBranchRef",
+	"latestCommit",
+] as const;
+/** Fields of a raw registry entry that may be absent, and otherwise hold a list of strings. */
+const OPTIONAL_STRING_LIST_FIELDS = ["repositoryTopics", "contributes"] as const;
+
+function invalidRegistry(message: string): QuartoWizardError {
+	return new QuartoWizardError(`Invalid extension registry: ${message}`, "INVALID_REGISTRY", {
+		suggestion: "Check the registry URL, or try again later.",
+	});
+}
+
+/**
+ * Check that a raw registry entry has the shape `RawRegistryEntry` describes.
+ *
+ * @throws QuartoWizardError with the code `INVALID_REGISTRY`, naming the entry and the field
+ */
+function assertRawRegistryEntry(key: string, raw: unknown): asserts raw is RawRegistryEntry {
+	if (!isPlainObject(raw)) {
+		throw invalidRegistry(`the entry "${key}" is not an object.`);
+	}
+	for (const field of REQUIRED_STRING_FIELDS) {
+		if (typeof raw[field] !== "string") {
+			throw invalidRegistry(`the entry "${key}" has no ${field} string.`);
+		}
+	}
+	for (const field of OPTIONAL_STRING_FIELDS) {
+		const value = raw[field];
+		if (value !== undefined && value !== null && typeof value !== "string") {
+			throw invalidRegistry(`the ${field} of the entry "${key}" is not a string.`);
+		}
+	}
+	for (const field of OPTIONAL_STRING_LIST_FIELDS) {
+		const value = raw[field];
+		if (value !== undefined && !(Array.isArray(value) && value.every((item) => typeof item === "string"))) {
+			throw invalidRegistry(`the ${field} of the entry "${key}" is not a list of strings.`);
+		}
+	}
+	if (raw.stargazerCount !== undefined && typeof raw.stargazerCount !== "number") {
+		throw invalidRegistry(`the stargazerCount of the entry "${key}" is not a number.`);
+	}
+	if (raw.template !== undefined && typeof raw.template !== "boolean") {
+		throw invalidRegistry(`the template of the entry "${key}" is not true or false.`);
+	}
+}
+
 /**
  * Parse a raw registry object into a normalised Registry.
  *
+ * The registry has no prototype, so a key such as `__proto__` is an entry like any other.
+ *
  * @param raw - Raw registry object from JSON
  * @returns Normalised Registry
+ * @throws QuartoWizardError with the code `INVALID_REGISTRY` when the registry or one of its entries has the wrong shape
  */
-export function parseRegistry(raw: Record<string, RawRegistryEntry>): Registry {
-	const registry: Registry = {};
+export function parseRegistry(raw: unknown): Registry {
+	if (!isPlainObject(raw)) {
+		throw invalidRegistry("the registry is not an object of entries.");
+	}
+	const registry: Registry = Object.create(null) as Registry;
 
 	for (const [key, entry] of Object.entries(raw)) {
+		assertRawRegistryEntry(key, entry);
 		registry[key] = parseRegistryEntry(key, entry);
 	}
 
