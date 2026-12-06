@@ -15,7 +15,7 @@ beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "qw-quarto-"));
 	bin = path.join(dir, "bin");
 	fs.mkdirSync(bin);
-	fs.writeFileSync(path.join(bin, quartoFile), "");
+	fs.writeFileSync(path.join(bin, quartoFile), "", { mode: 0o755 });
 });
 
 afterEach(() => {
@@ -26,7 +26,7 @@ describe("createQuartoDetector", () => {
 	it("skips a relative PATH entry", async () => {
 		const local = fs.mkdtempSync(path.join(process.cwd(), "qw-relative-"));
 		try {
-			fs.writeFileSync(path.join(local, quartoFile), "");
+			fs.writeFileSync(path.join(local, quartoFile), "", { mode: 0o755 });
 			const run = vi.fn(async () => "1.8.25\n");
 			const env = { PATH: path.basename(local) };
 			const detect = createQuartoDetector(fakeIO({ env }).io, { platform: process.platform, run });

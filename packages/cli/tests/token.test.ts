@@ -56,8 +56,30 @@ describe("findExecutable", () => {
 		const bin = path.join(dir, "bin");
 		fs.mkdirSync(bin);
 		const file = process.platform === "win32" ? "gh.exe" : "gh";
-		fs.writeFileSync(path.join(bin, file), "");
+		fs.writeFileSync(path.join(bin, file), "", { mode: 0o755 });
 		expect(findExecutable("gh", { PATH: bin }, process.platform)).toBe(path.join(bin, file));
+	});
+
+	it("skips a folder with the name of the program and goes on to the next entry", () => {
+		const file = process.platform === "win32" ? "gh.exe" : "gh";
+		const first = path.join(dir, "first");
+		const bin = path.join(dir, "bin");
+		fs.mkdirSync(path.join(first, file), { recursive: true });
+		fs.mkdirSync(bin);
+		fs.writeFileSync(path.join(bin, file), "", { mode: 0o755 });
+		const PATH = [first, bin].join(path.delimiter);
+		expect(findExecutable("gh", { PATH }, process.platform)).toBe(path.join(bin, file));
+	});
+
+	it.skipIf(process.platform === "win32")("skips a file that cannot run and goes on to the next entry", () => {
+		const first = path.join(dir, "first");
+		const bin = path.join(dir, "bin");
+		fs.mkdirSync(first);
+		fs.mkdirSync(bin);
+		fs.writeFileSync(path.join(first, "gh"), "", { mode: 0o644 });
+		fs.writeFileSync(path.join(bin, "gh"), "", { mode: 0o755 });
+		const PATH = [first, bin].join(path.delimiter);
+		expect(findExecutable("gh", { PATH }, process.platform)).toBe(path.join(bin, "gh"));
 	});
 
 	it("looks for gh.exe on win32", () => {
