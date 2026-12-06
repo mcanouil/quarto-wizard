@@ -1,4 +1,5 @@
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 
 /**
@@ -37,6 +38,23 @@ function isRunnable(candidate: string, platform: NodeJS.Platform): boolean {
 			fs.accessSync(candidate, fs.constants.X_OK);
 		}
 		return true;
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * Working folder of a child process: the home folder, or the temporary folder when the home folder is not a folder.
+ * A spawn in a folder that does not exist fails with ENOENT before the program starts.
+ */
+export function childProcessCwd(): string {
+	const home = os.homedir();
+	return isDirectory(home) ? home : os.tmpdir();
+}
+
+function isDirectory(directory: string): boolean {
+	try {
+		return fs.statSync(directory).isDirectory();
 	} catch {
 		return false;
 	}

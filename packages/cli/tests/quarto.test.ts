@@ -43,6 +43,20 @@ describe("createQuartoDetector", () => {
 		expect(await detect()).toBe("1.8.25");
 	});
 
+	it("runs quarto in the temporary folder when the home folder does not exist", async () => {
+		const missing = path.join(dir, "no-home");
+		vi.stubEnv("HOME", missing);
+		vi.stubEnv("USERPROFILE", missing);
+		try {
+			const run = vi.fn(async () => "1.8.25\n");
+			const detect = createQuartoDetector(fakeIO({ env: { PATH: bin } }).io, { platform: process.platform, run });
+			expect(await detect()).toBe("1.8.25");
+			expect(run.mock.calls[0][2].cwd).toBe(os.tmpdir());
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+
 	it("returns null on a failure", async () => {
 		const run = vi.fn(async () => {
 			throw new Error("spawn failed");

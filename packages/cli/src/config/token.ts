@@ -1,7 +1,6 @@
 import { execFileSync } from "node:child_process";
-import * as os from "node:os";
 import { resolveEnvToken, type TokenSource } from "@quarto-wizard/core";
-import { findExecutable } from "../executables";
+import { childProcessCwd, findExecutable } from "../executables";
 import type { CliIO } from "../io";
 
 export interface ResolvedToken {
@@ -18,7 +17,7 @@ function defaultRunGh(io: CliIO): string | null {
 		return execFileSync(gh, ["auth", "token", "--hostname", "github.com"], {
 			shell: false,
 			timeout: 5000,
-			cwd: os.homedir(),
+			cwd: childProcessCwd(),
 			stdio: ["ignore", "pipe", "ignore"],
 			encoding: "utf8",
 		});
