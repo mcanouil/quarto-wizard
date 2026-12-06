@@ -643,28 +643,19 @@ function validateFieldSemantics(
 		});
 	}
 
-	if (typeof raw["pattern"] === "string") {
-		const { reason } = compileSchemaPattern(raw["pattern"]);
+	const patternKeys = [
+		["pattern", "invalid-pattern"],
+		[raw["propertyNames"] !== undefined ? "propertyNames" : "property-names", "invalid-property-names"],
+	] as const;
+	for (const [patternKey, code] of patternKeys) {
+		const source = raw[patternKey];
+		const reason = typeof source === "string" ? compileSchemaPattern(source).reason : undefined;
 		if (reason !== undefined) {
 			findings.push({
-				message: `The validator cannot compile "pattern" "${raw["pattern"]}": ${reason}.`,
+				message: `The validator cannot compile "${patternKey}" "${source}": ${reason}.`,
 				severity: "error",
-				code: "invalid-pattern",
-				keyPath: `${keyPath}.pattern`,
-			});
-		}
-	}
-
-	const propertyNamesKey = raw["propertyNames"] !== undefined ? "propertyNames" : "property-names";
-	const propertyNamesValue = raw[propertyNamesKey];
-	if (typeof propertyNamesValue === "string") {
-		const { reason } = compileSchemaPattern(propertyNamesValue);
-		if (reason !== undefined) {
-			findings.push({
-				message: `The validator cannot compile "${propertyNamesKey}" "${propertyNamesValue}": ${reason}.`,
-				severity: "error",
-				code: "invalid-property-names",
-				keyPath: `${keyPath}.${propertyNamesKey}`,
+				code,
+				keyPath: `${keyPath}.${patternKey}`,
 			});
 		}
 	}

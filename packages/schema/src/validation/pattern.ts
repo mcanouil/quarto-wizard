@@ -68,14 +68,18 @@ function isAlphanumeric(char: string): boolean {
 	return /^[A-Za-z0-9]$/.test(char);
 }
 
+function addBranch(branches: Branch[], branch: Branch): void {
+	if (branches.length >= MAX_PATTERN_BRANCHES) {
+		refuse(`alternation expands past ${MAX_PATTERN_BRANCHES} branches`);
+	}
+	branches.push(branch);
+}
+
 function cross(prefixes: Branch[], continuations: Branch[]): Branch[] {
 	const out: Branch[] = [];
 	for (const prefix of prefixes) {
 		for (const continuation of continuations) {
-			if (out.length >= MAX_PATTERN_BRANCHES) {
-				refuse(`alternation expands past ${MAX_PATTERN_BRANCHES} branches`);
-			}
-			out.push([...prefix, ...continuation]);
+			addBranch(out, [...prefix, ...continuation]);
 		}
 	}
 	return out;
@@ -106,21 +110,18 @@ class PatternParser {
 
 	private parseAlternation(depth: number): Branch[] {
 		const all: Branch[] = [];
-		let iterations = 0;
+		let alternates = false;
 		for (;;) {
-			iterations += 1;
 			for (const branch of this.parseSequence(depth)) {
-				if (all.length >= MAX_PATTERN_BRANCHES) {
-					refuse(`alternation expands past ${MAX_PATTERN_BRANCHES} branches`);
-				}
-				all.push(branch);
+				addBranch(all, branch);
 			}
 			if (this.char() !== "|") {
 				break;
 			}
 			this.position += 1;
+			alternates = true;
 		}
-		if (depth === 0 && iterations > 1) {
+		if (depth === 0 && alternates) {
 			this.hasTopLevelAlternation = true;
 		}
 		return all;
@@ -155,6 +156,30 @@ class PatternParser {
 		return [[step(atom, true, char === "*")]];
 	}
 
+	/**
+	 * Read the escape at the current position, refusing the escapes that the
+	 * Lua validator has no form for.
+	 *
+	 * @param shorthands - The shorthand classes, such as `\\d`, allowed here.
+	 */
+	private readEscape(shorthands: ReadonlySet<string>): string {
+		const next = this.char(1);
+		if (next === "") {
+			refuse("trailing backslash");
+		}
+		if (next === "W" && !shorthands.has(next)) {
+			refuse('unsupported "\\W" inside a character class');
+		}
+		if (/^[1-9]$/.test(next)) {
+			refuse(`unsupported backreference "\\${next}"`);
+		}
+		if (!shorthands.has(next) && !CONTROL_ESCAPES.has(next) && isAlphanumeric(next)) {
+			refuse(`unsupported escape "\\${next}"`);
+		}
+		this.position += 2;
+		return `\\${next}`;
+	}
+
 	private parseClass(): string {
 		let out = "[";
 		this.position += 1;
@@ -173,21 +198,7 @@ class PatternParser {
 				return out + "]";
 			}
 			if (char === "\\") {
-				const next = this.char(1);
-				if (next === "") {
-					refuse("trailing backslash");
-				}
-				if (next === "W") {
-					refuse('unsupported "\\W" inside a character class');
-				}
-				if (/^[1-9]$/.test(next)) {
-					refuse(`unsupported backreference "\\${next}"`);
-				}
-				if (!SHORTHAND_INSIDE.has(next) && !CONTROL_ESCAPES.has(next) && isAlphanumeric(next)) {
-					refuse(`unsupported escape "\\${next}"`);
-				}
-				out += `\\${next}`;
-				this.position += 2;
+				out += this.readEscape(SHORTHAND_INSIDE);
 			} else {
 				out += char;
 				this.position += 1;
@@ -229,18 +240,7 @@ class PatternParser {
 		}
 
 		if (char === "\\") {
-			const next = this.char(1);
-			if (next === "") {
-				refuse("trailing backslash");
-			}
-			if (/^[1-9]$/.test(next)) {
-				refuse(`unsupported backreference "\\${next}"`);
-			}
-			if (!SHORTHAND_OUTSIDE.has(next) && !CONTROL_ESCAPES.has(next) && isAlphanumeric(next)) {
-				refuse(`unsupported escape "\\${next}"`);
-			}
-			this.position += 2;
-			return this.parseQuantifier(`\\${next}`);
+			return this.parseQuantifier(this.readEscape(SHORTHAND_OUTSIDE));
 		}
 
 		if (char === "^") {
@@ -327,6 +327,27 @@ function branchMatches(branch: Branch, value: string, anchorStart: boolean, anch
  * @returns The compiled pattern, or the reason the Lua validator refuses it.
  */
 export function compileSchemaPattern(source: string, exact = false): SchemaPatternResult {
+	const key = `${exact ? "exact" : "free"}:${source}`;
+	let result = compiled.get(key);
+	if (result === undefined) {
+		result = compile(source, exact);
+		if (compiled.size >= MAX_COMPILED_PATTERNS) {
+			compiled.clear();
+		}
+		compiled.set(key, result);
+	}
+	return result;
+}
+
+/**
+ * Compiled patterns by exactness and source, as a schema is checked many
+ * times. Each edit of a pattern in a schema file adds a source, so the map is
+ * emptied when it grows past its bound.
+ */
+const compiled = new Map<string, SchemaPatternResult>();
+const MAX_COMPILED_PATTERNS = 1024;
+
+function compile(source: string, exact: boolean): SchemaPatternResult {
 	const parser = new PatternParser(source);
 	let branches: Branch[];
 	try {
