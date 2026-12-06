@@ -651,6 +651,17 @@ describe("install with multiple extensions", () => {
 		expect(fs.readdirSync(path.join(projectDir, "_extensions", "testowner"))).toEqual(["ext2"]);
 	});
 
+	it("an empty extensionIds is not set, so selectExtension chooses", async () => {
+		const { install, parseInstallSource } = await import("../../src/operations/install.js");
+		const selectExtension = vi.fn(async (found: DiscoveredExtension[]) => found.slice(1));
+
+		const result = await install(parseInstallSource(sourceDir), { projectDir, selectExtension, extensionIds: [] });
+
+		expect(result.success).toBe(true);
+		expect(selectExtension).toHaveBeenCalledTimes(1);
+		expect(fs.readdirSync(path.join(projectDir, "_extensions", "testowner"))).toEqual(["ext2"]);
+	});
+
 	it("extensionIds that a one-extension source lacks fail with EXTENSION_NOT_FOUND before anything is written", async () => {
 		const { install, parseInstallSource } = await import("../../src/operations/install.js");
 		fs.rmSync(path.join(sourceDir, "_extensions", "testowner", "ext2"), { recursive: true });

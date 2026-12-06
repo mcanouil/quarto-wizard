@@ -84,9 +84,11 @@ export interface QuartoCheckContext {
  * A requirement passes, with one warning, when Quarto is not found or its version cannot be compared.
  * A requirement that Quarto does not satisfy asks in a terminal, and stops the run with exit code 3
  * and `--ignore-quarto-version` without one.
+ * A requirement that the user accepted is not asked again in the same run.
  */
 export function createQuartoVersionCheck(context: QuartoCheckContext): ValidateQuartoVersionCallback {
 	let warnedNoQuarto = false;
+	const accepted = new Set<string>();
 	return async (required) => {
 		if (context.ignore) {
 			return true;
@@ -115,9 +117,16 @@ export function createQuartoVersionCheck(context: QuartoCheckContext): ValidateQ
 				"--ignore-quarto-version",
 			);
 		}
-		return context.decider.confirm(
+		if (accepted.has(required)) {
+			return true;
+		}
+		const proceed = await context.decider.confirm(
 			`This extension needs Quarto ${required}, and Quarto ${found} is installed. ${context.action} it anyway?`,
 			"--ignore-quarto-version",
 		);
+		if (proceed) {
+			accepted.add(required);
+		}
+		return proceed;
 	};
 }

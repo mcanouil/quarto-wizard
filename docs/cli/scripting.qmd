@@ -111,9 +111,13 @@ Each decision has exactly one flag:
 The flag `--yes` answers confirmations only.
 It never implies `--trust`, `--force` or `--prune`.
 
-In a terminal, Enter answers no to a question that deletes or replaces files.
-These questions are the confirmation of `remove`, the replacement of an installed extension or of an extension with local changes, and the overwrite of template or brand files.
-Enter answers yes to the other confirmations.
+In a terminal, Enter answers no to these questions:
+
+- The confirmation of `remove`.
+- The replacement of an installed extension, or of an extension with local changes.
+- The overwrite of template or brand files.
+
+Enter answers yes to the other confirmations, such as the confirmation of `install` and `update`.
 
 ## Interrupts and Closed Pipes
 

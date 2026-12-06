@@ -177,7 +177,8 @@ export interface InstallOptions extends RegistryOptions {
 	 * The discovered extensions that match one of them (ignoring case, a null owner matches any owner) are installed,
 	 * however many the source holds.
 	 * Installation fails with the code `EXTENSION_NOT_FOUND` before anything is written when one of them matches none.
-	 * When set, `selectExtension` is not called. `expectedExtensionId` takes precedence.
+	 * When set and not empty, `selectExtension` is not called. An empty list counts as not set.
+	 * `expectedExtensionId` takes precedence.
 	 */
 	extensionIds?: readonly ExtensionId[];
 	/**
@@ -547,9 +548,10 @@ export async function install(source: InstallSource, options: InstallOptions): P
 
 		// An expected extension or a list of identifiers is already the selection, so the user is not asked to choose.
 		const wanted = expected ? undefined : options.extensionIds;
-		const selectedExtensions = wanted
-			? pickExtensions(offered, wanted)
-			: await selectExtensionsFromSource(offered, expected ? undefined : options.selectExtension);
+		const selectedExtensions =
+			wanted && wanted.length > 0
+				? pickExtensions(offered, wanted)
+				: await selectExtensionsFromSource(offered, expected ? undefined : options.selectExtension);
 		if (!selectedExtensions) {
 			// User cancelled extension selection
 			return {

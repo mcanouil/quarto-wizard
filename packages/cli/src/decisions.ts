@@ -5,17 +5,17 @@ import type { CliIO } from "./io";
 
 export type TrustAnswer = "once" | "always" | "no";
 
-/**
- * Answers the decisions of a command.
- * Each decision names the flag that answers it, so a non-interactive run can say which flag to pass.
- * Callers check their flags before they ask.
- */
 /** Options of a yes or no question. */
 export interface ConfirmOptions {
 	/** The answer that Enter gives. Without it, Enter answers yes. */
 	default?: boolean;
 }
 
+/**
+ * Answers the decisions of a command.
+ * Each decision names the flag that answers it, so a non-interactive run can say which flag to pass.
+ * Callers check their flags before they ask.
+ */
 export interface Decider {
 	confirm(question: string, flag: string, options?: ConfirmOptions): Promise<boolean>;
 	select<T>(question: string, choices: { name: string; value: T }[], flag: string): Promise<T[]>;
