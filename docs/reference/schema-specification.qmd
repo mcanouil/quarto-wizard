@@ -460,13 +460,14 @@ Use only the constructs in this list:
 - `.`, which matches any character except a line break.
 - Character classes such as `[a-z]` and `[^,]`, and the shorthand classes `\d`, `\D`, `\w`, `\W`, `\s` and `\S`.
   A character class cannot contain a character outside ASCII, or `\W`, and only a negated class can contain `\D` or `\S`.
+  `\s` matches ASCII white space only.
 - The escapes `\n`, `\t`, `\r`, `\f` and `\v`.
 - The quantifiers `*`, `+`, `?`, `{n}`, `{n,}` and `{n,m}`, with a count of 100 or less.
   A lazy quantifier, such as `+?`, is read as the greedy form, which gives the same result for a match test.
 - Groups `(...)`, `(?:...)` and `(?<name>...)`, and alternation with `|`.
   A group can take `?`, `{n}` or `{n,m}`, but not `*`, `+` or `{n,}`.
-  The Lua validator writes out each count of a range such as `{1,5}` as a separate pattern, and it does the same for each count of a repeated group, `.` or negated class.
-  It refuses an expression that needs more than 64 patterns, such as `.{1,6}` or `[a-z]{0,64}`.
+  The Lua validator writes out each count of a range such as `{1,5}` as a separate pattern, and each branch of a group as a separate pattern.
+  It refuses an expression that needs more than 64 patterns, such as `[a-z]{0,64}` or `(a|b){1,6}`.
 - The anchors `^` at the start and `$` at the end of the expression.
   An expression that has `|` at the top level cannot also have an anchor; put the alternation in a group, as in `^(a|b)$`.
 - The word boundary `\b`.

@@ -527,10 +527,11 @@ local ESCAPE_INSIDE = {
   d = '0-9', D = '%D', w = 'A-Za-z0-9_', s = ' \t\n\r\f\v', S = '%S',
 }
 
---- One UTF-8 character of two or more bytes.
---- Lua patterns match bytes, so a JS atom that matches any such character,
---- such as `.` or `[^a]`, needs this as a second branch.
-local MULTIBYTE_CHARACTER = '[\194-\244][\128-\191]+'
+--- The bytes that continue a UTF-8 character after its first byte.
+--- Lua patterns match bytes, so a JS atom that matches any non-ASCII
+--- character, such as `.` or `[^a]`, matches one character as a first byte
+--- that is not a continuation byte, followed by the continuation bytes.
+local UTF8_CONTINUATION = '\128-\191'
 
 --- Length of the UTF-8 sequence that starts with a byte.
 --- @param byte number First byte
@@ -598,10 +599,16 @@ local function _compile_pattern(regex)
     return out
   end
 
+  --- Build the Lua sequence that matches one character of a negated class.
+  --- @param body string The class up to its closing bracket, such as `[^a`
+  local function one_character(body)
+    return body .. UTF8_CONTINUATION .. '][' .. UTF8_CONTINUATION .. ']*'
+  end
+
   --- Parse a bracketed character class starting at the current position.
   --- Returns the class as one Lua item. A negated class also matches every
-  --- character of two or more bytes, so it is returned as an atom with a
-  --- second form that excludes the bytes of those characters.
+  --- character of two or more bytes, so it also carries the Lua sequence
+  --- that matches one whole character.
   local function parse_class()
     local out = { '[' }
     local negated = false
@@ -632,7 +639,7 @@ local function _compile_pattern(regex)
         end
         local body = table.concat(out)
         if negated and not negated_shorthand then
-          return { item = body .. ']', ascii = body .. '\128-\255]' }
+          return { item = body .. ']', sequence = one_character(body) }
         end
         return { item = body .. ']' }
       elseif char:byte() >= 0x80 or (char == '\\' and next_char ~= '' and next_char:byte() >= 0x80) then
@@ -755,10 +762,10 @@ local function _compile_pattern(regex)
   --- An atom takes one of these forms:
   --- `{ item = '%d' }` is one Lua item that matches one ASCII character and
   --- takes a Lua quantifier.
-  --- `{ item = '[^a]', ascii = '[^a\128-\255]' }` also matches every character
-  --- of two or more bytes. One character is `ascii` or `MULTIBYTE_CHARACTER`.
-  --- A run of them is `item` repeated, because a run of whole characters is
-  --- a run of member bytes.
+  --- `{ item = '[^a]', sequence = '[^a\128-\191][\128-\191]*' }` also matches
+  --- every character of two or more bytes. One character is `sequence`, and a
+  --- bounded count repeats it. A run of them is `item` repeated, because a run
+  --- of whole characters is a run of member bytes.
   --- `{ branches = {...}, run = '[\195\169]' }` is a group or a non-ASCII
   --- literal, which repeats a bounded number of times only. A two-byte
   --- literal also has `run`, the set of its two bytes, for an unbounded
@@ -771,16 +778,16 @@ local function _compile_pattern(regex)
       return nil, reason
     end
     if min == nil then
-      if atom.ascii then
-        return { atom.ascii, MULTIBYTE_CHARACTER }
+      if atom.sequence then
+        return { atom.sequence }
       end
       return atom.item and { atom.item } or atom.branches
     end
     if atom.fixed then
       return nil, 'quantifier with nothing to repeat'
     end
-    if atom.ascii then
-      local single = { atom.ascii, MULTIBYTE_CHARACTER }
+    if atom.sequence then
+      local single = { atom.sequence }
       if max ~= nil then
         return repeat_branches(single, min, max)
       end
@@ -894,7 +901,7 @@ local function _compile_pattern(regex)
       end
       if NEGATED_OUTSIDE[next_char] then
         local members = NEGATED_OUTSIDE[next_char]
-        return quantify({ item = '[^' .. members .. ']', ascii = '[^' .. members .. '\128-\255]' })
+        return quantify({ item = '[^' .. members .. ']', sequence = one_character('[^' .. members) })
       end
       if next_char:byte() >= 0x80 then
         position = position - 1
@@ -942,7 +949,7 @@ local function _compile_pattern(regex)
 
     if char == '.' then
       position = position + 1
-      return quantify({ item = '[^\n\r]', ascii = '[^\n\r\128-\255]' })
+      return quantify({ item = '[^\n\r]', sequence = one_character('[^\n\r') })
     end
     return parse_literal()
   end

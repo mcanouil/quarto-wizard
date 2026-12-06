@@ -425,6 +425,16 @@ test('a shorthand class matches ASCII characters only, whatever the locale', fun
   assert_false(pattern_matches('^\\bé', 'é'), 'é is not a word character, so no boundary precedes it')
 end)
 
+test('a dot or negated class is one pattern, so several of them stay one branch', function()
+  local branches = schema._compile_pattern('^[^a][^b][^c][^d][^e][^f][^g]$')
+  assert_eq(#branches, 1, 'seven negated classes give one branch')
+  assert_true(pattern_matches('^[^a][^b][^c][^d][^e][^f][^g]$', 'éèàùçêx'))
+  assert_eq(#schema._compile_pattern('^.{1,6}$'), 6, 'one branch per count')
+  assert_true(pattern_matches('^.{1,6}$', 'éèàùçê'))
+  assert_false(pattern_matches('^.{1,6}$', 'éèàùçêx'))
+  assert_true(pattern_matches('^\\W{2}$', 'é!'))
+end)
+
 test('a non-ASCII literal takes a bounded quantifier as one character', function()
   assert_true(pattern_matches('^café?$', 'caf'), 'the accent is optional')
   assert_true(pattern_matches('^café?$', 'café'))
