@@ -313,8 +313,11 @@ function checkNumeric(value: number, descriptor: FieldDescriptor, findings: Fiel
 		findings.push(error("schema-max", `value ${value} must be less than ${descriptor.exclusiveMaximum}.`));
 	}
 	if (descriptor.multipleOf !== undefined && descriptor.multipleOf !== 0) {
+		// The tolerance of the Lua validator (schema.lua): a binary float cannot
+		// hold most decimal steps, so 0.3 / 0.1 is 2.9999999999999996.
 		const quotient = value / descriptor.multipleOf;
-		if (quotient !== Math.floor(quotient)) {
+		const distance = Math.abs(quotient - Math.floor(quotient + 0.5));
+		if (distance > 1e-12 * Math.max(1, Math.abs(quotient))) {
 			findings.push(error("schema-multiple-of", `value ${value} is not a multiple of ${descriptor.multipleOf}.`));
 		}
 	}
