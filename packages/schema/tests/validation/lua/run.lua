@@ -3195,6 +3195,60 @@ options:
 end)
 
 -- ============================================================================
+-- V1 SPELLINGS
+-- ============================================================================
+
+test('load_schema warns about v1 keywords, which it does not enforce', function()
+  load_schema([[
+$schema: https://m.canouil.dev/quarto-wizard/assets/schema/v2/extension-schema.json
+options:
+  size:
+    type: integer
+    min: 3
+  label:
+    type: string
+    pattern-exact: true
+    max-length: 4
+  box:
+    type: object
+    properties:
+      inner:
+        type: string
+        enum-case-insensitive: true
+shortcodes:
+  demo:
+    arguments:
+      - name: n
+        max: 2
+cells:
+  typst:
+    options:
+      dpi:
+        minItems: 1
+        min-items: 1
+]])
+  assert_eq(#logged, 1, 'one warning for the whole file')
+  local message = logged[1]
+  assert_contains(message, 'options.size.min (use "minimum")')
+  assert_contains(message, 'options.label.pattern-exact (write ^...$ in "pattern")')
+  assert_contains(message, 'options.label.max-length (use "maxLength")')
+  assert_contains(message, 'options.box.properties.inner.enum-case-insensitive (use "enumCaseInsensitive")')
+  assert_contains(message, 'shortcodes.demo.arguments[1].max (use "maximum")')
+  assert_contains(message, 'cells.typst.options.dpi.min-items (use "minItems")')
+end)
+
+test('load_schema says nothing about a schema with v2 keywords only', function()
+  load_schema([[
+options:
+  size:
+    type: integer
+    minimum: 3
+    maxLength: 2
+]])
+  assert_eq(#logged, 0, 'no warning')
+end)
+
+-- ============================================================================
 -- REPORT
 -- ============================================================================
 

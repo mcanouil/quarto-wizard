@@ -134,6 +134,28 @@ local NUMERIC_KEYWORDS = {
 --- Top-level sections of a schema file, each a mapping.
 local SCHEMA_SECTIONS = { 'options', 'shortcodes', 'formats', 'projects', 'attributes', 'classes', 'cells' }
 
+--- v1 descriptor keywords, which this module does not read, mapped to the
+--- advice that replaces each one.
+local V1_KEYWORDS = {
+  min = 'use "minimum"',
+  max = 'use "maximum"',
+  ['pattern-exact'] = 'write ^...$ in "pattern"',
+  patternExact = 'write ^...$ in "pattern"',
+  ['enum-case-insensitive'] = 'use "enumCaseInsensitive"',
+  ['min-length'] = 'use "minLength"',
+  ['max-length'] = 'use "maxLength"',
+  ['min-items'] = 'use "minItems"',
+  ['max-items'] = 'use "maxItems"',
+  ['exclusive-minimum'] = 'use "exclusiveMinimum"',
+  ['exclusive-maximum'] = 'use "exclusiveMaximum"',
+  ['multiple-of'] = 'use "multipleOf"',
+  ['additional-properties'] = 'use "additionalProperties"',
+  ['property-names'] = 'use "propertyNames"',
+  ['dependent-required'] = 'use "dependentRequired"',
+  ['content-encoding'] = 'use "contentEncoding"',
+  ['content-media-type'] = 'use "contentMediaType"',
+}
+
 --- Keywords whose value is a boolean. `additionalProperties` can also hold a
 --- descriptor. `deprecated` is not listed, because a string there is a message.
 local BOOLEAN_KEYWORDS = { 'required', 'uniqueItems', 'enumCaseInsensitive', 'additionalProperties' }
@@ -2717,6 +2739,67 @@ end
 -- PUBLIC API
 -- ============================================================================
 
+--- Collect the v1 keywords of a descriptor and of the descriptors under it.
+--- @param spec any Field descriptor
+--- @param path string Schema path of the descriptor
+--- @param found table Array that receives one entry per keyword
+local function _collect_v1_keywords(spec, path, found)
+  if type(spec) ~= 'table' then
+    return
+  end
+  for key in pairs(spec) do
+    if V1_KEYWORDS[key] then
+      found[#found + 1] = string.format('%s.%s (%s)', path, key, V1_KEYWORDS[key])
+    end
+  end
+  if type(spec.properties) == 'table' then
+    for name, property in pairs(spec.properties) do
+      _collect_v1_keywords(property, path .. '.properties.' .. tostring(name), found)
+    end
+  end
+  _collect_v1_keywords(spec.items, path .. '.items', found)
+  _collect_v1_keywords(spec.additionalProperties, path .. '.additionalProperties', found)
+end
+
+--- Collect the v1 keywords of every descriptor map in a loaded schema.
+--- @param loaded table Loaded schema
+--- @return table Sorted array of entries
+local function _find_v1_keywords(loaded)
+  local found = {}
+  local function each_descriptor(map, path)
+    if type(map) ~= 'table' then
+      return
+    end
+    for name, spec in pairs(map) do
+      _collect_v1_keywords(spec, path .. '.' .. tostring(name), found)
+    end
+  end
+  each_descriptor(loaded.options, 'options')
+  for _, section in ipairs({ 'formats', 'attributes' }) do
+    for name, map in pairs(loaded[section]) do
+      each_descriptor(map, section .. '.' .. tostring(name))
+    end
+  end
+  for name, entry in pairs(loaded.shortcodes) do
+    if type(entry) == 'table' then
+      local path = 'shortcodes.' .. tostring(name)
+      if type(entry.arguments) == 'table' then
+        for index, spec in ipairs(entry.arguments) do
+          _collect_v1_keywords(spec, string.format('%s.arguments[%d]', path, index), found)
+        end
+      end
+      each_descriptor(entry.attributes, path .. '.attributes')
+    end
+  end
+  for name, entry in pairs(loaded.cells) do
+    if type(entry) == 'table' then
+      each_descriptor(entry.options, 'cells.' .. tostring(name) .. '.options')
+    end
+  end
+  table.sort(found)
+  return found
+end
+
 --- Load and parse a schema file.
 --- Sections absent from the file default to an empty table.
 ---
@@ -2771,6 +2854,14 @@ function M.load_schema(filename)
       value = nil
     end
     loaded[section] = value or {}
+  end
+
+  -- `_compile` reads the v2 names only, so a v1 keyword turns its check off.
+  local v1_keywords = _find_v1_keywords(loaded)
+  if #v1_keywords > 0 then
+    _env.warn(string.format(
+      'Schema "%s": these v1 keywords are not enforced: %s.',
+      filename, table.concat(v1_keywords, ', ')))
   end
   return loaded, nil
 end

@@ -21,6 +21,7 @@ This is not the changelog of the `@quarto-wizard/schema` npm package, whose vers
   Such a file was refused before, and the extension then got none of its defaults.
 - fix: Read schema scalars as js-yaml reads them.
   A `null` in a flow list no longer drops the items after it, `\x`, `\u` and the other double-quoted escapes are decoded, an unknown escape or a duplicate key is refused, and `0x10`, `0o17` and `.inf` are numbers.
+- fix: Warn when a schema uses a v1 keyword such as `min`, `pattern-exact` or `max-length`, which the Lua validator does not enforce, and name the v2 keyword to use.
 
 ## 2.6.0
 
