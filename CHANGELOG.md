@@ -78,14 +78,14 @@
 - fix: Refuse a link that names a local path in place of a GitHub repository, such as `repo=../x`, so a link installs or uses a template from GitHub only. (#586)
 - fix: Show the diagnostics of every open document, and check a document as soon as it opens. Before, a sweep kept the findings of the last document only, and a document showed nothing until its first edit. (#586)
 - fix: Check `quarto-required` for every extension that an install or a template use selects, and ask once for a requirement that several extensions share. Before, only the first extension was checked, and Use Template never checked. (#587)
-- fix: Install from a local folder or archive inside a folder whose name starts with a dot, such as `.dev/myext`, instead of reading it as a GitHub repository.
-- fix: Open only an HTTP or HTTPS address from the repository button of the extension picker, as Open Source already does, so a custom registry cannot open a local file.
-- fix: Ask for confirmation before Remove deletes an extension, as Remove Multiple does.
-- fix: Hide Remove Multiple Extensions from the Command Palette, where it failed with an error, and hide Update All and the Detected Projects commands when no folder is open.
-- fix: Stop the download when Use Template or Use Brand is cancelled, instead of applying the template or brand and reporting success.
-- fix: Say that a folder must be open when an install, template, brand or link command runs in an empty window, and show an error for a link with a missing or invalid repository. Before, these did nothing and said nothing.
-- fix: Say that GitHub refused the token from `QUARTO_WIZARD_TOKEN`, `GH_TOKEN` or `GITHUB_TOKEN` when it did, and offer Set Token, instead of a sign-in that the next operation would ignore. Sign In from Use Brand or from a link is now remembered, as it is elsewhere.
-- fix: Update the Extensions Installed view when an extension is added or removed outside Quarto Wizard, for example with `quarto add` or a Git checkout, and clear the update of each extension that Update All installs. Before, the view kept the old list or the old update until a manual Refresh.
+- fix: Install from a local folder or archive inside a folder whose name starts with a dot, such as `.dev/myext`, instead of reading it as a GitHub repository. (#593)
+- fix: Open only an HTTP or HTTPS address from the repository button of the extension picker, as Open Source already does, so a custom registry cannot open a local file. (#593)
+- fix: Ask for confirmation before Remove deletes an extension, as Remove Multiple does. (#593)
+- fix: Hide Remove Multiple Extensions from the Command Palette, where it failed with an error, and hide Update All and the Detected Projects commands when no folder is open. (#593)
+- fix: Stop the download when Use Template or Use Brand is cancelled, instead of applying the template or brand and reporting success. (#593)
+- fix: Say that a folder must be open when an install, template, brand or link command runs in an empty window, and show an error for a link with a missing or invalid repository. Before, these did nothing and said nothing. (#593)
+- fix: Say that GitHub refused the token from `QUARTO_WIZARD_TOKEN`, `GH_TOKEN` or `GITHUB_TOKEN` when it did, and offer Set Token, instead of a sign-in that the next operation would ignore. Sign In from Use Brand or from a link is now remembered, as it is elsewhere. (#593)
+- fix: Update the Extensions Installed view when an extension is added or removed outside Quarto Wizard, for example with `quarto add` or a Git checkout, and clear the update of each extension that Update All installs. Before, the view kept the old list or the old update until a manual Refresh. (#593)
 - fix: Recognise a full commit of 40 characters as a commit pin.
 - fix: Check YAML options and inline attribute values the same way as the Lua validator. The diagnostic codes `schema-enum-invalid`, `schema-range` and `schema-length` are now `schema-enum`, `schema-min` or `schema-max`, and `schema-min-length` or `schema-max-length`.
 - fix: Install and update the default branch of an extension from the archive GitHub serves for it, so the real default branch is installed and its commit recorded, even when the GitHub API is not available. Quarto Wizard no longer guesses `main`.
