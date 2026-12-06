@@ -18,8 +18,10 @@ const SOURCE_TYPE_NAMES: Record<string, string> = {
  * @returns True if the string is a valid GitHub reference, false otherwise.
  */
 export function isValidGitHubReference(value: string): boolean {
-	// A subdirectory segment of "." or ".." names no folder inside the repository.
-	return /^[\w.-]+\/[\w.-]+(\/(?!\.{1,2}(?:[/@]|$))[\w.-]+)*(@[\w.-]+(\/[\w.-]+)*)?$/.test(value);
+	// A segment of "." or ".." names no owner, repository or folder, and a ref with ".." climbs out of the repository.
+	const segment = String.raw`(?!\.{1,2}(?:[/@]|$))[\w.-]+`;
+	const ref = String.raw`(?!.*\.\.)[\w.-]+(?:\/[\w.-]+)*`;
+	return new RegExp(`^${segment}\\/${segment}(\\/${segment})*(@${ref})?$`).test(value);
 }
 
 export function isAbsolutePathForAnyPlatform(filePath: string): boolean {

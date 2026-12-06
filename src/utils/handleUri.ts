@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import type { AuthConfig } from "@quarto-wizard/core";
+import { parseInstallSource, type AuthConfig } from "@quarto-wizard/core";
 import { installQuartoExtension, useQuartoExtension, type InstallStatus, type UseStatus } from "./coreOperations";
 import { notifyInstallStatus } from "./installStatus";
 import { isValidGitHubReference } from "./sourcePrompts";
@@ -51,6 +51,17 @@ export async function confirmUriAction(message: string, workspaceFolder: string)
 }
 
 /**
+ * Whether the installer reads a value as a GitHub source and not as a local path or a URL.
+ */
+function isGitHubSource(value: string): boolean {
+	try {
+		return parseInstallSource(value).type === "github";
+	} catch {
+		return false;
+	}
+}
+
+/**
  * Common handler for URI-based actions.
  * Extracts repo from URI, prompts for workspace folder, confirms action, and executes.
  *
@@ -65,7 +76,7 @@ async function handleUriAction(
 	config: UriActionConfig,
 ): Promise<InstallStatus | UseStatus | undefined> {
 	const repo = new URLSearchParams(uri.query).get("repo");
-	if (!repo || !isValidGitHubReference(repo)) {
+	if (!repo || !isValidGitHubReference(repo) || !isGitHubSource(repo)) {
 		if (repo) {
 			logMessage(`Invalid repo format in URI: ${repo}.`, "warn");
 		}
