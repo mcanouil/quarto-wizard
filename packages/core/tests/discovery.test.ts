@@ -168,6 +168,17 @@ describe("discovery.ts", () => {
 			expect(extensions).toHaveLength(0);
 		});
 
+		it("skips folders whose name starts with a dot, such as a leftover install staging folder", async () => {
+			createExtension("owner", "ext", "title: Test\n");
+			createExtension(null, ".ext.qw-AbC123", "title: Staged\n");
+			createExtension("owner", ".ext.qw-XyZ789", "title: Staged\n");
+			createExtension(".hidden", "ext", "title: Hidden\n");
+
+			const extensions = await discoverInstalledExtensions(tempDir, { includeInvalid: true });
+
+			expect(extensions.map((ext) => ext.directory)).toEqual([path.join(tempDir, "_extensions", "owner", "ext")]);
+		});
+
 		it("skips non-directory entries", async () => {
 			const extensionsDir = path.join(tempDir, "_extensions");
 			fs.mkdirSync(extensionsDir);

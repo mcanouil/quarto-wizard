@@ -214,6 +214,15 @@ export function readDirectorySorted(directory: string): fs.Dirent[] {
 }
 
 /**
+ * Whether a directory entry can be an owner or an extension folder.
+ * A folder whose name starts with a dot is hidden and is skipped, so the staging folder
+ * that an interrupted install leaves next to its target is not listed.
+ */
+function isExtensionFolder(entry: fs.Dirent): boolean {
+	return entry.isDirectory() && !entry.name.startsWith(".");
+}
+
+/**
  * Synchronous version of discoverInstalledExtensions.
  *
  * @param projectDir - Project root directory
@@ -236,7 +245,7 @@ export function discoverInstalledExtensionsSync(
 		const topEntries = readDirectorySorted(extensionsDir);
 
 		for (const topEntry of topEntries) {
-			if (!topEntry.isDirectory()) {
+			if (!isExtensionFolder(topEntry)) {
 				continue;
 			}
 
@@ -269,7 +278,7 @@ export function discoverInstalledExtensionsSync(
 			const extEntries = readDirectorySorted(topPath);
 
 			for (const extEntry of extEntries) {
-				if (!extEntry.isDirectory()) {
+				if (!isExtensionFolder(extEntry)) {
 					continue;
 				}
 
