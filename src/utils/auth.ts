@@ -26,6 +26,16 @@ const SIGN_IN_PROMPT = {
 };
 
 /**
+ * Where the GitHub token of an auth configuration comes from.
+ */
+export type TokenSource = "manual" | "environment" | "session";
+
+/**
+ * An auth configuration that records where its GitHub token comes from.
+ */
+export type GitHubAuth = AuthConfig & { tokenSource?: TokenSource };
+
+/**
  * Key for storing manual GitHub token in SecretStorage.
  */
 const MANUAL_TOKEN_KEY = "quartoWizard.githubToken";
@@ -41,21 +51,21 @@ const MANUAL_TOKEN_KEY = "quartoWizard.githubToken";
  *    is ever shown from this call site.
  *
  * @param context - The extension context for accessing secrets and state.
- * @returns AuthConfig with GitHub token if available.
+ * @returns AuthConfig with GitHub token if available, and the source of that token.
  */
-export async function getAuthConfig(context: vscode.ExtensionContext): Promise<AuthConfig> {
+export async function getAuthConfig(context: vscode.ExtensionContext): Promise<GitHubAuth> {
 	// 1. Check for manual token (highest priority)
 	const manualToken = await context.secrets.get(MANUAL_TOKEN_KEY);
 	if (manualToken) {
 		logMessage("Using manual GitHub token from SecretStorage.", "info");
-		return createAuthConfig({ githubToken: manualToken });
+		return { ...createAuthConfig({ githubToken: manualToken }), tokenSource: "manual" };
 	}
 
 	// 2. Fall back to environment variables (handled by createAuthConfig)
 	const envAuthConfig = createAuthConfig();
 	if (envAuthConfig.githubToken) {
 		logMessage("Using GitHub token from environment variable (QUARTO_WIZARD_TOKEN, GH_TOKEN or GITHUB_TOKEN).", "info");
-		return envAuthConfig;
+		return { ...envAuthConfig, tokenSource: "environment" };
 	}
 
 	// 3. Silently reuse the VSCode GitHub session, but only if the user has
@@ -67,7 +77,7 @@ export async function getAuthConfig(context: vscode.ExtensionContext): Promise<A
 			const session = await vscode.authentication.getSession("github", GITHUB_SCOPES, { silent: true });
 			if (session) {
 				logMessage("Using GitHub token from VSCode session (opted-in).", "info");
-				return createAuthConfig({ githubToken: session.accessToken });
+				return { ...createAuthConfig({ githubToken: session.accessToken }), tokenSource: "session" };
 			}
 			logMessage("Session opt-in is enabled but no VSCode GitHub session is available.", "debug");
 		} catch (error) {
@@ -155,11 +165,12 @@ export interface HandleAuthErrorOptions {
 	 */
 	offerSessionOnNotFound?: boolean;
 	/**
-	 * Whether the failing attempt was authenticated. Used to suppress the
-	 * private-repo sign-in dialog when the user was already signed in and hit a
-	 * genuine 404.
+	 * The auth of the failing attempt. A token suppresses the private-repo
+	 * sign-in dialog, because the user was already signed in and hit a genuine
+	 * 404. A token from an environment variable takes precedence over a GitHub
+	 * session, so signing in cannot replace it.
 	 */
-	hadAuth?: boolean;
+	auth?: GitHubAuth;
 }
 
 /**
@@ -193,7 +204,7 @@ async function signInToGitHub(prefix: string, context?: vscode.ExtensionContext)
  * Checks whether an error indicates an authentication failure and, if so,
  * shows a dialog offering to sign in or set a token.
  *
- * When `offerSessionOnNotFound` is set and `hadAuth` is false, a 404 /
+ * When `offerSessionOnNotFound` is set and the failing attempt had no token, a 404 /
  * {@link RepositoryNotFoundError} additionally triggers a "may be private"
  * sign-in dialog. Clicking `Sign In` there also sets the session opt-in flag
  * via {@link enableVSCodeSessionAuth}, so future installs do not re-prompt.
@@ -209,7 +220,8 @@ export async function handleAuthError(
 	error: unknown,
 	options: HandleAuthErrorOptions = {},
 ): Promise<boolean> {
-	const { context, offerSessionOnNotFound = false, hadAuth = false } = options;
+	const { context, offerSessionOnNotFound = false, auth } = options;
+	const hadAuth = Boolean(auth?.githubToken);
 
 	// 0a. SAML SSO branch — must come before the generic 401/403 check because
 	//     SamlSsoError extends NetworkError with statusCode 403 and would
@@ -338,6 +350,17 @@ export async function handleAuthError(
 		/^(Unauthorized|Forbidden)$/i.test(message.trim());
 
 	if (isTypedAuthError || isAuthStatus || isAuthMessage) {
+		if (auth?.tokenSource === "environment") {
+			logMessage(`${prefix} GitHub refused the token from an environment variable.`, "warn");
+			const action = await vscode.window.showErrorMessage(
+				"GitHub refused the token from QUARTO_WIZARD_TOKEN, GH_TOKEN or GITHUB_TOKEN. Update the variable, or set a token in Quarto Wizard, which takes precedence.",
+				"Set Token",
+			);
+			if (action === "Set Token") {
+				await vscode.commands.executeCommand("quartoWizard.setGitHubToken");
+			}
+			return false;
+		}
 		const action = await vscode.window.showErrorMessage(
 			"Authentication may be required. Sign in to GitHub to access private repositories.",
 			"Sign In",

@@ -145,6 +145,34 @@ suite("Handle URI Test Suite", () => {
 			});
 		}
 
+		test("shows an error for a link with an invalid repository", async () => {
+			await handleUri(vscode.Uri.parse("vscode://mcanouil.quarto-wizard/install?repo=../x"), context);
+
+			assert.deepStrictEqual(toasts, ['The link names an invalid repository: "../x". Use owner/repo.']);
+		});
+
+		test("shows an error for a link without a repository", async () => {
+			await handleUri(vscode.Uri.parse("vscode://mcanouil.quarto-wizard/use"), context);
+
+			assert.deepStrictEqual(toasts, ["The link names no repository. Use ?repo=owner/repo."]);
+		});
+
+		for (const action of ["install", "use"] as const) {
+			test(`passes the extension context to ${action}, so a sign-in is remembered`, async () => {
+				const contexts: unknown[] = [];
+				const record = async (_repo: string, _folder: string, options: { context?: unknown } = {}) => {
+					contexts.push(options.context);
+					return { status: "cancelled" } as const;
+				};
+				stubs.replace(quarto, "installQuartoExtension", record);
+				stubs.replace(quarto, "useQuartoExtension", record);
+
+				await handleUri(vscode.Uri.parse(`vscode://mcanouil.quarto-wizard/${action}?repo=acme/demo`), context);
+
+				assert.deepStrictEqual(contexts, [context]);
+			});
+		}
+
 		test("stays quiet when the install is cancelled", async () => {
 			stubInstall({ status: "cancelled" });
 

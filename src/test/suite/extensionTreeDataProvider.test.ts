@@ -13,6 +13,7 @@ import {
 	SchemaFormatTreeItem,
 	SchemaTreeItem,
 	WorkspaceFolderTreeItem,
+	type FolderCache,
 	type TreeItemType,
 } from "../../ui/extensionTreeItems";
 import type { InstalledExtension } from "../../utils/extensions";
@@ -36,10 +37,10 @@ suite("Extension Tree Data Provider Test Suite", () => {
 	}
 
 	async function waitForInitialRefresh(provider: QuartoExtensionTreeDataProvider): Promise<void> {
-		const pending = (provider as unknown as { pendingRefresh: Promise<void> | null }).pendingRefresh;
-		if (pending) {
-			await pending;
-		}
+		// A reload asked while the first one runs waits for it, then reads the extensions again.
+		await (
+			provider as unknown as { refreshAllExtensionsDataAsync: () => Promise<void> }
+		).refreshAllExtensionsDataAsync();
 	}
 
 	function createExtension(overrides: Partial<InstalledExtension["manifest"]> = {}): InstalledExtension {
@@ -329,6 +330,38 @@ suite("Extension Tree Data Provider Test Suite", () => {
 		assert.deepStrictEqual(none, []);
 	});
 
+	test("a refresh fires the tree event after the reload reads the new extensions", async () => {
+		const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), "qw-refresh-"));
+		try {
+			// The provider keys its data by the path of the root, and on Windows `Uri.fsPath`
+			// writes the drive letter in lower case, unlike `os.tmpdir()`.
+			const root = makeRoot(makeFolder("project", projectDir));
+			const provider = new QuartoExtensionTreeDataProvider(
+				[root],
+				new SchemaCache(),
+				new SnippetCache(),
+				createVisibility(),
+			);
+			await waitForInitialRefresh(provider);
+			const extensionDir = path.join(projectDir, "_extensions", "acme", "demo");
+			fs.mkdirSync(extensionDir, { recursive: true });
+			fs.writeFileSync(path.join(extensionDir, "_extension.yml"), "title: Demo\nversion: 1.0.0\n");
+
+			const seen = new Promise<string[]>((resolve) => {
+				const listener = provider.onDidChangeTreeData(() => {
+					listener.dispose();
+					resolve(provider.getInstalledExtensions(root.fsPath));
+				});
+			});
+			provider.forceRefresh();
+
+			assert.deepStrictEqual(await seen, ["acme/demo"]);
+			provider.dispose();
+		} finally {
+			fs.rmSync(projectDir, { recursive: true, force: true });
+		}
+	});
+
 	suite("Update check", () => {
 		let restoreBoundary: (() => void) | undefined;
 		const originalExecuteCommand = vscode.commands.executeCommand;
@@ -550,6 +583,81 @@ suite("Extension Tree Data Provider Test Suite", () => {
 
 			assert.strictEqual(total, 0);
 			assert.strictEqual(view.message, undefined);
+		});
+
+		/**
+		 * Runs one check alone, then one check that `during` overlaps with more checks, and returns
+		 * the requests of each part. `during` gets a function that asks for one more check.
+		 */
+		async function overlappingChecks(
+			during: (provider: QuartoExtensionTreeDataProvider, ask: () => void) => void,
+		): Promise<{
+			alone: number;
+			overlapping: number;
+		}> {
+			restoreBoundary = stubUpdateBoundary({
+				token: "test-token",
+				repositories: { "acme/registry-demo": { githubTags: ["v1.3.0"] } },
+			});
+			const provider = new QuartoExtensionTreeDataProvider(
+				[makeRoot(makeFolder("treeCommands", TREE_COMMANDS_ROOT))],
+				new SchemaCache(),
+				new SnippetCache(),
+				createVisibility(),
+			);
+			await waitForInitialRefresh(provider);
+			const context = {} as vscode.ExtensionContext;
+			const stubbedFetch = globalThis.fetch;
+			let requests = 0;
+			globalThis.fetch = (async (...args: Parameters<typeof fetch>) => {
+				requests++;
+				return stubbedFetch(...args);
+			}) as typeof fetch;
+			await provider.checkUpdate(context);
+			const alone = requests;
+			requests = 0;
+
+			const checks = [provider.checkUpdate(context)];
+			during(provider, () => checks.push(provider.checkUpdate(context)));
+			await Promise.all(checks);
+
+			assert.ok(alone > 0);
+			return { alone, overlapping: requests };
+		}
+
+		test("checks asked together with the same extensions share one check", async () => {
+			const { alone, overlapping } = await overlappingChecks((_provider, ask) => ask());
+
+			assert.strictEqual(overlapping, alone);
+		});
+
+		function install(provider: QuartoExtensionTreeDataProvider, version: string): void {
+			const cache = (provider as unknown as { cache: Record<string, FolderCache> }).cache[TREE_COMMANDS_ROOT];
+			const [id, extension] = Object.entries(cache.extensions)[0];
+			cache.extensions = {
+				...cache.extensions,
+				[id]: { ...extension, manifest: { ...extension.manifest, version } },
+			};
+		}
+
+		test("a check asked after an install, while another runs, starts a new check after it", async () => {
+			const { alone, overlapping } = await overlappingChecks((provider, ask) => {
+				install(provider, "9.9.9");
+				ask();
+			});
+
+			assert.strictEqual(overlapping, 2 * alone);
+		});
+
+		test("checks asked after several installs, while another runs, share one new check", async () => {
+			const { alone, overlapping } = await overlappingChecks((provider, ask) => {
+				for (const version of ["7.0.0", "8.0.0", "9.0.0"]) {
+					install(provider, version);
+					ask();
+				}
+			});
+
+			assert.strictEqual(overlapping, 2 * alone);
 		});
 
 		test("the crossSource setting is gone", () => {

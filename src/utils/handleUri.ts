@@ -77,9 +77,11 @@ async function handleUriAction(
 ): Promise<InstallStatus | UseStatus | undefined> {
 	const repo = new URLSearchParams(uri.query).get("repo");
 	if (!repo || !isValidGitHubReference(repo) || !isGitHubSource(repo)) {
-		if (repo) {
-			logMessage(`Invalid repo format in URI: ${repo}.`, "warn");
-		}
+		const message = repo
+			? `The link names an invalid repository: "${repo}". Use owner/repo.`
+			: "The link names no repository. Use ?repo=owner/repo.";
+		logMessage(message, "warn");
+		void showMessageWithLogs(message, "error");
 		return;
 	}
 	const workspaceFolder = await selectWorkspaceFolder();
@@ -156,7 +158,7 @@ export async function handleUriInstall(uri: vscode.Uri, context: vscode.Extensio
 		progressMessage: (repo) => `Installing Quarto extension from ${repo} ...`,
 		failureMessage: (repo) => `Failed to install extension from ${repo}.`,
 		executor: (repo, workspaceFolder, auth, token) =>
-			installQuartoExtension(repo, workspaceFolder, { auth, cancellationToken: token }),
+			installQuartoExtension(repo, workspaceFolder, { auth, cancellationToken: token, context }),
 	});
 }
 
@@ -184,6 +186,7 @@ export async function handleUriUse(uri: vscode.Uri, context: vscode.ExtensionCon
 				selectTargetSubdir,
 				auth,
 				cancellationToken: token,
+				context,
 			});
 		},
 	});

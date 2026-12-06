@@ -27,6 +27,7 @@ import { getAuthConfig } from "../utils/auth";
 import { applyProjectPolicies } from "../utils/projectConfig";
 import { getQuartoVersionInfo, type QuartoVersionInfo } from "../services/quartoVersion";
 import { validateQuartoRequirement } from "../utils/versionValidation";
+import { coalesceRuns } from "../utils/coalesceRuns";
 import { buildProjectTree, type ProjectTreeNode } from "./projectTreeBuilder";
 import {
 	WorkspaceFolderTreeItem,
@@ -86,11 +87,12 @@ export class QuartoExtensionTreeDataProvider implements vscode.TreeDataProvider<
 	// Memoised hierarchical project tree, invalidated when projectRoots changes
 	private projectTreeCache: ProjectTreeNode[] | null = null;
 
-	// Guard against concurrent refresh operations
-	private pendingRefresh: Promise<void> | null = null;
+	// The update check in flight, with the installed extensions it started from
+	private pendingCheck: { extensions: string; result: Promise<number> } | null = null;
 
-	// Guard against concurrent update-check operations
-	private pendingCheck: Promise<number> | null = null;
+	// The one check that waits for the check in flight
+	private queuedCheck: Promise<number> | null = null;
+
 	private lastCheck: { projectDirs: string[]; result: UpdateCheckResult } | undefined;
 
 	private readonly visibilityListener: vscode.Disposable;
@@ -110,7 +112,7 @@ export class QuartoExtensionTreeDataProvider implements vscode.TreeDataProvider<
 			this.projectTreeCache = null;
 			this._onDidChangeTreeData.fire();
 		});
-		this.refreshAllExtensionsData();
+		void this.reloadExtensions();
 	}
 
 	/**
@@ -523,8 +525,7 @@ export class QuartoExtensionTreeDataProvider implements vscode.TreeDataProvider<
 	 * Refreshes the tree data with a debounce.
 	 */
 	refresh = debounce((): void => {
-		this.refreshAllExtensionsData();
-		this._onDidChangeTreeData.fire();
+		void this.reloadExtensions().then(() => this._onDidChangeTreeData.fire());
 	}, 300); // Debounce refresh calls with a 300ms delay
 
 	/**
@@ -540,71 +541,65 @@ export class QuartoExtensionTreeDataProvider implements vscode.TreeDataProvider<
 	 * Ensures proper order: check for updates first, then refresh display.
 	 */
 	refreshAfterAction(context: vscode.ExtensionContext, view?: vscode.TreeView<TreeItemType>): void {
-		this.refreshAllExtensionsDataAsync()
-			.then(async () => {
-				try {
-					await this.checkUpdate(context, view);
-				} catch (error) {
-					logMessage(`Failed to check for updates: ${getErrorMessage(error)}.`, "error");
-				}
-				this._onDidChangeTreeData.fire();
-			})
-			.catch((error) => {
-				logMessage(`Failed to refresh extensions data: ${getErrorMessage(error)}.`, "error");
-			});
-	}
-
-	private refreshAllExtensionsData(): void {
-		// Synchronous initialization - starts async refresh in background
-		this.refreshAllExtensionsDataAsync().catch((error) => {
-			logMessage(`Failed to refresh extensions data: ${getErrorMessage(error)}.`, "error");
+		void this.reloadExtensions().then(async (loaded) => {
+			if (!loaded) {
+				return;
+			}
+			try {
+				await this.checkUpdate(context, view);
+			} catch (error) {
+				logMessage(`Failed to check for updates: ${getErrorMessage(error)}.`, "error");
+			}
+			this._onDidChangeTreeData.fire();
 		});
 	}
 
-	private async refreshAllExtensionsDataAsync(): Promise<void> {
-		// If a refresh is already in progress, wait for it instead of starting another
-		if (this.pendingRefresh) {
-			return this.pendingRefresh;
-		}
+	/**
+	 * Reloads the installed extensions and logs a failure.
+	 *
+	 * @returns Whether the reload succeeded.
+	 */
+	private reloadExtensions(): Promise<boolean> {
+		return this.refreshAllExtensionsDataAsync().then(
+			() => true,
+			(error) => {
+				logMessage(`Failed to refresh extensions data: ${getErrorMessage(error)}.`, "error");
+				return false;
+			},
+		);
+	}
 
-		const doRefresh = async (): Promise<void> => {
-			const newCache: Record<string, FolderCache> = {};
-			const quartoInfo = await getQuartoVersionInfo();
+	private readonly refreshAllExtensionsDataAsync = coalesceRuns(async (): Promise<void> => {
+		const newCache: Record<string, FolderCache> = {};
+		const quartoInfo = await getQuartoVersionInfo();
 
-			for (const root of this.projectRoots) {
-				const projectPath = root.fsPath;
-				const extensions = await getInstalledExtensionsRecord(projectPath);
+		for (const root of this.projectRoots) {
+			const projectPath = root.fsPath;
+			const extensions = await getInstalledExtensionsRecord(projectPath);
 
-				const parseErrors = new Set<string>();
-				const compatibility: Record<string, ExtensionCompatibility> = {};
-				for (const [extId, ext] of Object.entries(extensions)) {
-					const manifest = ext.manifest;
-					compatibility[extId] = this.evaluateCompatibility(manifest.quartoRequired, quartoInfo);
-					// Mark as parse error if essential fields are missing
-					if (!manifest.title && !manifest.version && !manifest.contributes) {
-						parseErrors.add(extId);
-					}
+			const parseErrors = new Set<string>();
+			const compatibility: Record<string, ExtensionCompatibility> = {};
+			for (const [extId, ext] of Object.entries(extensions)) {
+				const manifest = ext.manifest;
+				compatibility[extId] = this.evaluateCompatibility(manifest.quartoRequired, quartoInfo);
+				// Mark as parse error if essential fields are missing
+				if (!manifest.title && !manifest.version && !manifest.contributes) {
+					parseErrors.add(extId);
 				}
-
-				newCache[projectPath] = {
-					extensions,
-					updates: this.cache[projectPath]?.updates ?? {},
-					updateCheckFailures: this.cache[projectPath]?.updateCheckFailures ?? new Set(),
-					parseErrors,
-					compatibility,
-				};
 			}
 
-			this.cache = newCache;
-			this._onDidChangeCounts.fire();
-		};
+			newCache[projectPath] = {
+				extensions,
+				updates: this.cache[projectPath]?.updates ?? {},
+				updateCheckFailures: this.cache[projectPath]?.updateCheckFailures ?? new Set(),
+				parseErrors,
+				compatibility,
+			};
+		}
 
-		this.pendingRefresh = doRefresh().finally(() => {
-			this.pendingRefresh = null;
-		});
-
-		return this.pendingRefresh;
-	}
+		this.cache = newCache;
+		this._onDidChangeCounts.fire();
+	});
 
 	/**
 	 * Gets the paths of the shown Quarto project roots whose extensions can be updated.
@@ -651,83 +646,128 @@ export class QuartoExtensionTreeDataProvider implements vscode.TreeDataProvider<
 	 * @param silent - Whether to show update messages.
 	 * @returns The number of updates available.
 	 */
-	async checkUpdate(
+	checkUpdate(context: vscode.ExtensionContext, view?: vscode.TreeView<TreeItemType>, silent = true): Promise<number> {
+		// A check in flight that started with the same extensions answers this call too, so
+		// overlapping triggers run one GitHub check. A call after the extensions changed waits
+		// for one trailing check, which all such calls share and which reads the extensions
+		// when it starts, so an Update All loop ends with a single new check.
+		const extensions = this.installedExtensionsKey();
+		const inFlight = this.pendingCheck;
+		if (inFlight?.extensions === extensions) {
+			return inFlight.result;
+		}
+		if (this.queuedCheck) {
+			return this.queuedCheck;
+		}
+		if (!inFlight) {
+			return this.startUpdateCheck(extensions, context, view, silent);
+		}
+		const queued = inFlight.result
+			.catch(() => undefined)
+			.then(() => {
+				this.queuedCheck = null;
+				const current = this.installedExtensionsKey();
+				return current === inFlight.extensions
+					? inFlight.result
+					: this.startUpdateCheck(current, context, view, silent);
+			});
+		this.queuedCheck = queued;
+		return queued;
+	}
+
+	private startUpdateCheck(
+		extensions: string,
 		context: vscode.ExtensionContext,
-		view?: vscode.TreeView<TreeItemType>,
-		silent = true,
+		view: vscode.TreeView<TreeItemType> | undefined,
+		silent: boolean,
 	): Promise<number> {
-		// If a check is already in progress, wait for it instead of starting another
-		if (this.pendingCheck) {
-			return this.pendingCheck;
+		const result = this.runUpdateCheck(context, view, silent).finally(() => {
+			if (this.pendingCheck?.result === result) {
+				this.pendingCheck = null;
+			}
+		});
+		this.pendingCheck = { extensions, result };
+		return result;
+	}
+
+	/**
+	 * Names each installed extension of the updatable projects with its version.
+	 */
+	private installedExtensionsKey(): string {
+		return this.updatableRoots()
+			.flatMap((root) =>
+				Object.entries(this.cache[root.fsPath]?.extensions ?? {}).map(
+					([id, extension]) => `${root.fsPath}\0${id}@${extension.manifest.version}`,
+				),
+			)
+			.sort()
+			.join("\n");
+	}
+
+	private async runUpdateCheck(
+		context: vscode.ExtensionContext,
+		view: vscode.TreeView<TreeItemType> | undefined,
+		silent: boolean,
+	): Promise<number> {
+		const auth = await getAuthConfig(context);
+		const projectDirs = this.updatableRoots()
+			.map((root) => root.fsPath)
+			.filter((dir) => this.cache[dir]);
+
+		let result: UpdateCheckResult | undefined;
+		try {
+			result = await checkForUpdates({
+				projectDirs,
+				registryUrl: getRegistryUrl(),
+				cacheTtl: getCacheTTL(),
+				auth,
+				timeout: REGISTRY_FETCH_TIMEOUT_MS,
+			});
+		} catch (error) {
+			logMessage(`Failed to check for updates: ${getErrorMessage(error)}.`, "error");
 		}
 
-		const doCheck = async (): Promise<number> => {
-			const auth = await getAuthConfig(context);
-			const projectDirs = this.updatableRoots()
-				.map((root) => root.fsPath)
-				.filter((dir) => this.cache[dir]);
+		if (result?.fallbackReason) {
+			logMessage(
+				`GitHub refused the update check, so the registry was used: ${result.fallbackReason.message}.`,
+				"warn",
+			);
+		}
+		if (result) {
+			logUncheckedFailures(result);
+		}
 
-			let result: UpdateCheckResult | undefined;
-			try {
-				result = await checkForUpdates({
-					projectDirs,
-					registryUrl: getRegistryUrl(),
-					cacheTtl: getCacheTTL(),
-					auth,
-					timeout: REGISTRY_FETCH_TIMEOUT_MS,
-				});
-			} catch (error) {
-				logMessage(`Failed to check for updates: ${getErrorMessage(error)}.`, "error");
-			}
+		let state: UpdateCheckState;
+		if (!result) {
+			state = "failed";
+		} else if (result.checkFailure) {
+			// The updates of a failed check can be partial, so the previous state stays.
+			logMessage(`Failed to check for updates: ${result.checkFailure.message}.`, "error");
+			state = "failed";
+		} else {
+			this.lastCheck = { projectDirs, result };
+			this.storeUpdates(projectDirs, result);
+			state = result.checkedOn === "registry" && auth.githubToken ? "registrySignedIn" : result.checkedOn;
+		}
+		this._onDidChangeCounts.fire();
 
-			if (result?.fallbackReason) {
-				logMessage(
-					`GitHub refused the update check, so the registry was used: ${result.fallbackReason.message}.`,
-					"warn",
-				);
-			}
-			if (result) {
-				logUncheckedFailures(result);
-			}
+		const updatesAvailable = this.visibleUpdates();
+		const totalUpdates = updatesAvailable.length;
 
-			let state: UpdateCheckState;
-			if (!result) {
-				state = "failed";
-			} else if (result.checkFailure) {
-				// The updates of a failed check can be partial, so the previous state stays.
-				logMessage(`Failed to check for updates: ${result.checkFailure.message}.`, "error");
-				state = "failed";
-			} else {
-				this.lastCheck = { projectDirs, result };
-				this.storeUpdates(projectDirs, result);
-				state = result.checkedOn === "registry" && auth.githubToken ? "registrySignedIn" : result.checkedOn;
-			}
-			this._onDidChangeCounts.fire();
+		if (updatesAvailable.length > 0 && !silent) {
+			const message = `Updates available for the following extensions: ${updatesAvailable.join(", ")}.`;
+			logMessage(message, "info");
+		}
 
-			const updatesAvailable = this.visibleUpdates();
-			const totalUpdates = updatesAvailable.length;
+		const hasExtensions = projectDirs.some((dir) => Object.keys(this.cache[dir]?.extensions ?? {}).length > 0);
+		await vscode.commands.executeCommand("setContext", UPDATE_CHECK_CONTEXT_KEY, hasExtensions ? state : undefined);
 
-			if (updatesAvailable.length > 0 && !silent) {
-				const message = `Updates available for the following extensions: ${updatesAvailable.join(", ")}.`;
-				logMessage(message, "info");
-			}
+		if (view) {
+			this.updateCheckMessage = hasExtensions ? UPDATE_CHECK_MESSAGES[state] : undefined;
+			this.updateViewState(view);
+		}
 
-			const hasExtensions = projectDirs.some((dir) => Object.keys(this.cache[dir]?.extensions ?? {}).length > 0);
-			await vscode.commands.executeCommand("setContext", UPDATE_CHECK_CONTEXT_KEY, hasExtensions ? state : undefined);
-
-			if (view) {
-				this.updateCheckMessage = hasExtensions ? UPDATE_CHECK_MESSAGES[state] : undefined;
-				this.updateViewState(view);
-			}
-
-			return totalUpdates;
-		};
-
-		this.pendingCheck = doCheck().finally(() => {
-			this.pendingCheck = null;
-		});
-
-		return this.pendingCheck;
+		return totalUpdates;
 	}
 
 	/**

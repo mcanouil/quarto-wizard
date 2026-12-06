@@ -4,6 +4,7 @@ import * as fs from "fs";
 import * as path from "path";
 import * as os from "os";
 import {
+	installExtensionFromLocalCommand,
 	installQuartoExtensionCommand,
 	installQuartoExtensionFolderCommand,
 	useQuartoTemplateCommand,
@@ -21,6 +22,7 @@ import * as sourcePrompts from "../../utils/sourcePrompts";
 import { ExtensionQuickPickItem } from "../../ui/extensionsQuickPick";
 import * as logUtils from "../../utils/log";
 import * as constants from "../../constants";
+import * as workspaceUtils from "../../utils/workspace";
 
 /**
  * Mock extension context for testing
@@ -555,4 +557,40 @@ suite("Registry template loop", () => {
 			"The following extension was not used, try using it manually with `quarto use <extension>`: acme/one.",
 		]);
 	});
+});
+
+suite("Install from a local path", () => {
+	const stubs = new Stubs();
+	const context = {
+		secrets: { get: async () => undefined },
+		globalState: new FakeMemento(),
+	} as unknown as vscode.ExtensionContext;
+	const workspaceRoot = path.join(os.tmpdir(), "qw-local-install");
+
+	setup(() => {
+		stubs.replace(ask, "confirmTrustAuthors", async () => true);
+		stubs.replace(ask, "confirmInstall", async () => true);
+		stubs.replace(workspaceUtils, "selectWorkspaceFolder", async () => workspaceRoot);
+		stubs.replace(vscode.window, "showInformationMessage", async () => undefined);
+		stubs.replace(vscode.window, "showErrorMessage", async () => undefined);
+	});
+
+	teardown(() => {
+		stubs.restore();
+	});
+
+	for (const relative of [".dev/myext", ".cache/ext.zip"]) {
+		test(`a path inside a dot-folder installs from the local path: ${relative}`, async () => {
+			const sources: string[] = [];
+			stubs.replace(quarto, "installQuartoExtension", async (source: string): Promise<InstallStatus> => {
+				sources.push(source);
+				return { status: "failed" };
+			});
+
+			const resource = vscode.Uri.joinPath(vscode.Uri.file(workspaceRoot), ...relative.split("/"));
+			await installExtensionFromLocalCommand(context, resource);
+
+			assert.deepStrictEqual(sources, [resource.fsPath]);
+		});
+	}
 });

@@ -7,7 +7,7 @@ import { SchemaCache } from "@quarto-wizard/schema";
 import { SnippetCache } from "@quarto-wizard/snippets";
 import { writeSourceRecord, type InstallTarget, type InstallTrack } from "@quarto-wizard/core";
 import { registerInstallCommands } from "../../commands/installQuartoExtension";
-import type { QuartoProjectRoot } from "../../utils/quartoProjectDiscovery";
+import { EXTENSION_MANIFEST_GLOB, type QuartoProjectRoot } from "../../utils/quartoProjectDiscovery";
 import { ExtensionsInstalled } from "../../ui/extensionsInstalled";
 import { QuartoExtensionTreeDataProvider } from "../../ui/extensionTreeDataProvider";
 import { ExtensionTreeItem, WorkspaceFolderTreeItem, type FolderCache } from "../../ui/extensionTreeItems";
@@ -94,7 +94,7 @@ interface RemoveCall {
 
 interface ProviderInternals {
 	cache: Record<string, FolderCache>;
-	pendingRefresh: Promise<void> | null;
+	refreshAllExtensionsDataAsync: () => Promise<void>;
 }
 
 suite("Extensions Installed Commands Test Suite", () => {
@@ -256,7 +256,7 @@ suite("Extensions Installed Commands Test Suite", () => {
 		registerInstallCommands(createContext(), () => undefined);
 		const instance = new ExtensionsInstalled(createContext(), new SchemaCache(), new SnippetCache());
 		provider = (instance as unknown as { treeDataProvider: ProviderInternals }).treeDataProvider;
-		await provider.pendingRefresh;
+		await provider.refreshAllExtensionsDataAsync();
 
 		extensions = await getInstalledExtensionsRecord(FIXTURE_ROOT);
 		setRoots([makeRoot(makeFolder("treeCommands", FIXTURE_ROOT))]);
@@ -1242,10 +1242,39 @@ suite("Extensions Installed Commands Test Suite", () => {
 		assert.ok(messages[0].includes("The update check failed."), messages[0]);
 	});
 
-	test("remove passes the extension id and workspace folder", async () => {
+	function answerWarnings(answer: string | undefined): void {
+		vscode.window.showWarningMessage = (async (message: string, ...rest: unknown[]) => {
+			messages.push(message);
+			warningActions.push(rest.filter((item): item is string => typeof item === "string"));
+			return answer;
+		}) as unknown as typeof vscode.window.showWarningMessage;
+	}
+
+	test("remove asks for confirmation, then passes the extension id and workspace folder", async () => {
+		answerWarnings("Remove");
+
 		await runCommand("remove", createItem("acme/github-demo"));
 
+		assert.deepStrictEqual(messages[0], 'Remove extension "acme/github-demo"? This cannot be undone.');
+		assert.deepStrictEqual(warningActions, [["Remove"]]);
 		assert.deepStrictEqual(removeCalls, [{ extension: "acme/github-demo", workspaceFolder: FIXTURE_ROOT }]);
+	});
+
+	test("remove multiple without a project folder says so and removes nothing", async () => {
+		await runCommand("removeMultiple");
+
+		assert.deepStrictEqual(errors, [
+			"Remove Multiple Extensions needs a project folder. Run it from the Extensions Installed view.",
+		]);
+		assert.deepStrictEqual(removeCalls, []);
+	});
+
+	test("remove does nothing when the confirmation is dismissed", async () => {
+		answerWarnings(undefined);
+
+		await runCommand("remove", createItem("acme/github-demo"));
+
+		assert.deepStrictEqual(removeCalls, []);
 	});
 
 	async function installFromLocalSource(target: unknown): Promise<string> {
@@ -1341,6 +1370,49 @@ suite("Extensions Installed Commands Test Suite", () => {
 			assert.ok(!requests.some((url) => url.includes("/acme/registry-demo")), requests.join("\n"));
 		} finally {
 			fs.rmSync(visiblePath, { recursive: true, force: true });
+		}
+	});
+
+	test("an extension added outside the extension reloads the view without an update check", async () => {
+		const createHandlers = new Map<string, (uri: vscode.Uri) => void>();
+		const originalCreateWatcher = vscode.workspace.createFileSystemWatcher;
+		vscode.workspace.createFileSystemWatcher = ((glob: string) => ({
+			onDidCreate: (handler: (uri: vscode.Uri) => void) => {
+				createHandlers.set(glob, handler);
+				return new vscode.Disposable(() => undefined);
+			},
+			onDidChange: () => new vscode.Disposable(() => undefined),
+			onDidDelete: () => new vscode.Disposable(() => undefined),
+			dispose: () => undefined,
+		})) as unknown as typeof vscode.workspace.createFileSystemWatcher;
+		let updateChecks = 0;
+		QuartoExtensionTreeDataProvider.prototype.refreshAfterAction = () => {
+			updateChecks++;
+		};
+		try {
+			// The instance of the setup owns the command ids, so it goes first.
+			for (const subscription of subscriptions.splice(0)) {
+				subscription.dispose();
+			}
+			const instance = new ExtensionsInstalled(createContext(), new SchemaCache(), new SnippetCache());
+			const tree = (instance as unknown as { treeDataProvider: QuartoExtensionTreeDataProvider }).treeDataProvider;
+			let treeEvents = 0;
+			subscriptions.push(tree.onDidChangeTreeData(() => treeEvents++));
+			const onManifestCreated = createHandlers.get(EXTENSION_MANIFEST_GLOB);
+			assert.ok(onManifestCreated, "no watcher for extension manifests");
+			// Let the discovery of the constructor settle before the event.
+			await new Promise((resolve) => setTimeout(resolve, 1000));
+			updateChecks = 0;
+			treeEvents = 0;
+
+			onManifestCreated(vscode.Uri.file(path.join(FIXTURE_ROOT, "_extensions", "acme", "new", "_extension.yml")));
+			await new Promise((resolve) => setTimeout(resolve, 1000));
+
+			assert.ok(treeEvents > 0, "the view was not reloaded");
+			assert.strictEqual(updateChecks, 0);
+		} finally {
+			vscode.workspace.createFileSystemWatcher = originalCreateWatcher;
+			QuartoExtensionTreeDataProvider.prototype.refreshAfterAction = () => undefined;
 		}
 	});
 

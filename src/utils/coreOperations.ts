@@ -34,7 +34,7 @@ import {
 } from "@quarto-wizard/core";
 import { logMessage } from "./log";
 import { withAbortSignal } from "./cancellation";
-import { handleAuthError, GITHUB_SCOPES, type HandleAuthErrorOptions } from "./auth";
+import { handleAuthError, GITHUB_SCOPES, type GitHubAuth, type HandleAuthErrorOptions } from "./auth";
 import { formatExtensionId, resolveLocalSourcePath } from "./extensions";
 import { getQuartoVersionInfo } from "../services/quartoVersion";
 import { validateQuartoRequirement } from "./versionValidation";
@@ -72,7 +72,7 @@ export type UseStatus = { status: "used"; result: UseResult } | { status: "cance
  * Optional parameters for {@link installQuartoExtension}.
  */
 export interface InstallOptions {
-	auth?: AuthConfig;
+	auth?: GitHubAuth;
 	sourceDisplay?: string;
 	skipOverwritePrompt?: boolean;
 	cancellationToken?: vscode.CancellationToken;
@@ -112,7 +112,7 @@ export interface InstallOptions {
 export interface UseOptions {
 	selectFiles?: FileSelectionCallback;
 	selectTargetSubdir?: SelectTargetSubdirCallback;
-	auth?: AuthConfig;
+	auth?: GitHubAuth;
 	sourceDisplay?: string;
 	cancellationToken?: vscode.CancellationToken;
 	sourceType?: SourceType;
@@ -133,9 +133,13 @@ export interface UseOptions {
  * Optional parameters for {@link useQuartoBrand}.
  */
 export interface BrandOptions {
-	auth?: AuthConfig;
+	auth?: GitHubAuth;
 	sourceDisplay?: string;
 	cancellationToken?: vscode.CancellationToken;
+	/**
+	 * Extension context used to persist the session opt-in flag when the user signs in after a refused download.
+	 */
+	context?: vscode.ExtensionContext;
 }
 
 /**
@@ -212,42 +216,40 @@ async function retryWithFreshAuth<T>(
 }
 
 /**
- * Parses source, runs the operation, and retries with fresh auth on failure.
+ * Parses source, runs the operation with an abort signal that follows the cancellation token,
+ * and retries with fresh auth on failure.
  */
 async function runWithParsedSourceAndAuthRetry<T>(
 	sourceInput: string | ParsedInstallSource,
-	initialAuth: AuthConfig | undefined,
+	initialAuth: GitHubAuth | undefined,
 	prefix: string,
 	cancellationToken: vscode.CancellationToken | undefined,
-	run: (source: ParsedInstallSource, authConfig?: AuthConfig) => Promise<T>,
+	run: (source: ParsedInstallSource, signal: AbortSignal, authConfig?: AuthConfig) => Promise<T>,
 	fallbackValue: T,
 	cancelledValue: T,
-	retryFlags: Omit<HandleAuthErrorOptions, "hadAuth"> = {},
+	retryFlags: HandleAuthErrorOptions = {},
 ): Promise<T> {
 	const parse = () => (typeof sourceInput === "string" ? parseInstallSource(sourceInput) : sourceInput);
-	try {
-		const source = parse();
-		return await run(source, initialAuth);
-	} catch (error) {
-		if (isCancellationError(error)) {
-			logMessage(`${prefix} Operation cancelled by the user.`, "info");
-			return cancelledValue;
+	return withAbortSignal(cancellationToken, async (signal) => {
+		try {
+			return await run(parse(), signal, initialAuth);
+		} catch (error) {
+			if (isCancellationError(error)) {
+				logMessage(`${prefix} Operation cancelled by the user.`, "info");
+				return cancelledValue;
+			}
+			logMessage(`${prefix} Error: ${getErrorMessage(error)}.`, "error");
+			return retryWithFreshAuth(
+				prefix,
+				error,
+				{ ...retryFlags, auth: initialAuth },
+				cancellationToken,
+				async (freshAuth) => run(parse(), signal, freshAuth),
+				fallbackValue,
+				cancelledValue,
+			);
 		}
-		logMessage(`${prefix} Error: ${getErrorMessage(error)}.`, "error");
-		const flags: HandleAuthErrorOptions = {
-			...retryFlags,
-			hadAuth: Boolean(initialAuth?.githubToken),
-		};
-		return retryWithFreshAuth(
-			prefix,
-			error,
-			flags,
-			cancellationToken,
-			async (freshAuth) => run(parse(), freshAuth),
-			fallbackValue,
-			cancelledValue,
-		);
-	}
+	});
 }
 
 /**
@@ -537,20 +539,15 @@ export async function installQuartoExtension(
 			: { status: "installed", id, version, replacedUntracked: result.replacedUntracked === true, ...additional };
 	};
 
-	return withAbortSignal(cancellationToken, (signal) =>
-		runWithParsedSourceAndAuthRetry<InstallStatus>(
-			resolvedSource,
-			auth,
-			prefix,
-			cancellationToken,
-			(source, authConfig) => doInstall(source, signal, authConfig),
-			{ status: "failed" },
-			{ status: "cancelled" },
-			{
-				context,
-				offerSessionOnNotFound,
-			},
-		),
+	return runWithParsedSourceAndAuthRetry<InstallStatus>(
+		resolvedSource,
+		auth,
+		prefix,
+		cancellationToken,
+		doInstall,
+		{ status: "failed" },
+		{ status: "cancelled" },
+		{ context, offerSessionOnNotFound },
 	);
 }
 
@@ -719,8 +716,13 @@ export async function useQuartoExtension(
 		return { status: "failed" };
 	}
 
-	const doUse = async (source: ParsedInstallSource, authConfig?: AuthConfig): Promise<UseStatus> => {
+	const doUse = async (
+		source: ParsedInstallSource,
+		signal: AbortSignal,
+		authConfig?: AuthConfig,
+	): Promise<UseStatus> => {
 		const result = await use(source, {
+			signal,
 			projectDir: workspaceFolder,
 			selectFiles: selectFiles ? wrapWithCancellation(selectFiles, cancellationToken, null) : undefined,
 			selectTargetSubdir: selectTargetSubdir
@@ -794,7 +796,7 @@ export async function useQuartoBrand(
 	workspaceFolder: string,
 	options: BrandOptions = {},
 ): Promise<UseBrandResult | null> {
-	const { auth, sourceDisplay, cancellationToken } = options;
+	const { auth, sourceDisplay, cancellationToken, context } = options;
 	const prefix = `[${sourceDisplay ?? source}]`;
 	logMessage(`${prefix} Applying brand ...`, "info");
 
@@ -863,41 +865,30 @@ export async function useQuartoBrand(
 		}
 	}
 
-	const doBrand = async (authConfig?: AuthConfig): Promise<UseBrandResult | null> => {
+	const doBrand = async (signal: AbortSignal, authConfig?: AuthConfig): Promise<UseBrandResult> => {
+		const result = await useBrand(source, { ...brandOptions, auth: authConfig, signal });
+		logBrandResult(result);
+		return result;
+	};
+
+	return withAbortSignal(cancellationToken, async (signal) => {
 		try {
-			const result = await useBrand(source, { ...brandOptions, auth: authConfig });
-			logBrandResult(result);
-			return result;
+			return await doBrand(signal, auth);
 		} catch (error) {
 			if (isCancellationError(error)) {
 				logMessage(`${prefix} ${error.message}`, "info");
 				return null;
 			}
-			throw error;
+			logMessage(`${prefix} Error: ${getErrorMessage(error)}.`, "error");
+			return retryWithFreshAuth(
+				prefix,
+				error,
+				{ context, auth },
+				cancellationToken,
+				(freshAuth) => doBrand(signal, freshAuth),
+				null,
+				null,
+			);
 		}
-	};
-
-	try {
-		if (cancellationToken?.isCancellationRequested) {
-			logMessage(`${prefix} Operation cancelled by the user.`, "info");
-			return null;
-		}
-
-		return await doBrand(auth);
-	} catch (error) {
-		if (isCancellationError(error)) {
-			logMessage(`${prefix} ${error.message}`, "info");
-			return null;
-		}
-		logMessage(`${prefix} Error: ${getErrorMessage(error)}.`, "error");
-		return retryWithFreshAuth(
-			prefix,
-			error,
-			{ hadAuth: Boolean(auth?.githubToken) },
-			cancellationToken,
-			(freshAuth) => doBrand(freshAuth),
-			null,
-			null,
-		);
-	}
+	});
 }

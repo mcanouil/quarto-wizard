@@ -647,6 +647,22 @@
 				{
 					"command": "quartoWizard.extensionsInstalled.hideProject",
 					"when": "false"
+				},
+				{
+					"command": "quartoWizard.extensionsInstalled.removeMultiple",
+					"when": "false"
+				},
+				{
+					"command": "quartoWizard.extensionsInstalled.updateAll",
+					"when": "workspaceFolderCount > 0"
+				},
+				{
+					"command": "quartoWizard.detectedProjects.select",
+					"when": "workspaceFolderCount > 0"
+				},
+				{
+					"command": "quartoWizard.detectedProjects.saveToSettings",
+					"when": "workspaceFolderCount > 0"
 				}
 			]
 		},

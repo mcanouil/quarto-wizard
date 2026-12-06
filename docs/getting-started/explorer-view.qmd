@@ -233,6 +233,7 @@ For each installed extension, you can:
   A pinned extension asks which one.
   See [Update Source](installing-extensions.qmd#update-source).
 - **Remove**: Delete the extension from the `_extensions` directory.
+  A dialog asks you to confirm first, because the removal cannot be undone.
 - **Open Source**: View the extension's GitHub repository (if source is available).
 - **Reveal in Explorer View**: Open the extension folder in the file explorer.
 

@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import type { QuartoProjectRoot } from "./quartoProjectDiscovery";
 import { ensureProjectRoots } from "./projectRootsRegistry";
+import { logMessage, showMessageWithLogs } from "./log";
 
 /**
  * Quick pick item used when prompting the user to choose between detected Quarto project roots.
@@ -18,11 +19,14 @@ interface ProjectRootQuickPickItem extends vscode.QuickPickItem {
  * The registry keeps the snapshot current, so a command does not start a scan of its own.
  *
  * @returns The selected project root path, or `undefined` if no workspace folder is open or the
- *          user dismissed the picker.
+ *          user dismissed the picker. With no workspace folder open, it also shows an error.
  */
 export async function selectWorkspaceFolder(): Promise<string | undefined> {
 	const workspaceFolders = vscode.workspace.workspaceFolders;
 	if (!workspaceFolders || workspaceFolders.length === 0) {
+		const message = "Open a folder or a workspace to use Quarto Wizard.";
+		logMessage(message, "warn");
+		void showMessageWithLogs(message, "error");
 		return undefined;
 	}
 

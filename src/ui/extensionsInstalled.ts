@@ -44,6 +44,7 @@ import {
 	refreshProjectRoots as rediscoverProjectRoots,
 } from "../utils/projectRootsRegistry";
 import { debounce } from "../utils/debounce";
+import { openHttpUrl } from "../utils/openHttpUrl";
 import { applyProjectPolicies, clearProjectConfigCache } from "../utils/projectConfig";
 import { ProjectVisibility } from "../utils/projectVisibility";
 import { WorkspaceFolderTreeItem, ExtensionTreeItem, SnippetItemTreeItem } from "./extensionTreeItems";
@@ -313,11 +314,10 @@ export class ExtensionsInstalled {
 		const extensionWatcher = vscode.workspace.createFileSystemWatcher(EXTENSION_MANIFEST_GLOB);
 		const onExtensionManifestEvent = (rediscover: boolean) => (uri: vscode.Uri) => {
 			invalidateProviderCaches(resolveCacheKeyForUri(uri));
+			this.treeDataProvider.refresh();
 			if (rediscover) {
 				invalidateProjectRoots();
 				refreshProjectRoots();
-			} else {
-				this.treeDataProvider.refresh();
 			}
 		};
 		context.subscriptions.push(extensionWatcher.onDidCreate(onExtensionManifestEvent(true)));
@@ -398,24 +398,7 @@ export class ExtensionsInstalled {
 							});
 						}
 					} else {
-						try {
-							const uri = vscode.Uri.parse(item.sourceUrl);
-							const scheme = uri.scheme.toLowerCase();
-							if (scheme !== "http" && scheme !== "https") {
-								showMessageWithLogs(
-									`Failed to open source for "${item.label}". Only HTTP(S) URLs are supported.`,
-									"warning",
-								);
-								return;
-							}
-							const opened = await vscode.env.openExternal(uri);
-							if (!opened) {
-								showMessageWithLogs(`Failed to open source for "${item.label}".`, "error");
-							}
-						} catch (error) {
-							logMessage(`Failed to parse source URL for "${item.label}": ${getErrorMessage(error)}.`, "error");
-							showMessageWithLogs(`Failed to open source for "${item.label}".`, "error");
-						}
+						await openHttpUrl(item.sourceUrl, String(item.label));
 					}
 				},
 			),
@@ -643,6 +626,14 @@ export class ExtensionsInstalled {
 		 */
 		context.subscriptions.push(
 			vscode.commands.registerCommand("quartoWizard.extensionsInstalled.remove", async (item: ExtensionTreeItem) => {
+				const confirm = await vscode.window.showWarningMessage(
+					`Remove extension "${item.label}"? This cannot be undone.`,
+					{ modal: true },
+					"Remove",
+				);
+				if (confirm !== "Remove") {
+					return;
+				}
 				const success = await withProgressNotification(`Removing "${item.label}" ...`, async () => {
 					return removeQuartoExtension(item.label, item.workspaceFolder);
 				});
@@ -888,7 +879,14 @@ export class ExtensionsInstalled {
 		context.subscriptions.push(
 			vscode.commands.registerCommand(
 				"quartoWizard.extensionsInstalled.removeMultiple",
-				async (item: WorkspaceFolderTreeItem) => {
+				async (item?: WorkspaceFolderTreeItem) => {
+					if (!item) {
+						showMessageWithLogs(
+							"Remove Multiple Extensions needs a project folder. Run it from the Extensions Installed view.",
+							"error",
+						);
+						return;
+					}
 					const extensions = this.treeDataProvider.getInstalledExtensions(item.workspaceFolder);
 
 					if (extensions.length === 0) {

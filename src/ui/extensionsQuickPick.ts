@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import { ExtensionDetails } from "../utils/extensionDetails";
+import { openHttpUrl } from "../utils/openHttpUrl";
 
 /**
  * Normalise contributes values from plural to singular form.
@@ -343,9 +344,8 @@ export async function showExtensionQuickPick(
 
 	// Handle item button clicks (GitHub link)
 	quickPick.onDidTriggerItemButton((e) => {
-		const url = e.item.url;
-		if (url) {
-			void vscode.env.openExternal(vscode.Uri.parse(url));
+		if (e.item.url) {
+			void openHttpUrl(e.item.url, e.item.label);
 		}
 	});
 
