@@ -87,7 +87,6 @@ jobs:
           inputs+='|docs/assets/schema/'
           inputs+='|docs/reference/schema-specification\.qmd$'
           inputs+='|scripts/check-bundle\.mjs$'          # vsce package
-          inputs+='|scripts/process-api-docs\.mjs$|scripts/docs-config\.json$' # command groups
           inputs+='|package\.json$|package-lock\.json$'   # npm ci
           inputs+='|tsconfig\.json$'                      # test-compile
           inputs+='|webpack\.config\.js$'                 # webpack
