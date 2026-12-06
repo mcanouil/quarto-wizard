@@ -737,6 +737,25 @@ describe("use with a local archive source", () => {
 		expect(result.templateFiles).toContain("template.qmd");
 		expect(listExtractionDirs()).toEqual(before);
 	});
+
+	it("removes the temporary extraction directory when quarto-required is refused", async () => {
+		const contents = path.join(sourceDir, "contents");
+		const extDir = path.join(contents, "_extensions", "owner", "my-ext");
+		fs.mkdirSync(extDir, { recursive: true });
+		fs.writeFileSync(path.join(extDir, "_extension.yml"), "title: Test\nquarto-required: '>=99.0.0'\n");
+		fs.writeFileSync(path.join(contents, "template.qmd"), "---\ntitle: Template\n---");
+		const archivePath = path.join(sourceDir, "source.tar.gz");
+		await tar.create({ gzip: true, file: archivePath, cwd: sourceDir }, ["contents"]);
+		const before = listExtractionDirs();
+
+		const result = await use(
+			{ type: "local", path: archivePath },
+			{ projectDir, validateQuartoVersion: async () => false },
+		);
+
+		expect(result.cancelled).toBe(true);
+		expect(listExtractionDirs()).toEqual(before);
+	});
 });
 
 describe("use from a repository subdirectory", () => {

@@ -544,7 +544,8 @@ async function twoPhaseUse(source: InstallSource, options: UseOptions): Promise<
 				false,
 				options.confirmLocalEdits,
 			);
-			if (!(await confirmQuartoRequirements(extensionsToInstall, options.validateQuartoVersion))) {
+			const manifests = plans.map((plan) => plan.manifestResult.manifest);
+			if (!(await confirmQuartoRequirements(manifests, options.validateQuartoVersion))) {
 				return {
 					install: {
 						success: false,

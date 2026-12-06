@@ -81,6 +81,7 @@ For `update`, the first matching rule wins:
 
 A dry run with updates in one project and a failed check in another exits with `4`.
 An extension whose manifest cannot be read is listed as `unchecked`, and the run exits with `4`.
+An update that you refused because Quarto does not satisfy its `quarto-required` is listed in `skipped` and does not change the exit code.
 
 ## Runs Without a Terminal
 

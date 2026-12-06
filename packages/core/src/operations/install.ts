@@ -456,6 +456,8 @@ export async function install(source: InstallSource, options: InstallOptions): P
 	// Set only when the extraction directory is a temporary one this call created, so a
 	// local directory source is never mistaken for something safe to delete.
 	let temporaryDir: string | undefined;
+	// True once a result hands `temporaryDir` to the caller, which then removes it.
+	let handedOver = false;
 	let tagName: string | undefined;
 	let repoRoot: string | undefined;
 	let commitSha: string | undefined;
@@ -609,13 +611,15 @@ export async function install(source: InstallSource, options: InstallOptions): P
 
 		// In dry-run mode, return what would happen without making changes
 		if (dryRun) {
-			if (!(await confirmQuartoRequirements(selectedExtensions, options.validateQuartoVersion))) {
+			const manifests = selectedExtensions.flatMap((extension) => readManifest(extension.path)?.manifest ?? []);
+			if (!(await confirmQuartoRequirements(manifests, options.validateQuartoVersion))) {
 				return refusedForQuarto();
 			}
 			// Collect files that would be created
 			const wouldCreate = await collectExtensionFiles(extensionRoot);
 			const manifestPath = path.join(targetDir, manifestResult.filename);
 
+			handedOver = keepSourceDir;
 			return {
 				success: true,
 				extension: {
@@ -629,7 +633,7 @@ export async function install(source: InstallSource, options: InstallOptions): P
 				source: recordData.source,
 				recordData,
 				sourceRoot: keepSourceDir ? repoRoot : undefined,
-				temporaryDir: keepSourceDir ? temporaryDir : undefined,
+				temporaryDir: handedOver ? temporaryDir : undefined,
 				dryRun: true,
 				wouldCreate,
 				alreadyExists,
@@ -648,7 +652,7 @@ export async function install(source: InstallSource, options: InstallOptions): P
 		// Asked after the plan, so an extension that local edits refuse is never asked about.
 		if (
 			!(await confirmQuartoRequirements(
-				plans.map((plan) => plan.extension),
+				plans.map((plan) => plan.manifestResult.manifest),
 				options.validateQuartoVersion,
 			))
 		) {
@@ -675,10 +679,11 @@ export async function install(source: InstallSource, options: InstallOptions): P
 			}
 		}
 
+		handedOver = keepSourceDir;
 		return {
 			...primary,
 			sourceRoot: keepSourceDir ? repoRoot : undefined,
-			temporaryDir: keepSourceDir ? temporaryDir : undefined,
+			temporaryDir: handedOver ? temporaryDir : undefined,
 			additionalInstalls: additionalInstalls.length > 0 ? additionalInstalls : undefined,
 			additionalInstallFailures: additionalInstallFailures.length > 0 ? additionalInstallFailures : undefined,
 		};
@@ -690,9 +695,8 @@ export async function install(source: InstallSource, options: InstallOptions): P
 			await fs.promises.unlink(archivePath).catch(() => {});
 		}
 
-		// Only the temporary directory is ours to remove, and only when the caller is not
-		// going to keep reading from it.
-		if (temporaryDir && !keepSourceDir) {
+		// Only the temporary directory is ours to remove, and only when no result handed it to the caller.
+		if (temporaryDir && !handedOver) {
 			await cleanupExtraction(temporaryDir);
 		}
 	}
@@ -778,22 +782,21 @@ export async function selectExtensionsFromSource(
 }
 
 /**
- * Ask `validateQuartoVersion` about each extension whose manifest has `quarto-required`.
+ * Ask `validateQuartoVersion` about each manifest that has `quarto-required`.
  *
- * @param extensions - The extensions to install
+ * @param manifests - The manifests of the extensions to install
  * @param validateQuartoVersion - Callback that accepts or refuses one requirement; without it, every requirement passes
  * @returns False as soon as the callback refuses a requirement, true otherwise
  */
 export async function confirmQuartoRequirements(
-	extensions: readonly DiscoveredExtension[],
+	manifests: readonly ExtensionManifest[],
 	validateQuartoVersion?: ValidateQuartoVersionCallback,
 ): Promise<boolean> {
 	if (!validateQuartoVersion) {
 		return true;
 	}
-	for (const extension of extensions) {
-		const manifest = readManifest(extension.path)?.manifest;
-		if (manifest?.quartoRequired && !(await validateQuartoVersion(manifest.quartoRequired, manifest))) {
+	for (const manifest of manifests) {
+		if (manifest.quartoRequired && !(await validateQuartoVersion(manifest.quartoRequired, manifest))) {
 			return false;
 		}
 	}
