@@ -3298,6 +3298,30 @@ options:
 end)
 
 -- ============================================================================
+-- REQUIRED AND DEPRECATED
+-- ============================================================================
+
+test('a required field written and forwarded by replaceWith is not missing', function()
+  local loaded = load_schema([[
+options:
+  old:
+    type: string
+    required: true
+    deprecated:
+      replaceWith: new
+  new:
+    type: string
+]])
+  local valid, errors, warnings, merged = schema.validate({ old = 'x' }, loaded.options)
+  assert_valid(valid, errors, 'the author supplied the field')
+  assert_contains(warnings, 'Use "new" instead')
+  assert_eq(merged.new, 'x', 'the value is forwarded')
+  valid, errors = schema.validate({}, loaded.options)
+  assert_false(valid, 'an absent required field is still missing')
+  assert_contains(errors, 'old: is required but was not provided.')
+end)
+
+-- ============================================================================
 -- REPORT
 -- ============================================================================
 

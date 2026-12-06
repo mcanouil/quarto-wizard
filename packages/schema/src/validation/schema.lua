@@ -2712,7 +2712,10 @@ _validate_map = function(values, descriptors, base_path, context, options)
     -- An empty string is a value the author wrote. Only a missing key is
     -- absent, so `minLength`, `const` and `enum` can be tested against ''.
     _check_keyword_faults(spec, path, context)
-    if spec.required == true and not context.defaults_only and (value == nil or built) then
+    -- A cleared field was written by the author and forwarded by
+    -- `replaceWith`, so it is not missing.
+    if spec.required == true and not context.defaults_only and not entry.cleared
+      and (value == nil or built) then
       _report(context, 'error', path, 'required', 'is required but was not provided.')
     elseif value ~= nil and not built then
       _validate_value(value, spec, path, context)
