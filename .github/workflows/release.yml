@@ -81,10 +81,7 @@ jobs:
           require-app: true
 
       # The commit `verify` built, and not the tip of the branch. The checkout
-      # keeps no token, so the app token that the ruleset exempts never sits
-      # in the git configuration while other actions and npm run. The push
-      # below receives it as an input, which is what lets the bump reach
-      # `main` with no pull request.
+      # keeps no token: the push below receives the app token as an input.
       - name: Checkout the commit the checks passed
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -157,10 +154,7 @@ jobs:
 
       # `npm ci` and not `npm install`, so this job, the matrix that gated the
       # release and the job that packages it all resolve the same dependency
-      # tree. The bump below updates the versions in the lock file, which is
-      # the only change this job makes to it. No lifecycle script runs: the
-      # bump and the documentation build need none, and this job holds the
-      # app token.
+      # tree. No lifecycle script runs, because this job holds the app token.
       - name: Install dependencies
         if: ${{ steps.check_unreleased.outputs.UNRELEASED_FOUND == 'true' }}
         shell: bash
@@ -246,6 +240,7 @@ jobs:
       # Carried on so the release tag lands on the commit these artefacts were
       # built from.
       sha: ${{ steps.set-version.outputs.sha }}
+      vsce: ${{ steps.set-version.outputs.vsce }}
 
     steps:
       # The commit the bump made, or the commit the dispatch resolved when
@@ -279,6 +274,7 @@ jobs:
           # expression that chose it. The tag is meant to name the commit these
           # assets were built from, so take it from the build.
           echo "sha=$(git rev-parse HEAD)" >> "${GITHUB_OUTPUT}"
+          echo "vsce=$(jq -r '.packages["node_modules/@vscode/vsce"].version // empty' package-lock.json)" >> "${GITHUB_OUTPUT}"
 
       - name: Set changelog
         env:
@@ -633,6 +629,7 @@ jobs:
         env:
           VS_MARKETPLACE_TOKEN: ${{ secrets.VS_MARKETPLACE_TOKEN }}
           TYPE: ${{ github.event.inputs.type }}
+          VSCE_VERSION: ${{ needs.package.outputs.vsce }}
         shell: bash
         run: |
           # An empty version would ask the registry about the extension rather
@@ -643,19 +640,22 @@ jobs:
             exit 1
           fi
 
+          if [ -z "${VSCE_VERSION}" ]; then
+            echo "::error::The package job reported no @vscode/vsce version in the lock file."
+            exit 1
+          fi
+
           # This job has no checkout and no `node_modules`, so `npx` downloads
           # the package, which is what `--yes` is for. Naming it in full keeps
-          # the deprecated `vsce` package of the same name out of the call. The
-          # exact version is the `@vscode/vsce` of the lock file, so this job
-          # and the job that packaged the file run the same release, and the
-          # token never reaches a version fetched at run time. Move both
-          # together.
+          # the deprecated `vsce` package of the same name out of the call.
+          # The package job reads the exact version from the lock file, so
+          # this job publishes with the release that packaged the file.
           #
           # The lookup retries, as the Open VSX check does, so a busy or a
           # restarting registry does not end a release that had nothing wrong
           # with it. A failure that outlasts the attempts ends the step.
           for attempt in 1 2 3; do
-            if SHOWN=$(npx --yes @vscode/vsce@4.1.1 show mcanouil.quarto-wizard --json); then
+            if SHOWN=$(npx --yes "@vscode/vsce@${VSCE_VERSION}" show mcanouil.quarto-wizard --json); then
               break
             fi
             if [ "${attempt}" = 3 ]; then
@@ -695,7 +695,7 @@ jobs:
           if [ "${TYPE}" = "pre-release" ]; then
             PRERELEASE_FLAG="--pre-release"
           fi
-          npx --yes @vscode/vsce@4.1.1 publish ${PRERELEASE_FLAG} \
+          npx --yes "@vscode/vsce@${VSCE_VERSION}" publish ${PRERELEASE_FLAG} \
             --packagePath "quarto-wizard-${VERSION}.vsix" \
             --pat "${VS_MARKETPLACE_TOKEN}"
 
@@ -923,9 +923,10 @@ jobs:
           gh release edit "${VERSION}" --draft=false --latest="${LATEST}"
 
   # The documentation site reads the tag of the latest release, which the
-  # publish above has just created. It is also the one step of the release that repeats freely,
-  # and `deploy.yml` carries a `workflow_dispatch` for that, so a deployment
-  # that fails does not warrant holding the release in a draft.
+  # publish above has just created. It is also the one step of the release
+  # that repeats freely, and `deploy.yml` carries a `workflow_dispatch` for
+  # that, so a deployment that fails does not warrant holding the release in
+  # a draft.
   deploy:
     needs: publish-release
 

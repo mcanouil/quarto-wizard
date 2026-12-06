@@ -58,10 +58,6 @@ jobs:
         run: |
           set -euo pipefail
           LATEST_TAG=$(gh release view --repo "${GITHUB_REPOSITORY}" --json tagName --jq '.tagName')
-          if [ -z "${LATEST_TAG}" ]; then
-            echo "::error::No latest release found"
-            exit 1
-          fi
           echo "tag=${LATEST_TAG}" >> "${GITHUB_OUTPUT}"
           echo "Latest tag: ${LATEST_TAG}"
 

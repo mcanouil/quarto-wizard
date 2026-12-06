@@ -60,10 +60,8 @@ jobs:
       # `main` is the one that `--target` names later, so the tag, the assets
       # and the attestation all agree.
       #
-      # The checkout keeps no token, so the app token that the ruleset exempts
-      # never sits in the git configuration while other actions and npm run.
-      # The push below receives it as an input, which is what lets the bump
-      # reach `main` with no pull request.
+      # The checkout keeps no token: the push below receives the app token as
+      # an input.
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

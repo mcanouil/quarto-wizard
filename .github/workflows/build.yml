@@ -39,6 +39,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       code: ${{ steps.filter.outputs.code }}
+      lua: ${{ steps.filter.outputs.lua }}
     steps:
       # No checkout. The file list comes from the API, so this job does not
       # clone the repository at all, where a `git diff` between the base and
@@ -56,6 +57,7 @@ jobs:
           # request to compare against, so it builds.
           if [[ "${EVENT_NAME}" != "pull_request" ]]; then
             echo "code=true" >> "${GITHUB_OUTPUT}"
+            echo "lua=true" >> "${GITHUB_OUTPUT}"
             exit 0
           fi
 
@@ -66,6 +68,7 @@ jobs:
           if [[ "${total}" -gt 3000 ]]; then
             echo "${total} changed files exceeds the API limit, so the build runs."
             echo "code=true" >> "${GITHUB_OUTPUT}"
+            echo "lua=true" >> "${GITHUB_OUTPUT}"
             exit 0
           fi
 
@@ -78,12 +81,10 @@ jobs:
           echo "${changed}"
 
           # The inputs of the build: the sources, and every file that a step of
-          # the build or Lua job reads. The extensions vendored under docs/
-          # are swept by the Lua job, and the updater bot changes them through
-          # pull requests. The schema tests read the published schemas and the
-          # specification page under docs/.
+          # the build or Lua job reads. The schema tests read the published
+          # schemas and the specification page under docs/.
           inputs='^(src/|packages/|test-fixtures/|assets/'
-          inputs+='|docs/_extensions/|docs/assets/schema/'
+          inputs+='|docs/assets/schema/'
           inputs+='|docs/reference/schema-specification\.qmd$'
           inputs+='|scripts/check-bundle\.mjs$'          # vsce package
           inputs+='|package\.json$|package-lock\.json$'   # npm ci
@@ -100,8 +101,15 @@ jobs:
           # SIGPIPE to the writer and the whole condition would read as false.
           if grep -qE "${inputs}" <<< "${changed}"; then
             echo "code=true" >> "${GITHUB_OUTPUT}"
+            echo "lua=true" >> "${GITHUB_OUTPUT}"
+          # Only the Lua job sweeps the extensions vendored under docs/, so a
+          # pull request of the updater bot that bumps one runs that job alone.
+          elif grep -qE '^docs/_extensions/' <<< "${changed}"; then
+            echo "code=false" >> "${GITHUB_OUTPUT}"
+            echo "lua=true" >> "${GITHUB_OUTPUT}"
           else
             echo "code=false" >> "${GITHUB_OUTPUT}"
+            echo "lua=false" >> "${GITHUB_OUTPUT}"
           fi
 
   build:
@@ -262,7 +270,7 @@ jobs:
 
   lua:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.lua == 'true'
     name: Lua reference validator
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -444,6 +452,8 @@ jobs:
               echo "## 🎉 Overall Result: SUCCESS"
               if [[ "${{ needs.changes.outputs.code }}" == "true" ]]; then
                 echo "Every job completed successfully."
+              elif [[ "${{ needs.changes.outputs.lua }}" == "true" ]]; then
+                echo "This pull request changes only vendored extensions, so the Lua job ran and the build matrix did not."
               else
                 echo "This pull request changes no build input, so the build matrix and the Lua job did not run."
               fi
