@@ -3249,6 +3249,55 @@ options:
 end)
 
 -- ============================================================================
+-- DEEP EQUALITY
+-- ============================================================================
+
+test('uniqueItems compares objects and arrays by content', function()
+  local loaded = load_schema([[
+options:
+  list:
+    type: array
+    uniqueItems: true
+]])
+  local valid, errors = schema.validate({ list = { { a = 1 }, { a = 2 } } }, loaded.options)
+  assert_valid(valid, errors, 'two different objects are unique')
+  valid = schema.validate({ list = { { a = 1 }, { a = 1 } } }, loaded.options)
+  assert_false(valid, 'two equal objects repeat')
+  valid, errors = schema.validate({ list = { { 1, 2 }, { 2, 1 } } }, loaded.options)
+  assert_valid(valid, errors, 'arrays in a different order are unique')
+  valid = schema.validate({ list = { { 1, { b = 'x' } }, { 1, { b = 'x' } } } }, loaded.options)
+  assert_false(valid, 'nested equal arrays repeat')
+  valid = schema.validate({ list = { 1, '1' } }, loaded.options)
+  assert_true(valid, 'a number and its string form still differ')
+end)
+
+test('const compares an object by content', function()
+  local loaded = load_schema([[
+options:
+  box:
+    const: {a: 1, b: [x, y]}
+]])
+  local valid, errors = schema.validate({ box = { a = 1, b = { 'x', 'y' } } }, loaded.options)
+  assert_valid(valid, errors, 'an equal object matches const')
+  valid = schema.validate({ box = { a = 1, b = { 'x' } } }, loaded.options)
+  assert_false(valid, 'a different object does not match const')
+  valid = schema.validate({ box = { a = 1, b = { 'x', 'y' }, c = 2 } }, loaded.options)
+  assert_false(valid, 'an extra key does not match const')
+end)
+
+test('enum compares an array by content', function()
+  local loaded = load_schema([=[
+options:
+  pair:
+    enum: [[1], [2, 3]]
+]=])
+  local valid, errors = schema.validate({ pair = { 2, 3 } }, loaded.options)
+  assert_valid(valid, errors, 'an equal array is in the enum')
+  valid = schema.validate({ pair = { 3, 2 } }, loaded.options)
+  assert_false(valid, 'an array in a different order is not')
+end)
+
+-- ============================================================================
 -- REPORT
 -- ============================================================================
 

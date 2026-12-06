@@ -308,6 +308,33 @@ local function _format_value(value)
   return tostring(value)
 end
 
+--- Report whether two values are equal by content.
+--- Scalars compare by type and value, so 1 and "1" differ. Tables compare key
+--- by key at every depth. Lua cannot tell `[]` from `{}`, so two empty tables
+--- are equal.
+--- @param left any First value
+--- @param right any Second value
+--- @return boolean True when the values are equal
+local function _values_equal(left, right)
+  if type(left) ~= type(right) then
+    return false
+  end
+  if type(left) ~= 'table' then
+    return left == right
+  end
+  for key, member in pairs(left) do
+    if not _values_equal(member, right[key]) then
+      return false
+    end
+  end
+  for key in pairs(right) do
+    if left[key] == nil then
+      return false
+    end
+  end
+  return true
+end
+
 --- Render a list of values as a comma-separated string.
 --- @param values table Array of values
 --- @return string Readable list
@@ -2147,7 +2174,7 @@ local function _check_enum(value, spec, path, context)
   end
   local case_insensitive = spec.enumCaseInsensitive == true
   for _, allowed in ipairs(spec.enum) do
-    if value == allowed then
+    if _values_equal(value, allowed) then
       return
     end
     if case_insensitive and type(value) == 'string' and type(allowed) == 'string'
@@ -2282,24 +2309,20 @@ local function _check_array(value, spec, path, context)
     ))
   end
   if spec.uniqueItems == true then
-    local seen = {}
-    for index = 1, length do
-      local element = value[index]
-      local rendered = _format_value(element)
-      -- The key carries the type so 1 and "1" are different items. A string
-      -- keys on its own text rather than on the rendering, because
-      -- `_format_value` renders an empty string as `""`, which would make it
-      -- collide with the two-character string `""`. The message carries only
-      -- the rendering, because the key is not the author's text.
-      local raw = type(element) == 'string' and element or rendered
-      local key = type(element) .. '\0' .. raw
-      if seen[key] then
+    for index = 2, length do
+      local repeated = false
+      for earlier = 1, index - 1 do
+        if _values_equal(value[earlier], value[index]) then
+          repeated = true
+          break
+        end
+      end
+      if repeated then
         _report(context, 'error', path, 'uniqueItems', string.format(
-          'must not repeat items, but %s appears more than once.', rendered
+          'must not repeat items, but %s appears more than once.', _format_value(value[index])
         ))
         break
       end
-      seen[key] = true
     end
   end
 end
@@ -2422,7 +2445,7 @@ _validate_value = function(value, spec, path, context)
     return
   end
 
-  if spec.const ~= nil and value ~= spec.const then
+  if spec.const ~= nil and not _values_equal(value, spec.const) then
     _report(context, 'error', path, 'const', string.format(
       'must be %s, got %s.', _format_value(spec.const), _format_value(value)
     ))
