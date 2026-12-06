@@ -216,38 +216,40 @@ async function retryWithFreshAuth<T>(
 }
 
 /**
- * Parses source, runs the operation, and retries with fresh auth on failure.
+ * Parses source, runs the operation with an abort signal that follows the cancellation token,
+ * and retries with fresh auth on failure.
  */
 async function runWithParsedSourceAndAuthRetry<T>(
 	sourceInput: string | ParsedInstallSource,
 	initialAuth: GitHubAuth | undefined,
 	prefix: string,
 	cancellationToken: vscode.CancellationToken | undefined,
-	run: (source: ParsedInstallSource, authConfig?: AuthConfig) => Promise<T>,
+	run: (source: ParsedInstallSource, signal: AbortSignal, authConfig?: AuthConfig) => Promise<T>,
 	fallbackValue: T,
 	cancelledValue: T,
 	retryFlags: HandleAuthErrorOptions = {},
 ): Promise<T> {
 	const parse = () => (typeof sourceInput === "string" ? parseInstallSource(sourceInput) : sourceInput);
-	try {
-		const source = parse();
-		return await run(source, initialAuth);
-	} catch (error) {
-		if (isCancellationError(error)) {
-			logMessage(`${prefix} Operation cancelled by the user.`, "info");
-			return cancelledValue;
+	return withAbortSignal(cancellationToken, async (signal) => {
+		try {
+			return await run(parse(), signal, initialAuth);
+		} catch (error) {
+			if (isCancellationError(error)) {
+				logMessage(`${prefix} Operation cancelled by the user.`, "info");
+				return cancelledValue;
+			}
+			logMessage(`${prefix} Error: ${getErrorMessage(error)}.`, "error");
+			return retryWithFreshAuth(
+				prefix,
+				error,
+				{ ...retryFlags, auth: initialAuth },
+				cancellationToken,
+				async (freshAuth) => run(parse(), signal, freshAuth),
+				fallbackValue,
+				cancelledValue,
+			);
 		}
-		logMessage(`${prefix} Error: ${getErrorMessage(error)}.`, "error");
-		return retryWithFreshAuth(
-			prefix,
-			error,
-			{ ...retryFlags, auth: initialAuth },
-			cancellationToken,
-			async (freshAuth) => run(parse(), freshAuth),
-			fallbackValue,
-			cancelledValue,
-		);
-	}
+	});
 }
 
 /**
@@ -537,20 +539,15 @@ export async function installQuartoExtension(
 			: { status: "installed", id, version, replacedUntracked: result.replacedUntracked === true, ...additional };
 	};
 
-	return withAbortSignal(cancellationToken, (signal) =>
-		runWithParsedSourceAndAuthRetry<InstallStatus>(
-			resolvedSource,
-			auth,
-			prefix,
-			cancellationToken,
-			(source, authConfig) => doInstall(source, signal, authConfig),
-			{ status: "failed" },
-			{ status: "cancelled" },
-			{
-				context,
-				offerSessionOnNotFound,
-			},
-		),
+	return runWithParsedSourceAndAuthRetry<InstallStatus>(
+		resolvedSource,
+		auth,
+		prefix,
+		cancellationToken,
+		doInstall,
+		{ status: "failed" },
+		{ status: "cancelled" },
+		{ context, offerSessionOnNotFound },
 	);
 }
 
@@ -774,17 +771,15 @@ export async function useQuartoExtension(
 		}
 	};
 
-	return withAbortSignal(cancellationToken, (signal) =>
-		runWithParsedSourceAndAuthRetry<UseStatus>(
-			extension,
-			auth,
-			prefix,
-			cancellationToken,
-			(source, authConfig) => doUse(source, signal, authConfig),
-			{ status: "failed" },
-			{ status: "cancelled" },
-			{ context, offerSessionOnNotFound },
-		),
+	return runWithParsedSourceAndAuthRetry<UseStatus>(
+		extension,
+		auth,
+		prefix,
+		cancellationToken,
+		doUse,
+		{ status: "failed" },
+		{ status: "cancelled" },
+		{ context, offerSessionOnNotFound },
 	);
 }
 
@@ -870,24 +865,11 @@ export async function useQuartoBrand(
 		}
 	}
 
-	const doBrand = async (signal: AbortSignal, authConfig?: AuthConfig): Promise<UseBrandResult | null> => {
-		try {
-			const result = await useBrand(source, { ...brandOptions, auth: authConfig, signal });
-			logBrandResult(result);
-			return result;
-		} catch (error) {
-			if (isCancellationError(error)) {
-				logMessage(`${prefix} ${error.message}`, "info");
-				return null;
-			}
-			throw error;
-		}
+	const doBrand = async (signal: AbortSignal, authConfig?: AuthConfig): Promise<UseBrandResult> => {
+		const result = await useBrand(source, { ...brandOptions, auth: authConfig, signal });
+		logBrandResult(result);
+		return result;
 	};
-
-	if (cancellationToken?.isCancellationRequested) {
-		logMessage(`${prefix} Operation cancelled by the user.`, "info");
-		return null;
-	}
 
 	return withAbortSignal(cancellationToken, async (signal) => {
 		try {

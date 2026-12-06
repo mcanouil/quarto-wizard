@@ -53,4 +53,18 @@ suite("Cancel a template or brand download", () => {
 		assert.strictEqual(downloadAborted, true);
 		assert.strictEqual(result, null);
 	});
+
+	test("Use Brand with a token that is already cancelled downloads nothing", async () => {
+		let requests = 0;
+		stubs.replace(globalThis, "fetch", (async () => {
+			requests++;
+			return new Response("Not Found", { status: 404 });
+		}) as typeof globalThis.fetch);
+		tokenSource.cancel();
+
+		const result = await useQuartoBrand(ARCHIVE_URL, projectDir, { cancellationToken: tokenSource.token });
+
+		assert.strictEqual(result, null);
+		assert.strictEqual(requests, 0);
+	});
 });
