@@ -136,7 +136,8 @@ export type PreviewReason = "asked" | "surface" | "background";
 /**
  * Which surface a request compiles for: a hover, or the block the panel follows.
  */
-type Lane = "hover" | "tracked";
+const LANES = ["hover", "tracked"] as const;
+type Lane = (typeof LANES)[number];
 
 function laneOf(reason: PreviewReason): Lane {
 	return reason === "surface" ? "hover" : "tracked";
@@ -331,7 +332,10 @@ export class TypstPreviewController implements vscode.Disposable {
 	 * hover sharing the compiler of the panel would stop the compile of the block
 	 * the panel follows.
 	 */
-	private readonly compilers = new Map<Lane, { compiler: TypstCompilerLike; key: string }>();
+	private readonly compilers: Record<Lane, { compiler: TypstCompilerLike; key: string } | undefined> = {
+		hover: undefined,
+		tracked: undefined,
+	};
 	/** Rises with every request that starts, so each request knows its place in the order. */
 	private requestStarts = 0;
 	/**
@@ -342,7 +346,7 @@ export class TypstPreviewController implements vscode.Disposable {
 	 * arrives out of order is dropped. Each lane has its own, so a hover never
 	 * drops the compile of the panel, nor the panel the compile of a hover.
 	 */
-	private readonly claimedStarts = new Map<Lane, number>();
+	private readonly claimedStarts: Record<Lane, number> = { hover: 0, tracked: 0 };
 	private result: TypstPreviewResult | undefined;
 	/**
 	 * The preview the reader is following, which is not always the last compile.
@@ -658,7 +662,7 @@ export class TypstPreviewController implements vscode.Disposable {
 		// own event already, so publishing a result for it here would bring back a
 		// preview that was taken away.
 		const lane = laneOf(reason);
-		const stale = (): boolean => this.disposed || document.isClosed || (this.claimedStarts.get(lane) ?? 0) > started;
+		const stale = (): boolean => this.disposed || document.isClosed || this.claimedStarts[lane] > started;
 
 		if (!vscode.workspace.isTrusted) {
 			this.reportUnavailable(
@@ -725,7 +729,7 @@ export class TypstPreviewController implements vscode.Disposable {
 		// lose the one in flight: a brand switch or a reload asked a moment earlier
 		// went missing that way. Nothing awaits between the check above and this
 		// line, so no newer request can have taken a place since.
-		this.claimedStarts.set(lane, started);
+		this.claimedStarts[lane] = started;
 		// The image is decided by the source, the command and the binary, and by
 		// nothing else. Two documents that assemble to the same source under the
 		// same command share the entry, which is what makes an undone keystroke
@@ -883,21 +887,21 @@ export class TypstPreviewController implements vscode.Disposable {
 	 */
 	private useCompiler(lane: Lane, binary: string, timeoutMs: number): TypstCompilerLike {
 		const key = `${binary}\u0000${timeoutMs}`;
-		const held = this.compilers.get(lane);
+		const held = this.compilers[lane];
 		if (held?.key === key) {
 			return held.compiler;
 		}
 		held?.compiler.dispose();
 		const compiler = this.options.createCompiler?.(binary, timeoutMs) ?? new TypstCompiler(binary, { timeoutMs });
-		this.compilers.set(lane, { compiler, key });
+		this.compilers[lane] = { compiler, key };
 		return compiler;
 	}
 
 	private disposeCompilers(): void {
-		for (const { compiler } of this.compilers.values()) {
-			compiler.dispose();
+		for (const lane of LANES) {
+			this.compilers[lane]?.compiler.dispose();
+			this.compilers[lane] = undefined;
 		}
-		this.compilers.clear();
 	}
 
 	/**

@@ -279,7 +279,7 @@ export interface BlockMatch {
 }
 
 /**
- * Check whether a match range overlaps any exclusion range.
+ * A check of whether a match range overlaps any exclusion range.
  *
  * Fenced code blocks use full overlap (start, end, or spanning) because an
  * attribute block can legitimately straddle a fence boundary only when it is
@@ -290,18 +290,19 @@ export interface BlockMatch {
  * `` `code`{=html} ``, starts outside the span and stays eligible, while the
  * span itself is still skipped.
  *
- * The cursors require matches in order of their start offset.
+ * One check serves one pass over the text, and must be given its matches in
+ * order of their start offset.
  */
-function overlapsExclusionRanges(
-	fenced: RangeCursor,
-	inline: RangeCursor,
-	matchStart: number,
-	matchEnd: number,
-): boolean {
-	if (fenced.coveringEnd(matchStart) !== undefined || fenced.nextStart() <= matchEnd) {
-		return true;
-	}
-	return inline.coveringEnd(matchStart) !== undefined;
+function exclusionCheck(
+	fencedRanges: readonly TextRange[],
+	inlineRanges: readonly TextRange[],
+): (matchStart: number, matchEnd: number) => boolean {
+	const fenced = new RangeCursor(fencedRanges);
+	const inline = new RangeCursor(inlineRanges);
+	return (matchStart, matchEnd) =>
+		fenced.coveringEnd(matchStart) !== undefined ||
+		fenced.nextStart() <= matchEnd ||
+		inline.coveringEnd(matchStart) !== undefined;
 }
 
 /**
@@ -322,8 +323,7 @@ export function extractBlocks(text: string, fencedBlocks?: readonly FencedBlock[
 	const inlineRanges = getInlineCodeSpanRanges(text, withYaml(getFenceGuardRanges(codeRanges)));
 	const blocks: BlockMatch[] = [];
 
-	let fenced = new RangeCursor(fencedRanges);
-	let inline = new RangeCursor(inlineRanges);
+	const elementExcluded = exclusionCheck(fencedRanges, inlineRanges);
 	for (const match of elementAttributeMatches(text)) {
 		// Only treat the brace as an attribute block when it opens a genuine
 		// Pandoc attribute context (span, link/image, code, div, header).
@@ -332,7 +332,7 @@ export function extractBlocks(text: string, fencedBlocks?: readonly FencedBlock[
 		if (isPandocAttributeContext(text, match.start) === null) {
 			continue;
 		}
-		if (overlapsExclusionRanges(fenced, inline, match.start, match.end - 1)) {
+		if (elementExcluded(match.start, match.end - 1)) {
 			continue;
 		}
 		// Content is everything between { and }.
@@ -341,14 +341,13 @@ export function extractBlocks(text: string, fencedBlocks?: readonly FencedBlock[
 		blocks.push({ content, contentOffset, type: "element", matchStart: match.start });
 	}
 
-	fenced = new RangeCursor(fencedRanges);
-	inline = new RangeCursor(inlineRanges);
+	const shortcodeExcluded = exclusionCheck(fencedRanges, inlineRanges);
 	for (const match of shortcodeMatches(text)) {
 		// Quarto shows `{{{< name >}}}` as the literal text `{{< name >}}`.
 		if (text[match.start - 1] === "{" && text[match.end] === "}") {
 			continue;
 		}
-		if (overlapsExclusionRanges(fenced, inline, match.start, match.end - 1)) {
+		if (shortcodeExcluded(match.start, match.end - 1)) {
 			continue;
 		}
 		// Content is everything between {{< and >}}.
