@@ -270,6 +270,56 @@ suite("Typst Preview Lifecycle Test Suite", () => {
 		controller.dispose();
 	});
 
+	test("Should publish a panel compile that a hover started during", async () => {
+		// The hover and the panel are two surfaces, so the hover must not drop the
+		// compile of the block the panel follows.
+		const compiler = new StubCompiler();
+		const { controller } = makeController(compiler);
+		const document = await plainDocument("#circle()");
+		const other = await plainDocument("#square()");
+
+		controller.request(document, INSIDE_BLOCK);
+		await settle();
+		const hovered = controller.previewRaster(other, INSIDE_BLOCK, 96);
+		await settle();
+		assert.strictEqual(compiler.sources.length, 2);
+		compiler.answer(1, { svg: SVG, stderr: "" });
+		assert.strictEqual((await hovered)?.uri.toString(), other.uri.toString());
+
+		const published = nextResult(controller);
+		compiler.answer(0, { svg: SVG, stderr: "" });
+		assert.strictEqual((await published)?.uri.toString(), document.uri.toString());
+		assert.strictEqual(controller.shown()?.uri.toString(), document.uri.toString());
+		controller.dispose();
+	});
+
+	test("Should give the hover a compiler of its own", async () => {
+		// One compiler runs one process, and a new compile stops the one running.
+		const created: StubCompiler[] = [];
+		const controller = new TypstPreviewController({
+			hasSurface: () => true,
+			show: () => undefined,
+			resolveBinary: () => Promise.resolve("/typst"),
+			createCompiler: () => {
+				const compiler = new StubCompiler({ svg: SVG, stderr: "" });
+				created.push(compiler);
+				return compiler;
+			},
+		});
+		const document = await plainDocument("#circle()");
+		const other = await plainDocument("#square()");
+
+		await nextResultFor(controller, document);
+		await controller.previewRaster(other, INSIDE_BLOCK, 96);
+		assert.strictEqual(created.length, 2);
+		assert.deepStrictEqual(
+			created.map((compiler) => compiler.sources.length),
+			[1, 1],
+		);
+		controller.dispose();
+		assert.ok(created.every((compiler) => compiler.disposed));
+	});
+
 	test("Should keep the last good image behind a failure of the same block", async () => {
 		const compiler = new StubCompiler();
 		const { controller } = makeController(compiler);

@@ -133,6 +133,15 @@ export interface TypstCompilerLike {
  */
 export type PreviewReason = "asked" | "surface" | "background";
 
+/**
+ * Which surface a request compiles for: a hover, or the block the panel follows.
+ */
+type Lane = "hover" | "tracked";
+
+function laneOf(reason: PreviewReason): Lane {
+	return reason === "surface" ? "hover" : "tracked";
+}
+
 /** How the controller reaches the parts of the world it does not own. */
 export interface TypstPreviewControllerOptions {
 	/**
@@ -314,19 +323,26 @@ export class TypstPreviewController implements vscode.Disposable {
 	private documentDebounce: DebouncedFunction<() => void> | undefined;
 	/** The delay the document debouncer was built with, which the setting can move. */
 	private documentDelayMs: number | undefined;
-	private compiler: TypstCompilerLike | undefined;
-	/** What the compiler was built for, so it is replaced when that changes. */
-	private compilerKey: string | undefined;
+	/**
+	 * One compiler for each lane, with what it was built for, so it is replaced
+	 * when that changes.
+	 *
+	 * A compiler runs one process and a new compile stops the one running, so a
+	 * hover sharing the compiler of the panel would stop the compile of the block
+	 * the panel follows.
+	 */
+	private readonly compilers = new Map<Lane, { compiler: TypstCompilerLike; key: string }>();
 	/** Rises with every request that starts, so each request knows its place in the order. */
 	private requestStarts = 0;
 	/**
-	 * The place of the newest request that had something to compile.
+	 * The place of the newest request of each lane that had something to compile.
 	 *
 	 * A request takes its place only once it knows it can compile, so a request
 	 * with nothing to publish never drops the one in flight, and a result that
-	 * arrives out of order is dropped.
+	 * arrives out of order is dropped. Each lane has its own, so a hover never
+	 * drops the compile of the panel, nor the panel the compile of a hover.
 	 */
-	private claimedStart = 0;
+	private readonly claimedStarts = new Map<Lane, number>();
 	private result: TypstPreviewResult | undefined;
 	/**
 	 * The preview the reader is following, which is not always the last compile.
@@ -581,8 +597,7 @@ export class TypstPreviewController implements vscode.Disposable {
 		this.disposables.length = 0;
 		// Disposing the compiler kills whatever child it has in flight, which is
 		// what stops a shutdown leaving a Typst process behind.
-		this.compiler?.dispose();
-		this.compiler = undefined;
+		this.disposeCompilers();
 		this.uncancelled.dispose();
 		this.resultEmitter.dispose();
 		this.images.clear();
@@ -640,7 +655,8 @@ export class TypstPreviewController implements vscode.Disposable {
 		// controller has gone, or the document has. A closed document raised its
 		// own event already, so publishing a result for it here would bring back a
 		// preview that was taken away.
-		const stale = (): boolean => this.disposed || document.isClosed || this.claimedStart > started;
+		const lane = laneOf(reason);
+		const stale = (): boolean => this.disposed || document.isClosed || (this.claimedStarts.get(lane) ?? 0) > started;
 
 		if (!vscode.workspace.isTrusted) {
 			this.reportUnavailable("The Typst preview needs a trusted workspace, because it runs the Typst compiler.");
@@ -703,7 +719,7 @@ export class TypstPreviewController implements vscode.Disposable {
 		// lose the one in flight: a brand switch or a reload asked a moment earlier
 		// went missing that way. Nothing awaits between the check above and this
 		// line, so no newer request can have taken a place since.
-		this.claimedStart = started;
+		this.claimedStarts.set(lane, started);
 		// The image is decided by the source, the command and the binary, and by
 		// nothing else. Two documents that assemble to the same source under the
 		// same command share the entry, which is what makes an undone keystroke
@@ -728,7 +744,7 @@ export class TypstPreviewController implements vscode.Disposable {
 		}
 
 		try {
-			const compiled = await this.useCompiler(binary, settings.timeoutMs).compile(
+			const compiled = await this.useCompiler(lane, binary, settings.timeoutMs).compile(
 				request.source,
 				request.command,
 				this.uncancelled.token,
@@ -852,21 +868,30 @@ export class TypstPreviewController implements vscode.Disposable {
 	}
 
 	/**
-	 * The compiler for one binary and one timeout.
+	 * The compiler of one lane, for one binary and one timeout.
 	 *
 	 * Both are read once at construction, and both can change while the session
 	 * runs, so the compiler is replaced when the values it was built with no
 	 * longer apply. Nothing is lost by replacing it mid-run, because the next
 	 * compile supersedes whatever is running anyway.
 	 */
-	private useCompiler(binary: string, timeoutMs: number): TypstCompilerLike {
+	private useCompiler(lane: Lane, binary: string, timeoutMs: number): TypstCompilerLike {
 		const key = `${binary}\u0000${timeoutMs}`;
-		if (this.compiler === undefined || this.compilerKey !== key) {
-			this.compiler?.dispose();
-			this.compiler = this.options.createCompiler?.(binary, timeoutMs) ?? new TypstCompiler(binary, { timeoutMs });
-			this.compilerKey = key;
+		const held = this.compilers.get(lane);
+		if (held?.key === key) {
+			return held.compiler;
 		}
-		return this.compiler;
+		held?.compiler.dispose();
+		const compiler = this.options.createCompiler?.(binary, timeoutMs) ?? new TypstCompiler(binary, { timeoutMs });
+		this.compilers.set(lane, { compiler, key });
+		return compiler;
+	}
+
+	private disposeCompilers(): void {
+		for (const { compiler } of this.compilers.values()) {
+			compiler.dispose();
+		}
+		this.compilers.clear();
 	}
 
 	/**
@@ -895,9 +920,7 @@ export class TypstPreviewController implements vscode.Disposable {
 	 */
 	private forgetCompiler(): void {
 		invalidateTypstBinary();
-		this.compiler?.dispose();
-		this.compiler = undefined;
-		this.compilerKey = undefined;
+		this.disposeCompilers();
 		this.reportedUnavailable = false;
 	}
 
