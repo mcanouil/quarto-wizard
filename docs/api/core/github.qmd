@@ -17,6 +17,10 @@ Handles downloading release archives from GitHub repositories.
 
 - [DownloadProgressCallback](github.qmd#symbol-typealias-downloadprogresscallback)
 
+### Variables
+
+- [DEFAULT\_MAX\_DOWNLOAD\_SIZE](github.qmd#symbol-variable-default-max-download-size)
+
 ### Functions
 
 - [downloadArchive](github.qmd#symbol-function-downloadarchive)
@@ -67,13 +71,14 @@ Provides functions to query and resolve GitHub release versions.
 
 ### Functions
 
+- [branchExists](github.qmd#symbol-function-branchexists)
 - [compareCommits](github.qmd#symbol-function-comparecommits)
 - [constructArchiveUrl](github.qmd#symbol-function-constructarchiveurl)
-- [fetchDefaultBranch](github.qmd#symbol-function-fetchdefaultbranch)
+- [fetchDefaultBranchHead](github.qmd#symbol-function-fetchdefaultbranchhead)
 - [fetchLatestCommit](github.qmd#symbol-function-fetchlatestcommit)
 - [fetchReleases](github.qmd#symbol-function-fetchreleases)
 - [fetchTags](github.qmd#symbol-function-fetchtags)
-- [validateBranch](github.qmd#symbol-function-validatebranch)
+- [tagExists](github.qmd#symbol-function-tagexists)
 - [validateCommit](github.qmd#symbol-function-validatecommit)
 
 ## GitHub Version Resolution Module
@@ -87,7 +92,36 @@ Resolution of a version specification to a downloadable reference.
 
 ### Functions
 
+- [resolveDefaultBranchCommit](github.qmd#symbol-function-resolvedefaultbranchcommit)
 - [resolveVersion](github.qmd#symbol-function-resolveversion)
+
+## branchExists {#symbol-function-branchexists}
+
+```{.ts filename="TypeScript"}
+function branchExists(
+   owner,
+   repo,
+   branch,
+   options?
+): Promise<boolean>;
+```
+
+Defined in: [packages/core/src/github/releases.ts:258](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L258)
+
+Whether a branch exists in a repository.
+
+### Parameters
+
+| Parameter  | Type                                                         | Description      |
+| ---------- | ------------------------------------------------------------ | ---------------- |
+| `owner`    | `string`                                                     | Repository owner |
+| `repo`     | `string`                                                     | Repository name  |
+| `branch`   | `string`                                                     | Branch name      |
+| `options?` | [`GitHubOptions`](github.qmd#symbol-interface-githuboptions) | GitHub options   |
+
+### Returns
+
+`Promise<boolean>`
 
 ## compareCommits {#symbol-function-comparecommits}
 
@@ -101,7 +135,7 @@ function compareCommits(
 ): Promise<CommitComparison>;
 ```
 
-Defined in: [packages/core/src/github/releases.ts:441](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L441)
+Defined in: [packages/core/src/github/releases.ts:502](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L502)
 
 Compare two commits of a repository.
 
@@ -133,7 +167,7 @@ function constructArchiveUrl(
 ): string;
 ```
 
-Defined in: [packages/core/src/github/releases.ts:161](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L161)
+Defined in: [packages/core/src/github/releases.ts:155](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L155)
 
 Construct a GitHub archive URL.
 
@@ -159,22 +193,26 @@ Archive URL
 function downloadArchive(url, options?): Promise<string>;
 ```
 
-Defined in: [packages/core/src/github/download.ts:139](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/download.ts#L139)
+Defined in: [packages/core/src/github/download.ts:164](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/download.ts#L164)
 
 Download an archive from a URL.
 
+The file is named after the format its content shows (`.zip`, `.tar.gz` or `.tar`).
+Content that is not an archive, such as an HTML page, is refused.
+
 ### Parameters
 
-| Parameter              | Type                                                                                                                                                                                                                                                                      | Description      |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
-| `url`                  | `string`                                                                                                                                                                                                                                                                  | URL to download  |
-| `options?`             | \{ `auth?`: [`AuthConfig`](auth.qmd#symbol-interface-authconfig); `downloadDir?`: `string`; `extension?`: `string`; `onProgress?`: [`DownloadProgressCallback`](github.qmd#symbol-typealias-downloadprogresscallback); `signal?`: `AbortSignal`; `timeout?`: `number`; \} | Download options |
-| `options.auth?`        | [`AuthConfig`](auth.qmd#symbol-interface-authconfig)                                                                                                                                                                                                                      | -                |
-| `options.downloadDir?` | `string`                                                                                                                                                                                                                                                                  | -                |
-| `options.extension?`   | `string`                                                                                                                                                                                                                                                                  | -                |
-| `options.onProgress?`  | [`DownloadProgressCallback`](github.qmd#symbol-typealias-downloadprogresscallback)                                                                                                                                                                                        | -                |
-| `options.signal?`      | `AbortSignal`                                                                                                                                                                                                                                                             | -                |
-| `options.timeout?`     | `number`                                                                                                                                                                                                                                                                  | -                |
+| Parameter                | Type                                                                                                                                                                                                                                                                                                                | Description                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `url`                    | `string`                                                                                                                                                                                                                                                                                                            | URL to download                                                                              |
+| `options?`               | \{ `auth?`: [`AuthConfig`](auth.qmd#symbol-interface-authconfig); `downloadDir?`: `string`; `maxSize?`: `number`; `onProgress?`: [`DownloadProgressCallback`](github.qmd#symbol-typealias-downloadprogresscallback); `originHeaders?`: `Record<string, string>`; `signal?`: `AbortSignal`; `timeout?`: `number`; \} | Download options                                                                             |
+| `options.auth?`          | [`AuthConfig`](auth.qmd#symbol-interface-authconfig)                                                                                                                                                                                                                                                                | -                                                                                            |
+| `options.downloadDir?`   | `string`                                                                                                                                                                                                                                                                                                            | -                                                                                            |
+| `options.maxSize?`       | `number`                                                                                                                                                                                                                                                                                                            | Maximum size of the archive in bytes (default 200 MB).                                       |
+| `options.onProgress?`    | [`DownloadProgressCallback`](github.qmd#symbol-typealias-downloadprogresscallback)                                                                                                                                                                                                                                  | -                                                                                            |
+| `options.originHeaders?` | `Record<string, string>`                                                                                                                                                                                                                                                                                            | Extra headers for the origin of `url` only, such as the custom headers of a URL source.      |
+| `options.signal?`        | `AbortSignal`                                                                                                                                                                                                                                                                                                       | -                                                                                            |
+| `options.timeout?`       | `number`                                                                                                                                                                                                                                                                                                            | Time in milliseconds to wait for the response and for each part of the body (default 60000). |
 
 ### Returns
 
@@ -182,13 +220,21 @@ Download an archive from a URL.
 
 Path to downloaded file
 
+### Throws
+
+SecurityError when the archive is larger than `maxSize`
+
+### Throws
+
+ExtensionError when the content is not a ZIP or TAR archive
+
 ## downloadFromUrl {#symbol-function-downloadfromurl}
 
 ```{.ts filename="TypeScript"}
 function downloadFromUrl(url, options?): Promise<string>;
 ```
 
-Defined in: [packages/core/src/github/download.ts:303](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/download.ts#L303)
+Defined in: [packages/core/src/github/download.ts:428](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/download.ts#L428)
 
 Download from a custom URL (non-GitHub).
 
@@ -221,7 +267,7 @@ function downloadGitHubArchive(
 ): Promise<DownloadResult>;
 ```
 
-Defined in: [packages/core/src/github/download.ts:72](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/download.ts#L72)
+Defined in: [packages/core/src/github/download.ts:79](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/download.ts#L79)
 
 Download an archive from GitHub.
 
@@ -240,25 +286,24 @@ Download an archive from GitHub.
 
 Download result
 
-## fetchDefaultBranch {#symbol-function-fetchdefaultbranch}
+## fetchDefaultBranchHead {#symbol-function-fetchdefaultbranchhead}
 
 ```{.ts filename="TypeScript"}
-function fetchDefaultBranch(
+function fetchDefaultBranchHead(
    owner,
    repo,
    options?
-): Promise<string | undefined>;
+): Promise<string>;
 ```
 
-Defined in: [packages/core/src/github/releases.ts:303](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L303)
+Defined in: [packages/core/src/github/releases.ts:435](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L435)
 
-Fetch the default branch of a repository.
+Fetch the head commit of the default branch of a repository.
 
-This is used only when no release, no tag and no registry entry give a
-reference to install. A failed lookup returns `undefined`, so the caller keeps
-its own fallback. A SAML SSO error is rethrown, because the user must act on
-it, and a cancellation is rethrown, because the user asked the operation to
-stop.
+GitHub serves the default branch at `archive/HEAD` and redirects it to an
+archive named by its commit, so the default branch is never named and no
+GitHub API request is made. The redirect of a renamed repository is
+followed once.
 
 ### Parameters
 
@@ -270,9 +315,13 @@ stop.
 
 ### Returns
 
-`Promise<string | undefined>`
+`Promise<string>`
 
-Default branch name, or undefined when the lookup fails
+Full commit SHA in lower case
+
+### Throws
+
+NetworkError when the redirect does not name a commit
 
 ## fetchLatestCommit {#symbol-function-fetchlatestcommit}
 
@@ -284,7 +333,7 @@ function fetchLatestCommit(
 ): Promise<string | null>;
 ```
 
-Defined in: [packages/core/src/github/releases.ts:408](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L408)
+Defined in: [packages/core/src/github/releases.ts:389](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L389)
 
 Fetch the latest commit of a branch of a repository, the default branch unless `ref` is set.
 
@@ -314,7 +363,7 @@ function fetchRawFile(
 ): Promise<string | null>;
 ```
 
-Defined in: [packages/core/src/github/raw.ts:28](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/raw.ts#L28)
+Defined in: [packages/core/src/github/raw.ts:28](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/raw.ts#L28)
 
 Fetch one file of a repository at a ref.
 
@@ -348,7 +397,7 @@ function fetchReleases(
 ): Promise<GitHubRelease[]>;
 ```
 
-Defined in: [packages/core/src/github/releases.ts:336](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L336)
+Defined in: [packages/core/src/github/releases.ts:317](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L317)
 
 Fetch releases for a repository.
 
@@ -378,7 +427,7 @@ function fetchTags(
 ): Promise<GitHubTag[]>;
 ```
 
-Defined in: [packages/core/src/github/releases.ts:378](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L378)
+Defined in: [packages/core/src/github/releases.ts:359](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L359)
 
 Fetch tags for a repository.
 
@@ -404,7 +453,7 @@ Array of tags
 function normaliseVersion(version): string | null;
 ```
 
-Defined in: [packages/core/src/github/latest.ts:51](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/latest.ts#L51)
+Defined in: [packages/core/src/github/latest.ts:51](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/latest.ts#L51)
 
 Normalise a version string for comparison.
 
@@ -426,6 +475,43 @@ A name that only contains a version, such as "release-3", is rejected.
 
 Normalised semver string, or null if invalid
 
+## resolveDefaultBranchCommit {#symbol-function-resolvedefaultbranchcommit}
+
+```{.ts filename="TypeScript"}
+function resolveDefaultBranchCommit(
+   owner,
+   repo,
+   options
+): Promise<{
+  commit: string;
+  head: string;
+}>;
+```
+
+Defined in: [packages/core/src/github/resolve.ts:216](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/resolve.ts#L216)
+
+Resolve the commit that an install of the default branch records.
+
+`head` is the head of the default branch, read from its `archive/HEAD`
+redirect, and is the commit to download. `commit` is the latest commit of
+`path` at that head, or `head` itself for the repository root or when the
+path lookup fails.
+
+### Parameters
+
+| Parameter | Type                                                                    |
+| --------- | ----------------------------------------------------------------------- |
+| `owner`   | `string`                                                                |
+| `repo`    | `string`                                                                |
+| `options` | [`GitHubOptions`](github.qmd#symbol-interface-githuboptions) & `object` |
+
+### Returns
+
+`Promise`\<\{
+`commit`: `string`;
+`head`: `string`;
+\}\>
+
 ## resolveLatestTag {#symbol-function-resolvelatesttag}
 
 ```{.ts filename="TypeScript"}
@@ -436,7 +522,7 @@ function resolveLatestTag(
 ): Promise<LatestTag | null>;
 ```
 
-Defined in: [packages/core/src/github/latest.ts:81](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/latest.ts#L81)
+Defined in: [packages/core/src/github/latest.ts:81](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/latest.ts#L81)
 
 Resolve the latest tag of a repository.
 
@@ -470,7 +556,7 @@ function resolveVersion(
 ): Promise<ResolvedVersion>;
 ```
 
-Defined in: [packages/core/src/github/resolve.ts:68](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/resolve.ts#L68)
+Defined in: [packages/core/src/github/resolve.ts:65](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/resolve.ts#L65)
 
 Resolve a version specification to a release or tag.
 
@@ -489,20 +575,21 @@ Resolve a version specification to a release or tag.
 
 Resolved release/tag info with download URL
 
-## validateBranch {#symbol-function-validatebranch}
+## tagExists {#symbol-function-tagexists}
 
 ```{.ts filename="TypeScript"}
-function validateBranch(
+function tagExists(
    owner,
    repo,
-   branch,
+   tag,
    options?
-): Promise<void>;
+): Promise<boolean>;
 ```
 
-Defined in: [packages/core/src/github/releases.ts:227](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L227)
+Defined in: [packages/core/src/github/releases.ts:276](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L276)
 
-Validate that a branch exists in a repository.
+Whether a tag exists in a repository.
+It asks for the tag itself, so it finds a tag that the tag list does not reach.
 
 ### Parameters
 
@@ -510,16 +597,12 @@ Validate that a branch exists in a repository.
 | ---------- | ------------------------------------------------------------ | ---------------- |
 | `owner`    | `string`                                                     | Repository owner |
 | `repo`     | `string`                                                     | Repository name  |
-| `branch`   | `string`                                                     | Branch name      |
+| `tag`      | `string`                                                     | Tag name         |
 | `options?` | [`GitHubOptions`](github.qmd#symbol-interface-githuboptions) | GitHub options   |
 
 ### Returns
 
-`Promise<void>`
-
-### Throws
-
-VersionError if branch does not exist
+`Promise<boolean>`
 
 ## validateCommit {#symbol-function-validatecommit}
 
@@ -532,7 +615,7 @@ function validateCommit(
 ): Promise<void>;
 ```
 
-Defined in: [packages/core/src/github/releases.ts:262](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L262)
+Defined in: [packages/core/src/github/releases.ts:294](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L294)
 
 Validate that a commit exists in a repository.
 
@@ -555,7 +638,7 @@ VersionError if commit does not exist
 
 ## DownloadOptions {#symbol-interface-downloadoptions}
 
-Defined in: [packages/core/src/github/download.ts:38](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/download.ts#L38)
+Defined in: [packages/core/src/github/download.ts:45](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/download.ts#L45)
 
 Options for downloading archives.
 
@@ -567,21 +650,19 @@ Options for downloading archives.
 
 | Property                                                       | Type                                                                               | Description                                                                                                                      | Inherited from                                                                                                                                                                     | Defined in                                                                                                                                                                    |
 | -------------------------------------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-auth"></a> `auth?`                             | [`AuthConfig`](auth.qmd#symbol-interface-authconfig)                               | Authentication configuration.                                                                                                    | [`ResolveVersionOptions`](github.qmd#symbol-interface-resolveversionoptions).[`auth`](github.qmd#symbol-interface-resolveversionoptions-property-auth)                             | [packages/core/src/github/releases.ts:118](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L118) |
-| <a id="property-defaultbranch"></a> `defaultBranch?`           | `string`                                                                           | Default branch to use when no releases/tags exist.                                                                               | [`ResolveVersionOptions`](github.qmd#symbol-interface-resolveversionoptions).[`defaultBranch`](github.qmd#symbol-interface-resolveversionoptions-property-defaultbranch)           | [packages/core/src/github/resolve.ts:28](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/resolve.ts#L28)     |
-| <a id="property-downloaddir"></a> `downloadDir?`               | `string`                                                                           | Custom download directory (uses temp by default).                                                                                | -                                                                                                                                                                                  | [packages/core/src/github/download.ts:44](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/download.ts#L44)   |
-| <a id="property-format"></a> `format?`                         | `"zip"` \| `"tarball"`                                                             | Preferred archive format.                                                                                                        | -                                                                                                                                                                                  | [packages/core/src/github/download.ts:40](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/download.ts#L40)   |
-| <a id="property-includeprereleases"></a> `includePrereleases?` | `boolean`                                                                          | Include prereleases when resolving versions.                                                                                     | [`ResolveVersionOptions`](github.qmd#symbol-interface-resolveversionoptions).[`includePrereleases`](github.qmd#symbol-interface-resolveversionoptions-property-includeprereleases) | [packages/core/src/github/releases.ts:122](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L122) |
-| <a id="property-latestcommit"></a> `latestCommit?`             | `string`                                                                           | Latest commit SHA on default branch (for fallback).                                                                              | [`ResolveVersionOptions`](github.qmd#symbol-interface-resolveversionoptions).[`latestCommit`](github.qmd#symbol-interface-resolveversionoptions-property-latestcommit)             | [packages/core/src/github/resolve.ts:30](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/resolve.ts#L30)     |
-| <a id="property-onprogress"></a> `onProgress?`                 | [`DownloadProgressCallback`](github.qmd#symbol-typealias-downloadprogresscallback) | Progress callback.                                                                                                               | -                                                                                                                                                                                  | [packages/core/src/github/download.ts:42](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/download.ts#L42)   |
-| <a id="property-path"></a> `path?`                             | `string`                                                                           | Repository subdirectory that is installed. Without a tag, the commit recorded is the latest commit that changes this path.       | [`ResolveVersionOptions`](github.qmd#symbol-interface-resolveversionoptions).[`path`](github.qmd#symbol-interface-resolveversionoptions-property-path)                             | [packages/core/src/github/resolve.ts:35](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/resolve.ts#L35)     |
-| <a id="property-signal"></a> `signal?`                         | `AbortSignal`                                                                      | AbortSignal for cancellation.                                                                                                    | [`ResolveVersionOptions`](github.qmd#symbol-interface-resolveversionoptions).[`signal`](github.qmd#symbol-interface-resolveversionoptions-property-signal)                         | [packages/core/src/github/releases.ts:124](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L124) |
-| <a id="property-timeout"></a> `timeout?`                       | `number`                                                                           | Request timeout in milliseconds.                                                                                                 | [`ResolveVersionOptions`](github.qmd#symbol-interface-resolveversionoptions).[`timeout`](github.qmd#symbol-interface-resolveversionoptions-property-timeout)                       | [packages/core/src/github/releases.ts:120](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L120) |
-| <a id="property-track"></a> `track?`                           | [`InstallTrack`](types.qmd#symbol-typealias-installtrack)                          | What a `latest` version follows: the latest tag (default), or the head of the default branch. The other version types ignore it. | [`ResolveVersionOptions`](github.qmd#symbol-interface-resolveversionoptions).[`track`](github.qmd#symbol-interface-resolveversionoptions-property-track)                           | [packages/core/src/github/resolve.ts:40](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/resolve.ts#L40)     |
+| <a id="property-auth"></a> `auth?`                             | [`AuthConfig`](auth.qmd#symbol-interface-authconfig)                               | Authentication configuration.                                                                                                    | [`ResolveVersionOptions`](github.qmd#symbol-interface-resolveversionoptions).[`auth`](github.qmd#symbol-interface-resolveversionoptions-property-auth)                             | [packages/core/src/github/releases.ts:112](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L112) |
+| <a id="property-downloaddir"></a> `downloadDir?`               | `string`                                                                           | Custom download directory (uses temp by default).                                                                                | -                                                                                                                                                                                  | [packages/core/src/github/download.ts:51](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/download.ts#L51)   |
+| <a id="property-format"></a> `format?`                         | `"zip"` \| `"tarball"`                                                             | Preferred archive format.                                                                                                        | -                                                                                                                                                                                  | [packages/core/src/github/download.ts:47](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/download.ts#L47)   |
+| <a id="property-includeprereleases"></a> `includePrereleases?` | `boolean`                                                                          | Include prereleases when resolving versions.                                                                                     | [`ResolveVersionOptions`](github.qmd#symbol-interface-resolveversionoptions).[`includePrereleases`](github.qmd#symbol-interface-resolveversionoptions-property-includeprereleases) | [packages/core/src/github/releases.ts:116](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L116) |
+| <a id="property-onprogress"></a> `onProgress?`                 | [`DownloadProgressCallback`](github.qmd#symbol-typealias-downloadprogresscallback) | Progress callback.                                                                                                               | -                                                                                                                                                                                  | [packages/core/src/github/download.ts:49](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/download.ts#L49)   |
+| <a id="property-path"></a> `path?`                             | `string`                                                                           | Repository subdirectory that is installed. Without a tag, the commit recorded is the latest commit that changes this path.       | [`ResolveVersionOptions`](github.qmd#symbol-interface-resolveversionoptions).[`path`](github.qmd#symbol-interface-resolveversionoptions-property-path)                             | [packages/core/src/github/resolve.ts:32](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/resolve.ts#L32)     |
+| <a id="property-signal"></a> `signal?`                         | `AbortSignal`                                                                      | AbortSignal for cancellation.                                                                                                    | [`ResolveVersionOptions`](github.qmd#symbol-interface-resolveversionoptions).[`signal`](github.qmd#symbol-interface-resolveversionoptions-property-signal)                         | [packages/core/src/github/releases.ts:118](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L118) |
+| <a id="property-timeout"></a> `timeout?`                       | `number`                                                                           | Request timeout in milliseconds.                                                                                                 | [`ResolveVersionOptions`](github.qmd#symbol-interface-resolveversionoptions).[`timeout`](github.qmd#symbol-interface-resolveversionoptions-property-timeout)                       | [packages/core/src/github/releases.ts:114](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L114) |
+| <a id="property-track"></a> `track?`                           | `"tag"` \| `"branch"` \| `"commit"`                                                | What a `latest` version follows: the latest tag (default), or the head of the default branch. The other version types ignore it. | [`ResolveVersionOptions`](github.qmd#symbol-interface-resolveversionoptions).[`track`](github.qmd#symbol-interface-resolveversionoptions-property-track)                           | [packages/core/src/github/resolve.ts:37](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/resolve.ts#L37)     |
 
 ## DownloadResult {#symbol-interface-downloadresult}
 
-Defined in: [packages/core/src/github/download.ts:50](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/download.ts#L50)
+Defined in: [packages/core/src/github/download.ts:57](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/download.ts#L57)
 
 Result of a download operation.
 
@@ -589,15 +670,15 @@ Result of a download operation.
 
 | Property                                        | Type                   | Description                                             | Defined in                                                                                                                                                                  |
 | ----------------------------------------------- | ---------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-archivepath"></a> `archivePath` | `string`               | Path to the downloaded archive.                         | [packages/core/src/github/download.ts:52](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/download.ts#L52) |
-| <a id="property-commitsha"></a> `commitSha?`    | `string`               | Full commit SHA in lower case, if resolved to a commit. | [packages/core/src/github/download.ts:58](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/download.ts#L58) |
-| <a id="property-format"></a> `format`           | `"zip"` \| `"tarball"` | Archive format.                                         | [packages/core/src/github/download.ts:56](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/download.ts#L56) |
-| <a id="property-fromtag"></a> `fromTag`         | `boolean`              | Whether the archive is that of a release or a tag.      | [packages/core/src/github/download.ts:60](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/download.ts#L60) |
-| <a id="property-tagname"></a> `tagName`         | `string`               | Resolved tag/version name.                              | [packages/core/src/github/download.ts:54](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/download.ts#L54) |
+| <a id="property-archivepath"></a> `archivePath` | `string`               | Path to the downloaded archive.                         | [packages/core/src/github/download.ts:59](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/download.ts#L59) |
+| <a id="property-commitsha"></a> `commitSha?`    | `string`               | Full commit SHA in lower case, if resolved to a commit. | [packages/core/src/github/download.ts:65](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/download.ts#L65) |
+| <a id="property-format"></a> `format`           | `"zip"` \| `"tarball"` | Archive format.                                         | [packages/core/src/github/download.ts:63](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/download.ts#L63) |
+| <a id="property-fromtag"></a> `fromTag`         | `boolean`              | Whether the archive is that of a release or a tag.      | [packages/core/src/github/download.ts:67](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/download.ts#L67) |
+| <a id="property-tagname"></a> `tagName`         | `string`               | Resolved tag/version name.                              | [packages/core/src/github/download.ts:61](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/download.ts#L61) |
 
 ## GitHubOptions {#symbol-interface-githuboptions}
 
-Defined in: [packages/core/src/github/releases.ts:116](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L116)
+Defined in: [packages/core/src/github/releases.ts:110](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L110)
 
 Options for GitHub API requests.
 
@@ -610,14 +691,14 @@ Options for GitHub API requests.
 
 | Property                                                       | Type                                                 | Description                                  | Defined in                                                                                                                                                                    |
 | -------------------------------------------------------------- | ---------------------------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-auth"></a> `auth?`                             | [`AuthConfig`](auth.qmd#symbol-interface-authconfig) | Authentication configuration.                | [packages/core/src/github/releases.ts:118](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L118) |
-| <a id="property-includeprereleases"></a> `includePrereleases?` | `boolean`                                            | Include prereleases when resolving versions. | [packages/core/src/github/releases.ts:122](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L122) |
-| <a id="property-signal"></a> `signal?`                         | `AbortSignal`                                        | AbortSignal for cancellation.                | [packages/core/src/github/releases.ts:124](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L124) |
-| <a id="property-timeout"></a> `timeout?`                       | `number`                                             | Request timeout in milliseconds.             | [packages/core/src/github/releases.ts:120](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L120) |
+| <a id="property-auth"></a> `auth?`                             | [`AuthConfig`](auth.qmd#symbol-interface-authconfig) | Authentication configuration.                | [packages/core/src/github/releases.ts:112](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L112) |
+| <a id="property-includeprereleases"></a> `includePrereleases?` | `boolean`                                            | Include prereleases when resolving versions. | [packages/core/src/github/releases.ts:116](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L116) |
+| <a id="property-signal"></a> `signal?`                         | `AbortSignal`                                        | AbortSignal for cancellation.                | [packages/core/src/github/releases.ts:118](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L118) |
+| <a id="property-timeout"></a> `timeout?`                       | `number`                                             | Request timeout in milliseconds.             | [packages/core/src/github/releases.ts:114](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L114) |
 
 ## GitHubRelease {#symbol-interface-githubrelease}
 
-Defined in: [packages/core/src/github/releases.ts:35](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L35)
+Defined in: [packages/core/src/github/releases.ts:36](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L36)
 
 GitHub release information.
 
@@ -625,18 +706,18 @@ GitHub release information.
 
 | Property                                        | Type      | Description                        | Defined in                                                                                                                                                                  |
 | ----------------------------------------------- | --------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-draft"></a> `draft`             | `boolean` | Whether this is a draft.           | [packages/core/src/github/releases.ts:51](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L51) |
-| <a id="property-htmlurl"></a> `htmlUrl`         | `string`  | URL to the release page.           | [packages/core/src/github/releases.ts:45](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L45) |
-| <a id="property-name"></a> `name`               | `string`  | Release name/title.                | [packages/core/src/github/releases.ts:39](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L39) |
-| <a id="property-prerelease"></a> `prerelease`   | `boolean` | Whether this is a prerelease.      | [packages/core/src/github/releases.ts:49](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L49) |
-| <a id="property-publishedat"></a> `publishedAt` | `string`  | ISO timestamp when published.      | [packages/core/src/github/releases.ts:47](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L47) |
-| <a id="property-tagname"></a> `tagName`         | `string`  | Release tag name (e.g., "v1.0.0"). | [packages/core/src/github/releases.ts:37](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L37) |
-| <a id="property-tarballurl"></a> `tarballUrl`   | `string`  | URL to download the tarball.       | [packages/core/src/github/releases.ts:43](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L43) |
-| <a id="property-zipballurl"></a> `zipballUrl`   | `string`  | URL to download the zipball.       | [packages/core/src/github/releases.ts:41](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L41) |
+| <a id="property-draft"></a> `draft`             | `boolean` | Whether this is a draft.           | [packages/core/src/github/releases.ts:52](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L52) |
+| <a id="property-htmlurl"></a> `htmlUrl`         | `string`  | URL to the release page.           | [packages/core/src/github/releases.ts:46](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L46) |
+| <a id="property-name"></a> `name`               | `string`  | Release name/title.                | [packages/core/src/github/releases.ts:40](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L40) |
+| <a id="property-prerelease"></a> `prerelease`   | `boolean` | Whether this is a prerelease.      | [packages/core/src/github/releases.ts:50](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L50) |
+| <a id="property-publishedat"></a> `publishedAt` | `string`  | ISO timestamp when published.      | [packages/core/src/github/releases.ts:48](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L48) |
+| <a id="property-tagname"></a> `tagName`         | `string`  | Release tag name (e.g., "v1.0.0"). | [packages/core/src/github/releases.ts:38](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L38) |
+| <a id="property-tarballurl"></a> `tarballUrl`   | `string`  | URL to download the tarball.       | [packages/core/src/github/releases.ts:44](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L44) |
+| <a id="property-zipballurl"></a> `zipballUrl`   | `string`  | URL to download the zipball.       | [packages/core/src/github/releases.ts:42](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L42) |
 
 ## GitHubTag {#symbol-interface-githubtag}
 
-Defined in: [packages/core/src/github/releases.ts:57](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L57)
+Defined in: [packages/core/src/github/releases.ts:58](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L58)
 
 GitHub tag information.
 
@@ -644,14 +725,14 @@ GitHub tag information.
 
 | Property                                      | Type     | Description                  | Defined in                                                                                                                                                                  |
 | --------------------------------------------- | -------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-name"></a> `name`             | `string` | Tag name.                    | [packages/core/src/github/releases.ts:59](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L59) |
-| <a id="property-sha"></a> `sha`               | `string` | Commit SHA.                  | [packages/core/src/github/releases.ts:61](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L61) |
-| <a id="property-tarballurl"></a> `tarballUrl` | `string` | URL to download the tarball. | [packages/core/src/github/releases.ts:65](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L65) |
-| <a id="property-zipballurl"></a> `zipballUrl` | `string` | URL to download the zipball. | [packages/core/src/github/releases.ts:63](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L63) |
+| <a id="property-name"></a> `name`             | `string` | Tag name.                    | [packages/core/src/github/releases.ts:60](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L60) |
+| <a id="property-sha"></a> `sha`               | `string` | Commit SHA.                  | [packages/core/src/github/releases.ts:62](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L62) |
+| <a id="property-tarballurl"></a> `tarballUrl` | `string` | URL to download the tarball. | [packages/core/src/github/releases.ts:66](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L66) |
+| <a id="property-zipballurl"></a> `zipballUrl` | `string` | URL to download the zipball. | [packages/core/src/github/releases.ts:64](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L64) |
 
 ## LatestTag {#symbol-interface-latesttag}
 
-Defined in: [packages/core/src/github/latest.ts:16](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/latest.ts#L16)
+Defined in: [packages/core/src/github/latest.ts:16](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/latest.ts#L16)
 
 Latest tag of a repository.
 
@@ -659,15 +740,15 @@ Latest tag of a repository.
 
 | Property                                      | Type               | Description                                                   | Defined in                                                                                                                                                              |
 | --------------------------------------------- | ------------------ | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-releaseurl"></a> `releaseUrl` | `string` \| `null` | URL to the release page, or null when the tag has no release. | [packages/core/src/github/latest.ts:22](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/latest.ts#L22) |
-| <a id="property-tagname"></a> `tagName`       | `string`           | Tag name as published (e.g., "v1.3.0").                       | [packages/core/src/github/latest.ts:18](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/latest.ts#L18) |
-| <a id="property-tarballurl"></a> `tarballUrl` | `string`           | URL to download the tarball.                                  | [packages/core/src/github/latest.ts:26](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/latest.ts#L26) |
-| <a id="property-version"></a> `version`       | `string`           | Normalised semantic version of the tag (e.g., "1.3.0").       | [packages/core/src/github/latest.ts:20](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/latest.ts#L20) |
-| <a id="property-zipballurl"></a> `zipballUrl` | `string`           | URL to download the zipball.                                  | [packages/core/src/github/latest.ts:24](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/latest.ts#L24) |
+| <a id="property-releaseurl"></a> `releaseUrl` | `string` \| `null` | URL to the release page, or null when the tag has no release. | [packages/core/src/github/latest.ts:22](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/latest.ts#L22) |
+| <a id="property-tagname"></a> `tagName`       | `string`           | Tag name as published (e.g., "v1.3.0").                       | [packages/core/src/github/latest.ts:18](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/latest.ts#L18) |
+| <a id="property-tarballurl"></a> `tarballUrl` | `string`           | URL to download the tarball.                                  | [packages/core/src/github/latest.ts:26](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/latest.ts#L26) |
+| <a id="property-version"></a> `version`       | `string`           | Normalised semantic version of the tag (e.g., "1.3.0").       | [packages/core/src/github/latest.ts:20](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/latest.ts#L20) |
+| <a id="property-zipballurl"></a> `zipballUrl` | `string`           | URL to download the zipball.                                  | [packages/core/src/github/latest.ts:24](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/latest.ts#L24) |
 
 ## ResolvedVersion {#symbol-interface-resolvedversion}
 
-Defined in: [packages/core/src/github/resolve.ts:46](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/resolve.ts#L46)
+Defined in: [packages/core/src/github/resolve.ts:43](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/resolve.ts#L43)
 
 Result of version resolution.
 
@@ -675,15 +756,15 @@ Result of version resolution.
 
 | Property                                      | Type      | Description                                             | Defined in                                                                                                                                                                |
 | --------------------------------------------- | --------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-commitsha"></a> `commitSha?`  | `string`  | Full commit SHA in lower case, if resolved to a commit. | [packages/core/src/github/resolve.ts:54](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/resolve.ts#L54) |
-| <a id="property-fromtag"></a> `fromTag`       | `boolean` | Whether the archive is that of a release or a tag.      | [packages/core/src/github/resolve.ts:56](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/resolve.ts#L56) |
-| <a id="property-tagname"></a> `tagName`       | `string`  | Resolved tag/version name.                              | [packages/core/src/github/resolve.ts:48](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/resolve.ts#L48) |
-| <a id="property-tarballurl"></a> `tarballUrl` | `string`  | URL to download the tarball.                            | [packages/core/src/github/resolve.ts:52](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/resolve.ts#L52) |
-| <a id="property-zipballurl"></a> `zipballUrl` | `string`  | URL to download the zipball.                            | [packages/core/src/github/resolve.ts:50](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/resolve.ts#L50) |
+| <a id="property-commitsha"></a> `commitSha?`  | `string`  | Full commit SHA in lower case, if resolved to a commit. | [packages/core/src/github/resolve.ts:51](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/resolve.ts#L51) |
+| <a id="property-fromtag"></a> `fromTag`       | `boolean` | Whether the archive is that of a release or a tag.      | [packages/core/src/github/resolve.ts:53](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/resolve.ts#L53) |
+| <a id="property-tagname"></a> `tagName`       | `string`  | Resolved tag/version name.                              | [packages/core/src/github/resolve.ts:45](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/resolve.ts#L45) |
+| <a id="property-tarballurl"></a> `tarballUrl` | `string`  | URL to download the tarball.                            | [packages/core/src/github/resolve.ts:49](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/resolve.ts#L49) |
+| <a id="property-zipballurl"></a> `zipballUrl` | `string`  | URL to download the zipball.                            | [packages/core/src/github/resolve.ts:47](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/resolve.ts#L47) |
 
 ## ResolveLatestTagOptions {#symbol-interface-resolvelatesttagoptions}
 
-Defined in: [packages/core/src/github/latest.ts:32](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/latest.ts#L32)
+Defined in: [packages/core/src/github/latest.ts:32](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/latest.ts#L32)
 
 Options for resolving the latest tag.
 
@@ -695,15 +776,15 @@ Options for resolving the latest tag.
 
 | Property                                                       | Type                                                 | Description                                                            | Inherited from                                                                                                                                             | Defined in                                                                                                                                                                    |
 | -------------------------------------------------------------- | ---------------------------------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-auth"></a> `auth?`                             | [`AuthConfig`](auth.qmd#symbol-interface-authconfig) | Authentication configuration.                                          | [`GitHubOptions`](github.qmd#symbol-interface-githuboptions).[`auth`](github.qmd#symbol-interface-githuboptions-property-auth)                             | [packages/core/src/github/releases.ts:118](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L118) |
-| <a id="property-currentversion"></a> `currentVersion?`         | `string`                                             | Installed version. Prereleases qualify only when this is a prerelease. | -                                                                                                                                                          | [packages/core/src/github/latest.ts:34](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/latest.ts#L34)       |
-| <a id="property-includeprereleases"></a> `includePrereleases?` | `boolean`                                            | Include prereleases when resolving versions.                           | [`GitHubOptions`](github.qmd#symbol-interface-githuboptions).[`includePrereleases`](github.qmd#symbol-interface-githuboptions-property-includeprereleases) | [packages/core/src/github/releases.ts:122](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L122) |
-| <a id="property-signal"></a> `signal?`                         | `AbortSignal`                                        | AbortSignal for cancellation.                                          | [`GitHubOptions`](github.qmd#symbol-interface-githuboptions).[`signal`](github.qmd#symbol-interface-githuboptions-property-signal)                         | [packages/core/src/github/releases.ts:124](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L124) |
-| <a id="property-timeout"></a> `timeout?`                       | `number`                                             | Request timeout in milliseconds.                                       | [`GitHubOptions`](github.qmd#symbol-interface-githuboptions).[`timeout`](github.qmd#symbol-interface-githuboptions-property-timeout)                       | [packages/core/src/github/releases.ts:120](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L120) |
+| <a id="property-auth"></a> `auth?`                             | [`AuthConfig`](auth.qmd#symbol-interface-authconfig) | Authentication configuration.                                          | [`GitHubOptions`](github.qmd#symbol-interface-githuboptions).[`auth`](github.qmd#symbol-interface-githuboptions-property-auth)                             | [packages/core/src/github/releases.ts:112](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L112) |
+| <a id="property-currentversion"></a> `currentVersion?`         | `string`                                             | Installed version. Prereleases qualify only when this is a prerelease. | -                                                                                                                                                          | [packages/core/src/github/latest.ts:34](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/latest.ts#L34)       |
+| <a id="property-includeprereleases"></a> `includePrereleases?` | `boolean`                                            | Include prereleases when resolving versions.                           | [`GitHubOptions`](github.qmd#symbol-interface-githuboptions).[`includePrereleases`](github.qmd#symbol-interface-githuboptions-property-includeprereleases) | [packages/core/src/github/releases.ts:116](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L116) |
+| <a id="property-signal"></a> `signal?`                         | `AbortSignal`                                        | AbortSignal for cancellation.                                          | [`GitHubOptions`](github.qmd#symbol-interface-githuboptions).[`signal`](github.qmd#symbol-interface-githuboptions-property-signal)                         | [packages/core/src/github/releases.ts:118](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L118) |
+| <a id="property-timeout"></a> `timeout?`                       | `number`                                             | Request timeout in milliseconds.                                       | [`GitHubOptions`](github.qmd#symbol-interface-githuboptions).[`timeout`](github.qmd#symbol-interface-githuboptions-property-timeout)                       | [packages/core/src/github/releases.ts:114](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L114) |
 
 ## ResolveVersionOptions {#symbol-interface-resolveversionoptions}
 
-Defined in: [packages/core/src/github/resolve.ts:26](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/resolve.ts#L26)
+Defined in: [packages/core/src/github/resolve.ts:27](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/resolve.ts#L27)
 
 Options for version resolution.
 
@@ -717,16 +798,14 @@ Options for version resolution.
 
 ### Properties
 
-| Property                                                       | Type                                                      | Description                                                                                                                      | Inherited from                                                                                                                                             | Defined in                                                                                                                                                                    |
-| -------------------------------------------------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-auth"></a> `auth?`                             | [`AuthConfig`](auth.qmd#symbol-interface-authconfig)      | Authentication configuration.                                                                                                    | [`GitHubOptions`](github.qmd#symbol-interface-githuboptions).[`auth`](github.qmd#symbol-interface-githuboptions-property-auth)                             | [packages/core/src/github/releases.ts:118](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L118) |
-| <a id="property-defaultbranch"></a> `defaultBranch?`           | `string`                                                  | Default branch to use when no releases/tags exist.                                                                               | -                                                                                                                                                          | [packages/core/src/github/resolve.ts:28](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/resolve.ts#L28)     |
-| <a id="property-includeprereleases"></a> `includePrereleases?` | `boolean`                                                 | Include prereleases when resolving versions.                                                                                     | [`GitHubOptions`](github.qmd#symbol-interface-githuboptions).[`includePrereleases`](github.qmd#symbol-interface-githuboptions-property-includeprereleases) | [packages/core/src/github/releases.ts:122](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L122) |
-| <a id="property-latestcommit"></a> `latestCommit?`             | `string`                                                  | Latest commit SHA on default branch (for fallback).                                                                              | -                                                                                                                                                          | [packages/core/src/github/resolve.ts:30](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/resolve.ts#L30)     |
-| <a id="property-path"></a> `path?`                             | `string`                                                  | Repository subdirectory that is installed. Without a tag, the commit recorded is the latest commit that changes this path.       | -                                                                                                                                                          | [packages/core/src/github/resolve.ts:35](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/resolve.ts#L35)     |
-| <a id="property-signal"></a> `signal?`                         | `AbortSignal`                                             | AbortSignal for cancellation.                                                                                                    | [`GitHubOptions`](github.qmd#symbol-interface-githuboptions).[`signal`](github.qmd#symbol-interface-githuboptions-property-signal)                         | [packages/core/src/github/releases.ts:124](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L124) |
-| <a id="property-timeout"></a> `timeout?`                       | `number`                                                  | Request timeout in milliseconds.                                                                                                 | [`GitHubOptions`](github.qmd#symbol-interface-githuboptions).[`timeout`](github.qmd#symbol-interface-githuboptions-property-timeout)                       | [packages/core/src/github/releases.ts:120](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L120) |
-| <a id="property-track"></a> `track?`                           | [`InstallTrack`](types.qmd#symbol-typealias-installtrack) | What a `latest` version follows: the latest tag (default), or the head of the default branch. The other version types ignore it. | -                                                                                                                                                          | [packages/core/src/github/resolve.ts:40](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/resolve.ts#L40)     |
+| Property                                                       | Type                                                 | Description                                                                                                                      | Inherited from                                                                                                                                             | Defined in                                                                                                                                                                    |
+| -------------------------------------------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="property-auth"></a> `auth?`                             | [`AuthConfig`](auth.qmd#symbol-interface-authconfig) | Authentication configuration.                                                                                                    | [`GitHubOptions`](github.qmd#symbol-interface-githuboptions).[`auth`](github.qmd#symbol-interface-githuboptions-property-auth)                             | [packages/core/src/github/releases.ts:112](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L112) |
+| <a id="property-includeprereleases"></a> `includePrereleases?` | `boolean`                                            | Include prereleases when resolving versions.                                                                                     | [`GitHubOptions`](github.qmd#symbol-interface-githuboptions).[`includePrereleases`](github.qmd#symbol-interface-githuboptions-property-includeprereleases) | [packages/core/src/github/releases.ts:116](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L116) |
+| <a id="property-path"></a> `path?`                             | `string`                                             | Repository subdirectory that is installed. Without a tag, the commit recorded is the latest commit that changes this path.       | -                                                                                                                                                          | [packages/core/src/github/resolve.ts:32](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/resolve.ts#L32)     |
+| <a id="property-signal"></a> `signal?`                         | `AbortSignal`                                        | AbortSignal for cancellation.                                                                                                    | [`GitHubOptions`](github.qmd#symbol-interface-githuboptions).[`signal`](github.qmd#symbol-interface-githuboptions-property-signal)                         | [packages/core/src/github/releases.ts:118](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L118) |
+| <a id="property-timeout"></a> `timeout?`                       | `number`                                             | Request timeout in milliseconds.                                                                                                 | [`GitHubOptions`](github.qmd#symbol-interface-githuboptions).[`timeout`](github.qmd#symbol-interface-githuboptions-property-timeout)                       | [packages/core/src/github/releases.ts:114](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L114) |
+| <a id="property-track"></a> `track?`                           | `"tag"` \| `"branch"` \| `"commit"`                  | What a `latest` version follows: the latest tag (default), or the head of the default branch. The other version types ignore it. | -                                                                                                                                                          | [packages/core/src/github/resolve.ts:37](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/resolve.ts#L37)     |
 
 ## CommitComparison {#symbol-typealias-commitcomparison}
 
@@ -734,7 +813,7 @@ Options for version resolution.
 type CommitComparison = "identical" | "ahead" | "behind" | "diverged";
 ```
 
-Defined in: [packages/core/src/github/releases.ts:130](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/releases.ts#L130)
+Defined in: [packages/core/src/github/releases.ts:124](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/releases.ts#L124)
 
 Position of a head commit against a base commit.
 
@@ -744,7 +823,7 @@ Position of a head commit against a base commit.
 type DownloadProgressCallback = (progress) => void;
 ```
 
-Defined in: [packages/core/src/github/download.ts:27](https://github.com/mcanouil/quarto-wizard/blob/b7d550a185f5d7e29506b5543328795c41204575/packages/core/src/github/download.ts#L27)
+Defined in: [packages/core/src/github/download.ts:34](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/download.ts#L34)
 
 Progress callback for downloads.
 
@@ -762,3 +841,13 @@ Progress callback for downloads.
 ### Returns
 
 `void`
+
+## DEFAULT_MAX_DOWNLOAD_SIZE {#symbol-variable-default-max-download-size}
+
+```{.ts filename="TypeScript"}
+const DEFAULT_MAX_DOWNLOAD_SIZE: number;
+```
+
+Defined in: [packages/core/src/github/download.ts:125](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/github/download.ts#L125)
+
+Default maximum download size: 200 MB, twice the default maximum extraction size.

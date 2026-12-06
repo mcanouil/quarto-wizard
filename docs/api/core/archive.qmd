@@ -21,7 +21,10 @@ Provides format detection, extraction, and cleanup utilities for archive files.
 - [detectArchiveFormat](archive.qmd#symbol-function-detectarchiveformat)
 - [extractArchive](archive.qmd#symbol-function-extractarchive)
 - [findExtensionRoot](archive.qmd#symbol-function-findextensionroot)
+- [parseArchiveCommit](archive.qmd#symbol-function-parsearchivecommit)
 - [readArchiveExtensions](archive.qmd#symbol-function-readarchiveextensions)
+- [resolveSourceRoot](archive.qmd#symbol-function-resolvesourceroot)
+- [resolveSubdirectoryRoot](archive.qmd#symbol-function-resolvesubdirectoryroot)
 
 ## Archive Security Module
 
@@ -40,6 +43,7 @@ ZIP and TAR extractors.
 
 - [checkPathTraversal](archive.qmd#symbol-function-checkpathtraversal)
 - [formatSize](archive.qmd#symbol-function-formatsize)
+- [normaliseSubdirectory](archive.qmd#symbol-function-normalisesubdirectory)
 - [validateUrlProtocol](archive.qmd#symbol-function-validateurlprotocol)
 
 ## TAR.GZ Archive Extraction Module
@@ -64,6 +68,7 @@ Includes protection against path traversal and zip bomb attacks.
 
 ### Interfaces
 
+- [ExtractedArchive](archive.qmd#symbol-interface-extractedarchive)
 - [ZipExtractOptions](archive.qmd#symbol-interface-zipextractoptions)
 
 ### Functions
@@ -76,7 +81,7 @@ Includes protection against path traversal and zip bomb attacks.
 function checkPathTraversal(filePath): void;
 ```
 
-Defined in: [packages/core/src/archive/security.ts:29](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/security.ts#L29)
+Defined in: [packages/core/src/archive/security.ts:29](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/security.ts#L29)
 
 Check for path traversal attempts in archive entry paths.
 
@@ -100,7 +105,7 @@ SecurityError if path traversal is detected
 function cleanupExtraction(extractDir): Promise<void>;
 ```
 
-Defined in: [packages/core/src/archive/extract.ts:327](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/extract.ts#L327)
+Defined in: [packages/core/src/archive/extract.ts:431](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/extract.ts#L431)
 
 Clean up a temporary extraction directory.
 
@@ -120,7 +125,7 @@ Clean up a temporary extraction directory.
 function detectArchiveFormat(archivePath): "zip" | "tarball" | null;
 ```
 
-Defined in: [packages/core/src/archive/extract.ts:46](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/extract.ts#L46)
+Defined in: [packages/core/src/archive/extract.ts:65](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/extract.ts#L65)
 
 Detect archive format from file path.
 
@@ -140,7 +145,7 @@ Detect archive format from file path.
 function extractArchive(archivePath, options?): Promise<ExtractResult>;
 ```
 
-Defined in: [packages/core/src/archive/extract.ts:67](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/extract.ts#L67)
+Defined in: [packages/core/src/archive/extract.ts:86](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/extract.ts#L86)
 
 Extract an archive to a temporary directory.
 
@@ -164,10 +169,10 @@ function extractTar(
    archivePath,
    destDir,
    options?
-): Promise<string[]>;
+): Promise<ExtractedArchive>;
 ```
 
-Defined in: [packages/core/src/archive/tar.ts:34](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/tar.ts#L34)
+Defined in: [packages/core/src/archive/tar.ts:35](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/tar.ts#L35)
 
 Extract a TAR.GZ archive to a directory.
 
@@ -181,9 +186,9 @@ Extract a TAR.GZ archive to a directory.
 
 ### Returns
 
-`Promise<string[]>`
+`<code>Promise&lt;<a href="archive.qmd#symbol-interface-extractedarchive" style="text-decoration-line: underline; text-decoration-style: dashed; text-decoration-thickness: 1px; text-decoration-color: currentColor;">ExtractedArchive</a>&gt;</code>`{=html}
 
-List of extracted file paths
+Extracted file paths and the comment of the pax global header
 
 ## extractZip {#symbol-function-extractzip}
 
@@ -192,10 +197,10 @@ function extractZip(
    archivePath,
    destDir,
    options?
-): Promise<string[]>;
+): Promise<ExtractedArchive>;
 ```
 
-Defined in: [packages/core/src/archive/zip.ts:34](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/zip.ts#L34)
+Defined in: [packages/core/src/archive/zip.ts:46](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/zip.ts#L46)
 
 Extract a ZIP archive to a directory.
 
@@ -209,9 +214,9 @@ Extract a ZIP archive to a directory.
 
 ### Returns
 
-`Promise<string[]>`
+`<code>Promise&lt;<a href="archive.qmd#symbol-interface-extractedarchive" style="text-decoration-line: underline; text-decoration-style: dashed; text-decoration-thickness: 1px; text-decoration-color: currentColor;">ExtractedArchive</a>&gt;</code>`{=html}
 
-List of extracted file paths
+Extracted file paths and the archive comment
 
 ## findExtensionRoot {#symbol-function-findextensionroot}
 
@@ -219,7 +224,7 @@ List of extracted file paths
 function findExtensionRoot(extractDir, depth?): Promise<string | null>;
 ```
 
-Defined in: [packages/core/src/archive/extract.ts:135](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/extract.ts#L135)
+Defined in: [packages/core/src/archive/extract.ts:152](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/extract.ts#L152)
 
 Find the extension root in an extracted archive.
 
@@ -245,7 +250,7 @@ Path to extension root or null if not found
 function formatSize(bytes): string;
 ```
 
-Defined in: [packages/core/src/archive/security.ts:70](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/security.ts#L70)
+Defined in: [packages/core/src/archive/security.ts:93](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/security.ts#L93)
 
 Format a byte count for display.
 
@@ -261,13 +266,66 @@ Format a byte count for display.
 
 Human-readable size string
 
+## normaliseSubdirectory {#symbol-function-normalisesubdirectory}
+
+```{.ts filename="TypeScript"}
+function normaliseSubdirectory(input): string;
+```
+
+Defined in: [packages/core/src/archive/security.ts:52](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/security.ts#L52)
+
+Normalise a repository subdirectory given in an install source.
+
+Drops empty and "." segments and a trailing slash.
+Refuses a subdirectory that could leave the repository, before any request is made.
+
+### Parameters
+
+| Parameter | Type     | Description                                |
+| --------- | -------- | ------------------------------------------ |
+| `input`   | `string` | Subdirectory as written (e.g., "sub/dir/") |
+
+### Returns
+
+`string`
+
+Subdirectory with single slashes between segments (e.g., "sub/dir")
+
+### Throws
+
+ExtensionError with code "INVALID_SUBDIRECTORY" for a ".." segment, a leading "/" or a "\\"
+
+## parseArchiveCommit {#symbol-function-parsearchivecommit}
+
+```{.ts filename="TypeScript"}
+function parseArchiveCommit(text): string | undefined;
+```
+
+Defined in: [packages/core/src/archive/extract.ts:57](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/extract.ts#L57)
+
+Read a full commit from an archive comment.
+
+`git archive` writes the commit in the comment of a ZIP and in the pax global header of a TAR.
+
+### Parameters
+
+| Parameter | Type                    | Description     |
+| --------- | ----------------------- | --------------- |
+| `text`    | `string` \| `undefined` | Archive comment |
+
+### Returns
+
+`string` \| `undefined`
+
+The commit in lower case when the trimmed text is exactly 40 hexadecimal characters, otherwise `undefined`
+
 ## readArchiveExtensions {#symbol-function-readarchiveextensions}
 
 ```{.ts filename="TypeScript"}
-function readArchiveExtensions(extractDir): Promise<ArchiveExtensions>;
+function readArchiveExtensions(extractDir, options?): Promise<ArchiveExtensions>;
 ```
 
-Defined in: [packages/core/src/archive/extract.ts:277](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/extract.ts#L277)
+Defined in: [packages/core/src/archive/extract.ts:370](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/extract.ts#L370)
 
 Read the extensions an extracted archive offers, and the repository root they came from.
 
@@ -286,9 +344,13 @@ ordering the fallback below makes immaterial.
 
 ### Parameters
 
-| Parameter    | Type     | Description          |
-| ------------ | -------- | -------------------- |
-| `extractDir` | `string` | Extraction directory |
+| Parameter               | Type                                                                    | Description                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ----------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `extractDir`            | `string`                                                                | Extraction directory                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `options?`              | \{ `archive?`: \{ `repo?`: `string`; \}; `stripWrapper?`: `boolean`; \} | Set `stripWrapper` to false when `extractDir` is already the repository root, such as a subdirectory from `resolveSubdirectoryRoot`, so a sole child directory is not mistaken for an archive wrapper. Set `archive` when the files come from an archive, whose root folder is named after a ref: an extension at the top of the root is then named after `archive.repo`, or after the folder without a trailing version or commit |
+| `options.archive?`      | \{ `repo?`: `string`; \}                                                | -                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `options.archive.repo?` | `string`                                                                | -                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `options.stripWrapper?` | `boolean`                                                               | -                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 ### Returns
 
@@ -296,13 +358,84 @@ ordering the fallback below makes immaterial.
 
 The repository root and the extensions on offer
 
+## resolveSourceRoot {#symbol-function-resolvesourceroot}
+
+```{.ts filename="TypeScript"}
+function resolveSourceRoot(
+   extractDir,
+   source,
+   ref
+): Promise<string>;
+```
+
+Defined in: [packages/core/src/archive/extract.ts:308](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/extract.ts#L308)
+
+Resolve the directory a GitHub source installs from inside an extraction directory.
+
+Without a subdirectory, this is the extraction directory itself.
+With one, the archive wrapper is stripped and the subdirectory is resolved below the
+repository root with `resolveSubdirectoryRoot`.
+
+### Parameters
+
+| Parameter    | Type                                                        | Description                                                        |
+| ------------ | ----------------------------------------------------------- | ------------------------------------------------------------------ |
+| `extractDir` | `string`                                                    | Extraction directory                                               |
+| `source`     | [`GitHubLocator`](types.qmd#symbol-interface-githublocator) | Repository and optional subdirectory of the source                 |
+| `ref`        | `string` \| `undefined`                                     | Tag or commit the archive was downloaded at, for the error message |
+
+### Returns
+
+`Promise<string>`
+
+The extraction directory, or the real path of the subdirectory
+
+### Throws
+
+ExtensionError when the subdirectory is absent, is not a directory, or resolves outside the archive root
+
+## resolveSubdirectoryRoot {#symbol-function-resolvesubdirectoryroot}
+
+```{.ts filename="TypeScript"}
+function resolveSubdirectoryRoot(
+   archiveRoot,
+   subdirectory,
+   label
+): Promise<string>;
+```
+
+Defined in: [packages/core/src/archive/extract.ts:272](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/extract.ts#L272)
+
+Resolve a repository subdirectory inside an extracted archive.
+
+Both sides are resolved with `realpath`, so a symbolic link in the archive cannot lead
+the subdirectory outside the archive root.
+
+### Parameters
+
+| Parameter      | Type     | Description                                                          |
+| -------------- | -------- | -------------------------------------------------------------------- |
+| `archiveRoot`  | `string` | Repository root inside the extraction directory                      |
+| `subdirectory` | `string` | Normalised subdirectory from the install source (e.g., "sub/dir")    |
+| `label`        | `string` | Repository and ref for the error message (e.g., "owner/repo@v1.0.0") |
+
+### Returns
+
+`Promise<string>`
+
+Real path of the subdirectory
+
+### Throws
+
+ExtensionError when the subdirectory is absent, is not a directory, or resolves outside the archive root
+
 ## validateUrlProtocol {#symbol-function-validateurlprotocol}
 
 ```{.ts filename="TypeScript"}
 function validateUrlProtocol(url): void;
 ```
 
-Defined in: [packages/core/src/archive/security.ts:50](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/security.ts#L50)
+Defined in: [packages/core/src/archive/security.ts:73](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/security.ts#L73)
 
 Validate that a URL uses an allowed protocol.
 
@@ -324,7 +457,7 @@ SecurityError if the protocol is not allowed
 
 ## ArchiveExtensions {#symbol-interface-archiveextensions}
 
-Defined in: [packages/core/src/archive/extract.ts:247](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/extract.ts#L247)
+Defined in: [packages/core/src/archive/extract.ts:335](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/extract.ts#L335)
 
 What an extracted archive offers for installation.
 
@@ -332,12 +465,12 @@ What an extracted archive offers for installation.
 
 | Property                                      | Type                                                                                                                                                                                                                                                    | Description                                                                                                                                                                                                        | Defined in                                                                                                                                                                    |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-extensions"></a> `extensions` | `<code><a href="archive.qmd#symbol-interface-discoveredextension" style="text-decoration-line: underline; text-decoration-style: dashed; text-decoration-thickness: 1px; text-decoration-color: currentColor;">DiscoveredExtension</a>[]</code>`{=html} | Extensions the archive offers.                                                                                                                                                                                     | [packages/core/src/archive/extract.ts:255](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/extract.ts#L255) |
-| <a id="property-root"></a> `root`             | `string`                                                                                                                                                                                                                                                | The repository root inside the extraction directory, with any archive wrapper directory stripped. Template files are relative to this, and it is where the repository declares `.quartoignore` and `_extensions/`. | [packages/core/src/archive/extract.ts:253](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/extract.ts#L253) |
+| <a id="property-extensions"></a> `extensions` | `<code><a href="archive.qmd#symbol-interface-discoveredextension" style="text-decoration-line: underline; text-decoration-style: dashed; text-decoration-thickness: 1px; text-decoration-color: currentColor;">DiscoveredExtension</a>[]</code>`{=html} | Extensions the archive offers.                                                                                                                                                                                     | [packages/core/src/archive/extract.ts:343](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/extract.ts#L343) |
+| <a id="property-root"></a> `root`             | `string`                                                                                                                                                                                                                                                | The repository root inside the extraction directory, with any archive wrapper directory stripped. Template files are relative to this, and it is where the repository declares `.quartoignore` and `_extensions/`. | [packages/core/src/archive/extract.ts:341](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/extract.ts#L341) |
 
 ## DiscoveredExtension {#symbol-interface-discoveredextension}
 
-Defined in: [packages/core/src/archive/extract.ts:167](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/extract.ts#L167)
+Defined in: [packages/core/src/archive/extract.ts:184](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/extract.ts#L184)
 
 Information about a discovered extension in an archive.
 
@@ -345,15 +478,28 @@ Information about a discovered extension in an archive.
 
 | Property                                          | Type               | Description                                                                | Defined in                                                                                                                                                                    |
 | ------------------------------------------------- | ------------------ | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-id"></a> `id`                     | `object`           | Extension ID derived from directory structure.                             | [packages/core/src/archive/extract.ts:173](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/extract.ts#L173) |
-| `id.name`                                         | `string`           | -                                                                          | [packages/core/src/archive/extract.ts:173](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/extract.ts#L173) |
-| `id.owner`                                        | `string` \| `null` | -                                                                          | [packages/core/src/archive/extract.ts:173](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/extract.ts#L173) |
-| <a id="property-path"></a> `path`                 | `string`           | Absolute path to the extension root (directory containing _extension.yml). | [packages/core/src/archive/extract.ts:169](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/extract.ts#L169) |
-| <a id="property-relativepath"></a> `relativePath` | `string`           | Path relative to the extraction root (for display purposes).               | [packages/core/src/archive/extract.ts:171](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/extract.ts#L171) |
+| <a id="property-id"></a> `id`                     | `object`           | Extension ID derived from directory structure.                             | [packages/core/src/archive/extract.ts:190](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/extract.ts#L190) |
+| `id.name`                                         | `string`           | -                                                                          | [packages/core/src/archive/extract.ts:190](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/extract.ts#L190) |
+| `id.owner`                                        | `string` \| `null` | -                                                                          | [packages/core/src/archive/extract.ts:190](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/extract.ts#L190) |
+| <a id="property-path"></a> `path`                 | `string`           | Absolute path to the extension root (directory containing _extension.yml). | [packages/core/src/archive/extract.ts:186](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/extract.ts#L186) |
+| <a id="property-relativepath"></a> `relativePath` | `string`           | Path relative to the extraction root (for display purposes).               | [packages/core/src/archive/extract.ts:188](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/extract.ts#L188) |
+
+## ExtractedArchive {#symbol-interface-extractedarchive}
+
+Defined in: [packages/core/src/archive/zip.ts:31](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/zip.ts#L31)
+
+Files written by an extraction, and the comment the archive carries.
+
+### Properties
+
+| Property                                 | Type       | Description                                                                    | Defined in                                                                                                                                                          |
+| ---------------------------------------- | ---------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="property-comment"></a> `comment?` | `string`   | Archive comment, such as the commit that `git archive` writes, or `undefined`. | [packages/core/src/archive/zip.ts:35](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/zip.ts#L35) |
+| <a id="property-files"></a> `files`      | `string[]` | Paths of the extracted files.                                                  | [packages/core/src/archive/zip.ts:33](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/zip.ts#L33) |
 
 ## ExtractOptions {#symbol-interface-extractoptions}
 
-Defined in: [packages/core/src/archive/extract.ts:24](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/extract.ts#L24)
+Defined in: [packages/core/src/archive/extract.ts:25](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/extract.ts#L25)
 
 Options for archive extraction.
 
@@ -361,26 +507,27 @@ Options for archive extraction.
 
 | Property                                       | Type               | Description                             | Defined in                                                                                                                                                                  |
 | ---------------------------------------------- | ------------------ | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-maxsize"></a> `maxSize?`       | `number`           | Maximum total extraction size in bytes. | [packages/core/src/archive/extract.ts:26](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/extract.ts#L26) |
-| <a id="property-onprogress"></a> `onProgress?` | (`file`) => `void` | Progress callback.                      | [packages/core/src/archive/extract.ts:28](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/extract.ts#L28) |
+| <a id="property-maxsize"></a> `maxSize?`       | `number`           | Maximum total extraction size in bytes. | [packages/core/src/archive/extract.ts:27](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/extract.ts#L27) |
+| <a id="property-onprogress"></a> `onProgress?` | (`file`) => `void` | Progress callback.                      | [packages/core/src/archive/extract.ts:29](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/extract.ts#L29) |
 
 ## ExtractResult {#symbol-interface-extractresult}
 
-Defined in: [packages/core/src/archive/extract.ts:34](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/extract.ts#L34)
+Defined in: [packages/core/src/archive/extract.ts:35](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/extract.ts#L35)
 
 Result of archive extraction.
 
 ### Properties
 
-| Property                                      | Type                   | Description                       | Defined in                                                                                                                                                                  |
-| --------------------------------------------- | ---------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-extractdir"></a> `extractDir` | `string`               | Path to the extraction directory. | [packages/core/src/archive/extract.ts:36](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/extract.ts#L36) |
-| <a id="property-files"></a> `files`           | `string[]`             | List of extracted file paths.     | [packages/core/src/archive/extract.ts:38](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/extract.ts#L38) |
-| <a id="property-format"></a> `format`         | `"zip"` \| `"tarball"` | Detected archive format.          | [packages/core/src/archive/extract.ts:40](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/extract.ts#L40) |
+| Property                                      | Type                   | Description                                                    | Defined in                                                                                                                                                                  |
+| --------------------------------------------- | ---------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="property-commit"></a> `commit?`        | `string`               | Full lower-case commit that the archive names, or `undefined`. | [packages/core/src/archive/extract.ts:43](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/extract.ts#L43) |
+| <a id="property-extractdir"></a> `extractDir` | `string`               | Path to the extraction directory.                              | [packages/core/src/archive/extract.ts:37](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/extract.ts#L37) |
+| <a id="property-files"></a> `files`           | `string[]`             | List of extracted file paths.                                  | [packages/core/src/archive/extract.ts:39](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/extract.ts#L39) |
+| <a id="property-format"></a> `format`         | `"zip"` \| `"tarball"` | Detected archive format.                                       | [packages/core/src/archive/extract.ts:41](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/extract.ts#L41) |
 
 ## TarExtractOptions {#symbol-interface-tarextractoptions}
 
-Defined in: [packages/core/src/archive/tar.ts:19](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/tar.ts#L19)
+Defined in: [packages/core/src/archive/tar.ts:20](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/tar.ts#L20)
 
 Options for TAR extraction.
 
@@ -388,12 +535,12 @@ Options for TAR extraction.
 
 | Property                                       | Type               | Description                             | Defined in                                                                                                                                                          |
 | ---------------------------------------------- | ------------------ | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-maxsize"></a> `maxSize?`       | `number`           | Maximum total extraction size in bytes. | [packages/core/src/archive/tar.ts:21](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/tar.ts#L21) |
-| <a id="property-onprogress"></a> `onProgress?` | (`file`) => `void` | Progress callback.                      | [packages/core/src/archive/tar.ts:23](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/tar.ts#L23) |
+| <a id="property-maxsize"></a> `maxSize?`       | `number`           | Maximum total extraction size in bytes. | [packages/core/src/archive/tar.ts:22](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/tar.ts#L22) |
+| <a id="property-onprogress"></a> `onProgress?` | (`file`) => `void` | Progress callback.                      | [packages/core/src/archive/tar.ts:24](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/tar.ts#L24) |
 
 ## ZipExtractOptions {#symbol-interface-zipextractoptions}
 
-Defined in: [packages/core/src/archive/zip.ts:19](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/zip.ts#L19)
+Defined in: [packages/core/src/archive/zip.ts:21](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/zip.ts#L21)
 
 Options for ZIP extraction.
 
@@ -401,8 +548,8 @@ Options for ZIP extraction.
 
 | Property                                       | Type               | Description                             | Defined in                                                                                                                                                          |
 | ---------------------------------------------- | ------------------ | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="property-maxsize"></a> `maxSize?`       | `number`           | Maximum total extraction size in bytes. | [packages/core/src/archive/zip.ts:21](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/zip.ts#L21) |
-| <a id="property-onprogress"></a> `onProgress?` | (`file`) => `void` | Progress callback.                      | [packages/core/src/archive/zip.ts:23](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/zip.ts#L23) |
+| <a id="property-maxsize"></a> `maxSize?`       | `number`           | Maximum total extraction size in bytes. | [packages/core/src/archive/zip.ts:23](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/zip.ts#L23) |
+| <a id="property-onprogress"></a> `onProgress?` | (`file`) => `void` | Progress callback.                      | [packages/core/src/archive/zip.ts:25](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/zip.ts#L25) |
 
 ## DEFAULT_MAX_SIZE {#symbol-variable-default-max-size}
 
@@ -410,7 +557,7 @@ Options for ZIP extraction.
 const DEFAULT_MAX_SIZE: number;
 ```
 
-Defined in: [packages/core/src/archive/security.ts:15](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/security.ts#L15)
+Defined in: [packages/core/src/archive/security.ts:15](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/security.ts#L15)
 
 Default maximum extraction size: 100 MB.
 
@@ -420,7 +567,7 @@ Default maximum extraction size: 100 MB.
 const MAX_COMPRESSION_RATIO: 100 = 100;
 ```
 
-Defined in: [packages/core/src/archive/security.ts:18](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/security.ts#L18)
+Defined in: [packages/core/src/archive/security.ts:18](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/security.ts#L18)
 
 Maximum compression ratio allowed.
 
@@ -430,6 +577,6 @@ Maximum compression ratio allowed.
 const MAX_FILE_COUNT: 10000 = 10_000;
 ```
 
-Defined in: [packages/core/src/archive/security.ts:21](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/archive/security.ts#L21)
+Defined in: [packages/core/src/archive/security.ts:21](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/archive/security.ts#L21)
 
 Maximum number of entries allowed in an archive.

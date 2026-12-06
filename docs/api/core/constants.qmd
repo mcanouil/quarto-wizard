@@ -6,7 +6,18 @@ title: "Constants"
 
 ### Variables
 
+- [OPERATING\_SYSTEM\_FILES](constants.qmd#symbol-variable-operating-system-files)
 - [USER\_AGENT](constants.qmd#symbol-variable-user-agent)
+
+## OPERATING_SYSTEM_FILES {#symbol-variable-operating-system-files}
+
+```{.ts filename="TypeScript"}
+const OPERATING_SYSTEM_FILES: readonly string[];
+```
+
+Defined in: [packages/core/src/constants.ts:5](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/constants.ts#L5)
+
+Files that macOS Finder and Windows Explorer write into a folder when it is opened.
 
 ## USER_AGENT {#symbol-variable-user-agent}
 
@@ -14,6 +25,6 @@ title: "Constants"
 const USER_AGENT: "quarto-wizard" = "quarto-wizard";
 ```
 
-Defined in: [packages/core/src/constants.ts:2](https://github.com/mcanouil/quarto-wizard/blob/9e1d548db38647717aaac1c74c40903ed965e8bc/packages/core/src/constants.ts#L2)
+Defined in: [packages/core/src/constants.ts:2](https://github.com/mcanouil/quarto-wizard/blob/6ab6787636ca464f06c25b5f52f4813dda8cb0ba/packages/core/src/constants.ts#L2)
 
 User-Agent header value for all outgoing HTTP requests.
