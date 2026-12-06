@@ -163,9 +163,9 @@ export function createUseTemplateCommand(overrides: Partial<UseDeps> = {}): Comm
 		if (result.cancelled) {
 			throw cancelled("Template copy cancelled.");
 		}
-		if (globs.length > 0 && result.templateFiles.length === 0 && result.skippedFiles.length === 0) {
+		if (!allFiles && globs.length > 0 && result.templateFiles.length === 0 && result.skippedFiles.length === 0) {
 			throw new CliError(
-				`No template file matches --file ${globs.join(", ")}. The extension was installed, and no file was copied.`,
+				`No template file matches --file ${globs.join(", ")}. No file was copied.`,
 				ExitCode.Error,
 				"Check the --file patterns, or use --all-files.",
 				"NOT_FOUND",

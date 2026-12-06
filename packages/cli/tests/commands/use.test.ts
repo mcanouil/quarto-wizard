@@ -77,6 +77,12 @@ describe("use template", () => {
 		expect(exists("template.qmd")).toBe(false);
 	});
 
+	it("--all-files wins over a --file pattern that matches nothing", async () => {
+		const args = ["use", "template", "../sources/needs-quarto", "--file", "nomatch*", "--all-files"];
+		expect(await run(args, pipe().io, handlers())).toBe(ExitCode.Success);
+		expect(exists("_extensions", "acme", "modern", "_extension.yml")).toBe(true);
+	});
+
 	it("installs every extension of a template that holds several", async () => {
 		const extra = path.join(root, "sources", "template", "_extensions", "acme", "extra");
 		fs.cpSync(path.join(root, "sources", "multi", "_extensions", "acme", "two"), extra, { recursive: true });
