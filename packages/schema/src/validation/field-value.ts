@@ -5,8 +5,8 @@
  * Shared by the YAML and the inline attribute diagnostics. The checks follow
  * the Lua reference validator (`schema.lua`), and a conformance test holds the
  * two to the same findings for the extension schemas in this repository.
- * Type and `const` checks stay with each caller, because an inline attribute
- * is text and a YAML value is not.
+ * The type check stays with each caller, because an inline attribute is text
+ * and a YAML value is not.
  *
  * @module validation
  */
@@ -25,6 +25,7 @@ import { compileSchemaPattern } from "./pattern.js";
  * Machine-readable code of a field value finding.
  */
 export type FieldFindingCode =
+	| "schema-const"
 	| "schema-enum"
 	| "schema-min"
 	| "schema-max"
@@ -87,8 +88,11 @@ function matchesTypeName(value: unknown, name: string): boolean {
  * Whether a value satisfies the declared type. A type name this module does
  * not know is not checked, so a descriptor that declares only such names
  * accepts any value.
+ *
+ * @param value - The value, already coerced to the declared type.
+ * @param type - The declared type of the field.
  */
-function matchesDeclaredType(value: unknown, type: string | string[] | undefined): boolean {
+export function matchesDeclaredType(value: unknown, type: string | string[] | undefined): boolean {
 	const known = typeNames(type).filter((name) => KNOWN_TYPES.has(name));
 	return known.length === 0 || known.some((name) => matchesTypeName(value, name));
 }
@@ -261,6 +265,15 @@ export function valuesEqual(a: unknown, b: unknown): boolean {
 
 function error(code: FieldFindingCode, message: string): FieldFinding {
 	return { code, severity: "error", message };
+}
+
+function checkConst(value: unknown, descriptor: FieldDescriptor, findings: FieldFinding[]): void {
+	if (descriptor.const === undefined) {
+		return;
+	}
+	if (!valuesEqual(coerceFieldValue(descriptor.const, descriptor.type), value)) {
+		findings.push(error("schema-const", `value must be ${JSON.stringify(descriptor.const)}.`));
+	}
 }
 
 function checkEnum(value: unknown, descriptor: FieldDescriptor, findings: FieldFinding[]): void {
@@ -436,7 +449,7 @@ function checkObject(value: Record<string, unknown>, descriptor: FieldDescriptor
 /**
  * Validate one value against a field descriptor.
  *
- * Checks `deprecated`, `enum` (with `enumCaseInsensitive`), the numeric bounds,
+ * Checks `deprecated`, `const`, `enum` (with `enumCaseInsensitive`), the numeric bounds,
  * `multipleOf`, `pattern`, `minLength`, `maxLength`, `uniqueItems`,
  * `propertyNames`, `dependentRequired` and `additionalProperties`. A missing
  * value, a value of another type than the declared one, a `content` value, and
@@ -474,6 +487,7 @@ export function validateFieldValue(key: string, value: unknown, descriptor: Fiel
 		return findings;
 	}
 
+	checkConst(value, descriptor, findings);
 	checkEnum(value, descriptor, findings);
 	if (typeof value === "number") {
 		checkNumeric(value, descriptor, findings);

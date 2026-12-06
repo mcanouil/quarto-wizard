@@ -37,8 +37,9 @@ interface Probe {
 }
 
 // The Lua keywords that `validateFieldValue` reports on the field itself. The
-// other keywords, such as `const`, are left to the callers.
+// type check is left to the callers.
 const KEYWORD_CODES: Record<string, FieldFindingCode> = {
+	const: "schema-const",
 	enum: "schema-enum",
 	multipleOf: "schema-multiple-of",
 	uniqueItems: "schema-unique-items",

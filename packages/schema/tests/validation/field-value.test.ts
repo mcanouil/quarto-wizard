@@ -418,3 +418,19 @@ describe("keywords on numbers, arrays and objects", () => {
 		]);
 	});
 });
+
+describe("const", () => {
+	it("compares by content, after coercing the constant to the declared type", () => {
+		expect(validateFieldValue("box", { a: 1 }, { type: "object", const: { a: 1 } })).toEqual([]);
+		expect(validateFieldValue("flag", true, { type: "boolean", const: "TRUE" })).toEqual([]);
+		expect(validateFieldValue("box", { a: 2 }, { type: "object", const: { a: 1 } })).toEqual([
+			{ code: "schema-const", severity: "error", message: 'value must be {"a":1}.' },
+		]);
+	});
+
+	it("applies to a member that additionalProperties checks", () => {
+		expect(
+			validateFieldValue("box", { a: "x" }, { type: "object", additionalProperties: { type: "string", const: "y" } }),
+		).toEqual([{ code: "schema-const", severity: "error", message: 'key "a": value must be "y".' }]);
+	});
+});

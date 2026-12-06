@@ -4,7 +4,7 @@ import {
 	validateFieldValue,
 	deprecationMessage,
 	coerceFieldValue,
-	valuesEqual,
+	matchesDeclaredType,
 } from "@quarto-wizard/schema";
 import type { SchemaCache, FieldDescriptor } from "@quarto-wizard/schema";
 import { getErrorMessage, pluralise } from "@quarto-wizard/core";
@@ -35,46 +35,14 @@ export function validateSingleValue(key: string, rawValue: unknown, descriptor: 
 		return errors;
 	}
 
-	// Type check.
-	if (descriptor.type) {
-		const knownTypes = new Set(["string", "number", "boolean", "array", "object", "integer"]);
-		const types = Array.isArray(descriptor.type) ? descriptor.type : [descriptor.type];
-		const relevantTypes = types.filter((t) => knownTypes.has(t));
-		if (relevantTypes.length > 0) {
-			const matchesAny = relevantTypes.some((t) => {
-				switch (t) {
-					case "string":
-						return typeof value === "string";
-					case "number":
-						return typeof value === "number";
-					case "integer":
-						return typeof value === "number" && Number.isInteger(value);
-					case "boolean":
-						return typeof value === "boolean";
-					case "array":
-						return Array.isArray(value);
-					case "object":
-						return typeof value === "object" && !Array.isArray(value);
-					default:
-						return false;
-				}
-			});
-			if (!matchesAny) {
-				errors.push(
-					`expected type "${formatType(descriptor.type)}", got ${Array.isArray(value) ? "array" : typeof value}.`,
-				);
-				return errors;
-			}
-		}
+	if (!matchesDeclaredType(value, descriptor.type)) {
+		errors.push(
+			`expected type "${formatType(descriptor.type)}", got ${Array.isArray(value) ? "array" : typeof value}.`,
+		);
+		return errors;
 	}
 
-	// Const check.
-	if (descriptor.const !== undefined && !valuesEqual(value, descriptor.const)) {
-		errors.push(`value must be ${JSON.stringify(descriptor.const)}.`);
-	}
-
-	// Enum, numeric range, pattern and string length checks. A deprecation
-	// is about the key, so the caller reports it there.
+	// A deprecation is about the key, so the caller reports it there.
 	for (const finding of validateFieldValue(key, value, descriptor)) {
 		if (finding.code !== "schema-deprecated") {
 			errors.push(finding.message);

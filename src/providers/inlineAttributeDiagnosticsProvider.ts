@@ -155,17 +155,6 @@ export function validateInlineValue(
 		}
 	}
 
-	// Const check.
-	if (descriptor.const !== undefined) {
-		if (value !== String(descriptor.const)) {
-			findings.push({
-				message: `${noun} "${key}": value must be ${JSON.stringify(descriptor.const)}.`,
-				severity: "error",
-				code: "schema-const",
-			});
-		}
-	}
-
 	return findings;
 }
 
