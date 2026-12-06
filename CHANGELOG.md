@@ -15,6 +15,7 @@
 - feat: Require Node.js 24.14 or later for the command-line tool, which reads the proxy variables through Node.js. A lowercase proxy variable such as `https_proxy` now takes precedence over its uppercase form. (#581)
 - feat: Follow the proxy configuration of the editor in the extension. With `http.proxySupport` set to `off`, the extension no longer reads the proxy variables. (#581)
 - refactor: Keep `owner/repo` only in `RepositoryFailure` of `@quarto-wizard/core`, and report an unreadable manifest or an ambiguous target in the new `extensionFailures` list, with one `ExtensionFailure` for each project. In the JSON output of `quarto-wizard update`, each `unchecked` entry now has a `kind` and the fields `repository`, `extension` and `directory`. (#582)
+- refactor: Remove the `extension` option of `downloadArchive()` in `@quarto-wizard/core`, which now names the file from its content and takes a `maxSize` option, 200 MB by default. (#590)
 - feat: Resolve every update to the latest GitHub tag, the highest version among the releases and tags, and never to a lower version. In `@quarto-wizard/core`, `checkForUpdates()` takes `projectDirs`, checks GitHub when a token is set and returns its failures, while `crossSource` and `getLatestRelease()` are removed.
 - feat: Install the highest semantic version among the releases and tags of `owner/repo`, and no longer the release that GitHub marks as latest. Tag names that are not versions are ignored, and a repository that has only prereleases installs its default branch.
 - refactor: Return an `UpdateCheckResult` object from `checkForUpdates()` in `@quarto-wizard/core`, with `updates`, `repositoryFailures`, `extensionFailures` and `checkFailure`, in place of an array of updates. Each `UpdateInfo` now also carries `projectDir`, `latestRef`, `refKind` and `checkedOn`.
@@ -78,6 +79,15 @@
 - fix: Refuse a link that names a local path in place of a GitHub repository, such as `repo=../x`, so a link installs or uses a template from GitHub only. (#586)
 - fix: Show the diagnostics of every open document, and check a document as soon as it opens. Before, a sweep kept the findings of the last document only, and a document showed nothing until its first edit. (#586)
 - fix: Check `quarto-required` for every extension that an install or a template use selects, and ask once for a requirement that several extensions share. Before, only the first extension was checked, and Use Template never checked. (#587)
+- fix: Time out and cancel a registry or GitHub API request while its body is read. Before, a reply that stalled after its headers hung for ever, and Cancel had no effect. (#590)
+- fix: Stop a download only when no data arrives for 60 seconds. Before, any download that took longer than 60 seconds failed, so a large extension could not be installed over a slow connection. (#590)
+- fix: Say that the GitHub rate limit was reached when the archive download of an install hits it. Before, the download failed with HTTP 403 and asked to check the connection. (#590)
+- fix: Save a downloaded archive so that only its owner can read it, and refuse a download that redirects to a URL that is not https. (#590)
+- fix: Send the custom `httpHeaders` of `@quarto-wizard/core` only to the host of a URL source, and drop them on a redirect to another host. Before, they went to GitHub, the registry and every redirect target. (#590)
+- fix: Refuse a download larger than 200 MB, and a URL source that serves an HTML page or another file that is not an archive. A URL source is now read as a ZIP or TAR archive from its content, whatever its URL ends with. (#590)
+- fix: Count the real size of each ZIP entry as it is extracted, and stop it at the size and compression limits. Before, an entry that declared a false size was inflated whole in memory, so a small archive could use gigabytes of memory. (#590)
+- fix: Report a download that cannot be saved to disk as a write error, with the reason. (#590)
+- fix: Stop an install or an update that is cancelled after its download, before the extension is extracted or replaced. Before, the extension was still replaced. (#590)
 - fix: Keep the installed copy of an extension when an install or an update over it fails. Before, the copy was deleted first, so a failed copy left no extension. (#592)
 - fix: Remove an extension whose manifest cannot be read, and report it when an update check names it. Before, the removal failed and the check stopped with an error. (#592)
 - fix: Stop offering the installed tag again as an update when the manifest version of the extension is lower than its tag. (#592)

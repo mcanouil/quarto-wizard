@@ -10,7 +10,6 @@
 import type { Registry } from "../types/registry.js";
 import { parseRegistry } from "../types/registry.js";
 import type { AuthConfig } from "../types/auth.js";
-import { getAuthHeaders } from "../types/auth.js";
 import { CancellationError } from "../errors.js";
 import { fetchJson } from "./http.js";
 import {
@@ -60,7 +59,6 @@ export async function fetchRegistry(options: RegistryOptions = {}): Promise<Regi
 		cacheDir = getDefaultCacheDir(),
 		forceRefresh = false,
 		cacheTtl = DEFAULT_CACHE_TTL,
-		auth,
 		timeout,
 		signal,
 		allowStale = false,
@@ -74,12 +72,9 @@ export async function fetchRegistry(options: RegistryOptions = {}): Promise<Regi
 		}
 	}
 
-	const headers = getAuthHeaders(auth, false);
-
 	let registry: Registry;
 	try {
 		const raw = await fetchJson<unknown>(registryUrl, {
-			headers,
 			timeout,
 			signal,
 		});

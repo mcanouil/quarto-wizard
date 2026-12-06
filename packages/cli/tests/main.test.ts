@@ -124,6 +124,25 @@ describe("run", () => {
 		expect(fake.stderr()).toContain("HTTPS_PROXY");
 	});
 
+	it("runs the commands that use no network with a malformed proxy variable", async () => {
+		const env = { HTTP_PROXY: "proxy.corp:8080" };
+		const ran: string[] = [];
+		const handler = (name: string) => async () => {
+			ran.push(name);
+			return ExitCode.Success;
+		};
+		const handlers = {
+			list: handler("list"),
+			remove: handler("remove"),
+			configPath: handler("configPath"),
+			configList: handler("configList"),
+		};
+		for (const argv of [["list"], ["remove", "x"], ["config", "path"], ["config", "list"]]) {
+			expect(await run(argv, fakeIO({ env }).io, handlers)).toBe(ExitCode.Success);
+		}
+		expect(ran).toEqual(["list", "remove", "configPath", "configList"]);
+	});
+
 	it("reports a malformed proxy variable as a USAGE error under --json", async () => {
 		const fake = fakeIO({ env: { HTTPS_PROXY: "proxy.corp:8080" } });
 		const code = await run(["--json", "search", "foo"], fake.io, { search: async () => ExitCode.Success });

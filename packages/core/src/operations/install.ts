@@ -23,7 +23,14 @@ import {
 	splitSourceRef,
 } from "../types/manifest.js";
 import { formatExtensionId, isSameExtensionId, parseExtensionRef } from "../types/extension.js";
-import { CancellationError, ExtensionError, LocalEditsError, ManifestError, getErrorMessage } from "../errors.js";
+import {
+	CancellationError,
+	ExtensionError,
+	LocalEditsError,
+	ManifestError,
+	getErrorMessage,
+	throwIfCancelled,
+} from "../errors.js";
 import type { LocalEdit } from "../types/localEdit.js";
 import {
 	NO_SOURCE_RECORD,
@@ -493,6 +500,7 @@ export async function install(source: InstallSource, options: InstallOptions): P
 		}
 
 		onProgress?.({ phase: "extracting", message: "Extracting archive..." });
+		throwIfCancelled(signal);
 
 		const archiveStats = await fs.promises.stat(archivePath);
 		let archiveCommit: string | undefined;
@@ -666,7 +674,17 @@ export async function install(source: InstallSource, options: InstallOptions): P
 			return refusedForQuarto();
 		}
 
-		const primary = await installPlannedExtension(plans[0], recordData, onProgress, options.confirmOverwrite);
+		// The signal is read again after each question, so a cancel never lets the copy start.
+		const askOverwrite = options.confirmOverwrite;
+		const confirmOverwrite: ConfirmOverwriteCallback | undefined = askOverwrite
+			? async (extension) => {
+					const proceed = await askOverwrite(extension);
+					throwIfCancelled(signal);
+					return proceed;
+				}
+			: undefined;
+		throwIfCancelled(signal);
+		const primary = await installPlannedExtension(plans[0], recordData, onProgress, confirmOverwrite);
 		if (primary.cancelled) {
 			return primary;
 		}
@@ -674,9 +692,13 @@ export async function install(source: InstallSource, options: InstallOptions): P
 		const additionalInstalls: InstallResult[] = [];
 		const additionalInstallFailures: { extensionId: ExtensionId; error: string }[] = [];
 		for (const plan of plans.slice(1)) {
+			throwIfCancelled(signal);
 			try {
-				additionalInstalls.push(await installPlannedExtension(plan, recordData, onProgress, options.confirmOverwrite));
+				additionalInstalls.push(await installPlannedExtension(plan, recordData, onProgress, confirmOverwrite));
 			} catch (error) {
+				if (error instanceof CancellationError) {
+					throw error;
+				}
 				const message = getErrorMessage(error);
 				additionalInstallFailures.push({ extensionId: plan.extension.id, error: message });
 				onProgress?.({
