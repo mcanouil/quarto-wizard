@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import { ExtensionDetails } from "../utils/extensionDetails";
-import { showMessageWithLogs } from "../utils/log";
+import { openHttpUrl } from "../utils/openHttpUrl";
 
 /**
  * Normalise contributes values from plural to singular form.
@@ -344,20 +344,9 @@ export async function showExtensionQuickPick(
 
 	// Handle item button clicks (GitHub link)
 	quickPick.onDidTriggerItemButton((e) => {
-		const url = e.item.url;
-		if (!url) {
-			return;
+		if (e.item.url) {
+			void openHttpUrl(e.item.url, e.item.label);
 		}
-		const uri = vscode.Uri.parse(url);
-		const scheme = uri.scheme.toLowerCase();
-		if (scheme !== "http" && scheme !== "https") {
-			showMessageWithLogs(
-				`Failed to open the repository of "${e.item.label}". Only HTTP(S) URLs are supported.`,
-				"warning",
-			);
-			return;
-		}
-		void vscode.env.openExternal(uri);
 	});
 
 	return new Promise((resolve) => {

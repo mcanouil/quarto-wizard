@@ -44,6 +44,7 @@ import {
 	refreshProjectRoots as rediscoverProjectRoots,
 } from "../utils/projectRootsRegistry";
 import { debounce } from "../utils/debounce";
+import { openHttpUrl } from "../utils/openHttpUrl";
 import { applyProjectPolicies, clearProjectConfigCache } from "../utils/projectConfig";
 import { ProjectVisibility } from "../utils/projectVisibility";
 import { WorkspaceFolderTreeItem, ExtensionTreeItem, SnippetItemTreeItem } from "./extensionTreeItems";
@@ -397,24 +398,7 @@ export class ExtensionsInstalled {
 							});
 						}
 					} else {
-						try {
-							const uri = vscode.Uri.parse(item.sourceUrl);
-							const scheme = uri.scheme.toLowerCase();
-							if (scheme !== "http" && scheme !== "https") {
-								showMessageWithLogs(
-									`Failed to open source for "${item.label}". Only HTTP(S) URLs are supported.`,
-									"warning",
-								);
-								return;
-							}
-							const opened = await vscode.env.openExternal(uri);
-							if (!opened) {
-								showMessageWithLogs(`Failed to open source for "${item.label}".`, "error");
-							}
-						} catch (error) {
-							logMessage(`Failed to parse source URL for "${item.label}": ${getErrorMessage(error)}.`, "error");
-							showMessageWithLogs(`Failed to open source for "${item.label}".`, "error");
-						}
+						await openHttpUrl(item.sourceUrl, String(item.label));
 					}
 				},
 			),
