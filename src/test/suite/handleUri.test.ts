@@ -130,6 +130,21 @@ suite("Handle URI Test Suite", () => {
 			assert.deepStrictEqual(toasts, ["Failed to install extension from acme/demo."]);
 		});
 
+		for (const repo of ["../../Downloads/evil.zip", "./x", "a/b@../x", "..%2F..%2Fevil"]) {
+			test(`refuses a local path as the repo: ${repo}`, async () => {
+				let installed = false;
+				stubs.replace(quarto, "installQuartoExtension", async () => {
+					installed = true;
+					return { status: "installed" } as unknown as InstallStatus;
+				});
+
+				await handleUri(vscode.Uri.parse(`vscode://mcanouil.quarto-wizard/install?repo=${repo}`), context);
+
+				assert.strictEqual(installed, false);
+				assert.deepStrictEqual(dialogCalls, []);
+			});
+		}
+
 		test("stays quiet when the install is cancelled", async () => {
 			stubInstall({ status: "cancelled" });
 

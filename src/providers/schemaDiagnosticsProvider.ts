@@ -6,7 +6,7 @@ import type { SchemaDefinitionFinding, SchemaDefinitionSeverity } from "@quarto-
 import { pluralise } from "@quarto-wizard/core";
 import { getDocumentYaml } from "../utils/documentScan";
 import type { AnnotatedYaml, YamlPathSegment } from "../utils/yamlAnnotated";
-import { debounce } from "../utils/debounce";
+import { KeyedDebounce } from "../utils/keyedDebounce";
 import { logMessage } from "../utils/log";
 
 /**
@@ -29,12 +29,12 @@ const SCHEMA_FILENAMES: Record<string, "yaml" | "json"> = {
 export class SchemaDiagnosticsProvider implements vscode.Disposable {
 	private diagnosticCollection: vscode.DiagnosticCollection;
 	private disposables: vscode.Disposable[] = [];
-	private debouncedValidate: ReturnType<typeof debounce>;
+	private readonly debouncedValidate: KeyedDebounce<vscode.TextDocument>;
 
 	constructor() {
 		this.diagnosticCollection = vscode.languages.createDiagnosticCollection("quarto-schema-definition");
 
-		this.debouncedValidate = debounce((document: vscode.TextDocument) => {
+		this.debouncedValidate = new KeyedDebounce((document: vscode.TextDocument) => {
 			this.validateDocument(document);
 		}, 500);
 
@@ -47,11 +47,20 @@ export class SchemaDiagnosticsProvider implements vscode.Disposable {
 			}),
 		);
 
+		// Validate when a document opens.
+		this.disposables.push(
+			vscode.workspace.onDidOpenTextDocument((document) => {
+				if (this.isRelevantDocument(document)) {
+					this.validateDocument(document);
+				}
+			}),
+		);
+
 		// Validate on change (debounced).
 		this.disposables.push(
 			vscode.workspace.onDidChangeTextDocument((event) => {
 				if (this.isRelevantDocument(event.document)) {
-					this.debouncedValidate(event.document);
+					this.debouncedValidate.call(event.document.uri.toString(), event.document);
 				}
 			}),
 		);
@@ -59,6 +68,7 @@ export class SchemaDiagnosticsProvider implements vscode.Disposable {
 		// Clear diagnostics when a document is closed.
 		this.disposables.push(
 			vscode.workspace.onDidCloseTextDocument((document) => {
+				this.debouncedValidate.forget(document.uri.toString());
 				this.diagnosticCollection.delete(document.uri);
 			}),
 		);

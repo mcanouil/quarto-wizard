@@ -71,6 +71,8 @@
 - fix: Refuse a template target folder outside the project, and check the `-C` folder before running a command. (#572)
 - fix: Report an extension whose manifest cannot be read when checking for updates, and exit the command-line `update` with 4. (#575)
 - fix: Leave the release notes file and local tool files out of the published extension package. (#585)
+- fix: Refuse a link that names a local path in place of a GitHub repository, such as `repo=../x`, so a link installs or uses a template from GitHub only. (#586)
+- fix: Show the diagnostics of every open document, and check a document as soon as it opens. Before, a sweep kept the findings of the last document only, and a document showed nothing until its first edit. (#586)
 - fix: Recognise a full commit of 40 characters as a commit pin.
 - fix: Check YAML options and inline attribute values the same way as the Lua validator. The diagnostic codes `schema-enum-invalid`, `schema-range` and `schema-length` are now `schema-enum`, `schema-min` or `schema-max`, and `schema-min-length` or `schema-max-length`.
 - fix: Install and update the default branch of an extension from the archive GitHub serves for it, so the real default branch is installed and its commit recorded, even when the GitHub API is not available. Quarto Wizard no longer guesses `main`.

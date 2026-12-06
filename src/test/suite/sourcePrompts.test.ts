@@ -42,6 +42,13 @@ suite("Source Prompts Test Suite", () => {
 			{ value: "owner/repo/a/../b", description: "inner parent segment in subdirectory" },
 			{ value: "owner/repo/.", description: "current segment in subdirectory" },
 			{ value: "owner/repo/a/./b@v1", description: "inner current segment in subdirectory with a ref" },
+			{ value: "./x", description: "current directory as owner" },
+			{ value: "../x", description: "parent directory as owner" },
+			{ value: "../../Downloads/evil.zip", description: "relative path to an archive" },
+			{ value: "owner/..", description: "parent directory as repository" },
+			{ value: "owner/.", description: "current directory as repository" },
+			{ value: "a/b@../x", description: "parent segment in ref" },
+			{ value: "a/b@v1..2", description: "double dot in ref" },
 		];
 
 		for (const { value, description } of invalidCases) {

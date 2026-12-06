@@ -1,6 +1,9 @@
 import * as assert from "assert";
+import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
+import { diagnosticsSettle, replaceText } from "./providerFixtures";
 import { SchemaDiagnosticsProvider } from "../../providers/schemaDiagnosticsProvider";
 
 const FIXTURES = path.resolve(__dirname, "..", "..", "..", "test-fixtures", "schema-diagnostics");
@@ -78,5 +81,43 @@ suite("Schema Diagnostics Provider", () => {
 		);
 		provider.revalidateAll();
 		assert.deepStrictEqual(vscode.languages.getDiagnostics(document.uri), []);
+	});
+
+	suite("many documents", () => {
+		const invalid = fs.readFileSync(path.join(FIXTURES, "invalid", "_schema.yml"), "utf8");
+		const valid = fs.readFileSync(path.join(FIXTURES, "valid", "_schema.yml"), "utf8");
+		let directories: string[];
+
+		setup(() => {
+			directories = [];
+		});
+
+		teardown(() => {
+			for (const directory of directories) {
+				fs.rmSync(directory, { recursive: true, force: true });
+			}
+		});
+
+		function schemaFile(text: string): vscode.Uri {
+			const directory = fs.mkdtempSync(path.join(os.tmpdir(), "qw-schema-"));
+			directories.push(directory);
+			fs.writeFileSync(path.join(directory, "_extension.yml"), "title: Demo\n");
+			fs.writeFileSync(path.join(directory, "_schema.yml"), text);
+			return vscode.Uri.file(path.join(directory, "_schema.yml"));
+		}
+
+		test("Validates a document when it opens", async () => {
+			const file = schemaFile(invalid);
+			await vscode.workspace.openTextDocument(file);
+			await diagnosticsSettle([file]);
+		});
+
+		test("Validates two documents edited within one debounce window", async () => {
+			const first = await vscode.workspace.openTextDocument(schemaFile(valid));
+			const second = await vscode.workspace.openTextDocument(schemaFile(valid));
+			await replaceText(first, invalid);
+			await replaceText(second, invalid);
+			await diagnosticsSettle([first.uri, second.uri]);
+		});
 	});
 });
