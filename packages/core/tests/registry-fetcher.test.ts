@@ -53,12 +53,17 @@ describe("fetchRegistry with allowStale", () => {
 		void settled.then(() => {
 			pending = false;
 		});
-		for (let step = 0; pending && step < 100; step++) {
-			await vi.advanceTimersToNextTimerAsync();
+		// The cache is read with real file system calls, which can outlast any fixed number of
+		// event loop turns on a slow runner, so the limit is real time, not a step count.
+		const deadline = Date.now() + 10_000;
+		while (pending && Date.now() < deadline) {
+			if (vi.getTimerCount() > 0) {
+				await vi.advanceTimersToNextTimerAsync();
+			}
 			await new Promise((resolve) => setImmediate(resolve));
 		}
 		if (pending) {
-			throw new Error("The request did not settle after 100 timer steps.");
+			throw new Error("The request did not settle within 10 seconds.");
 		}
 		const result = await settled;
 		if (!result.ok) {
