@@ -29,11 +29,17 @@ suite("YAML Diagnostics Provider", () => {
 	async function findingsOf(fixture: string): Promise<{ text: string; message: string; severity: number }[]> {
 		const document = await openProviderFixture(fixture);
 		await provider.validateDocument(document);
-		return vscode.languages.getDiagnostics(document.uri).map((diagnostic) => ({
-			text: document.getText(diagnostic.range),
-			message: diagnostic.message,
-			severity: diagnostic.severity,
-		}));
+		// The extension host runs its own provider, which now validates on open too, so a finding can arrive twice.
+		const seen = new Map<string, { text: string; message: string; severity: number }>();
+		for (const diagnostic of vscode.languages.getDiagnostics(document.uri)) {
+			const { start } = diagnostic.range;
+			seen.set(`${diagnostic.message}@${start.line}:${start.character}`, {
+				text: document.getText(diagnostic.range),
+				message: diagnostic.message,
+				severity: diagnostic.severity,
+			});
+		}
+		return [...seen.values()];
 	}
 
 	test("Checks the options under the optionsKey of a schema", async () => {
