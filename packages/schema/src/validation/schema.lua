@@ -127,6 +127,9 @@ local NUMERIC_KEYWORDS = {
   'minLength', 'maxLength', 'minItems', 'maxItems',
 }
 
+--- Top-level sections of a schema file, each a mapping.
+local SCHEMA_SECTIONS = { 'options', 'shortcodes', 'formats', 'projects', 'attributes', 'classes', 'cells' }
+
 --- Keywords whose value is a boolean. `additionalProperties` can also hold a
 --- descriptor. `deprecated` is not listed, because a string there is a message.
 local BOOLEAN_KEYWORDS = { 'required', 'uniqueItems', 'enumCaseInsensitive', 'additionalProperties' }
@@ -1623,8 +1626,17 @@ local _compile
 --- @param spec table Raw field descriptor
 --- @return table Compiled descriptor
 _compile = function(spec)
+  -- A schema file is not read against the meta-schema, so a descriptor such as
+  -- `foo: true` reaches here. It becomes a descriptor that constrains nothing
+  -- and carries the fault, so the fault is reported at its path.
   if type(spec) ~= 'table' then
-    return spec
+    return {
+      _keyword_faults = {
+        string.format('schema declares this field as "%s"; a field descriptor must be a mapping.',
+          _format_value(spec)),
+      },
+      _has_faults = true,
+    }
   end
 
   local cached = _compiled_cache[spec]
@@ -1635,6 +1647,22 @@ _compile = function(spec)
   local out = {}
   for key, value in pairs(spec) do
     out[key] = value
+  end
+
+  if type(out.type) == 'table' then
+    local names = {}
+    for _, name in ipairs(out.type) do
+      if type(name) == 'string' then
+        names[#names + 1] = name
+      end
+    end
+    if #names ~= #out.type or not _is_array(out.type) then
+      out._keyword_faults = out._keyword_faults or {}
+      out._keyword_faults[#out._keyword_faults + 1] = string.format(
+        'schema declares "type" as "%s"; write a type name or a list of type names.',
+        _format_value(out.type))
+      out.type = #names > 0 and names or nil
+    end
   end
 
   local type_spec = out.type
@@ -1888,12 +1916,12 @@ local function _check_string_length(value, spec, path, context)
   end
   if type(spec.minLength) == 'number' and length < spec.minLength then
     _report(context, 'error', path, 'minLength', string.format(
-      'must be at least %d characters, got %d.', spec.minLength, length
+      'must be at least %s characters, got %d.', _format_value(spec.minLength), length
     ))
   end
   if type(spec.maxLength) == 'number' and length > spec.maxLength then
     _report(context, 'error', path, 'maxLength', string.format(
-      'must be at most %d characters, got %d.', spec.maxLength, length
+      'must be at most %s characters, got %d.', _format_value(spec.maxLength), length
     ))
   end
 end
@@ -1906,12 +1934,12 @@ local function _check_array(value, spec, path, context)
   local length = #value
   if type(spec.minItems) == 'number' and length < spec.minItems then
     _report(context, 'error', path, 'minItems', string.format(
-      'must have at least %d items, got %d.', spec.minItems, length
+      'must have at least %s items, got %d.', _format_value(spec.minItems), length
     ))
   end
   if type(spec.maxItems) == 'number' and length > spec.maxItems then
     _report(context, 'error', path, 'maxItems', string.format(
-      'must have at most %d items, got %d.', spec.maxItems, length
+      'must have at most %s items, got %d.', _format_value(spec.maxItems), length
     ))
   end
   if spec.uniqueItems == true then
@@ -2413,17 +2441,21 @@ function M.load_schema(filename)
     options_key = nil
   end
 
-  return {
+  local loaded = {
     ['$schema'] = raw['$schema'],
     optionsKey = options_key,
-    options = raw.options or {},
-    shortcodes = raw.shortcodes or {},
-    formats = raw.formats or {},
-    projects = raw.projects or {},
-    attributes = raw.attributes or {},
-    classes = raw.classes or {},
-    cells = raw.cells or {},
-  }, nil
+  }
+  for _, section in ipairs(SCHEMA_SECTIONS) do
+    local value = raw[section]
+    if value ~= nil and type(value) ~= 'table' then
+      _env.warn(string.format(
+        'Schema "%s": "%s" should be a mapping, not "%s"; it is ignored.',
+        filename, section, _format_value(value)))
+      value = nil
+    end
+    loaded[section] = value or {}
+  end
+  return loaded, nil
 end
 
 --- List the keys of a parsed mapping in the order the schema declared them.
@@ -2908,7 +2940,14 @@ function M.extract_meta_options(meta, extension_name, options_key)
     extension_meta = meta and meta[options_key]
     path = options_key
   else
-    extension_meta = meta and meta['extensions'] and meta['extensions'][extension_name]
+    local extensions = meta and meta['extensions']
+    if extensions ~= nil and extensions ~= '' and not _is_meta_map(extensions) then
+      _env.warn(string.format(
+        'Extension "%s": "extensions" should be a map of extensions, not %s; it is ignored.',
+        extension_name, _describe_meta_kind(extensions)))
+      return {}
+    end
+    extension_meta = extensions and extensions[extension_name]
     path = 'extensions.' .. tostring(extension_name)
   end
   -- A bare key such as `revealjs-demo:` is YAML null, which Pandoc delivers

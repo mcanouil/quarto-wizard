@@ -2837,6 +2837,90 @@ test('Markdown emphasis in a metadata string is still flattened', function()
 end)
 
 -- ============================================================================
+-- MALFORMED INPUT
+-- ============================================================================
+
+test('a fractional minLength is reported, not raised', function()
+  local loaded = load_schema([[
+options:
+  label:
+    type: string
+    minLength: 2.5
+]])
+  local valid, errors = schema.validate({ label = 'ab' }, loaded.options)
+  assert_false(valid, 'two characters are fewer than 2.5')
+  assert_contains(errors, 'at least 2.5 characters')
+end)
+
+test('a fractional maxItems is reported, not raised', function()
+  local loaded = load_schema([[
+options:
+  tags:
+    type: array
+    maxItems: 1.5
+]])
+  local valid, errors = schema.validate({ tags = { 'a', 'b' } }, loaded.options)
+  assert_false(valid, 'two items are more than 1.5')
+  assert_contains(errors, 'at most 1.5 items')
+end)
+
+test('a descriptor that is not a mapping is reported, not raised', function()
+  local loaded = load_schema([[
+options:
+  foo: true
+  bar:
+    type: string
+]])
+  local valid, errors = schema.validate({ foo = 'x', bar = 'y' }, loaded.options)
+  assert_false(valid, 'the malformed descriptor is a schema error')
+  assert_contains(errors, 'foo: schema declares this field as "true"')
+end)
+
+test('a nested descriptor that is not a mapping is reported, not raised', function()
+  local loaded = load_schema([[
+options:
+  box:
+    type: object
+    properties:
+      inner: 3
+]])
+  local valid, errors = schema.validate({ box = { inner = 'x' } }, loaded.options)
+  assert_false(valid, 'the malformed descriptor is a schema error')
+  assert_contains(errors, 'box.inner: schema declares this field as "3"')
+end)
+
+test('a type list with a non-string entry is reported, not raised', function()
+  local loaded = load_schema([[
+options:
+  size:
+    type: [number, true]
+]])
+  local valid, errors = schema.validate({ size = { 1 } }, loaded.options)
+  assert_false(valid)
+  assert_contains(errors, 'schema declares "type" as "[number, true]"')
+  assert_contains(errors, 'must be of type "number"')
+  local ok_valid = schema.validate({ size = 3 }, loaded.options)
+  assert_false(ok_valid, 'the schema fault is still an error')
+end)
+
+test('document metadata extensions: true gives no options and no error', function()
+  local meta = pandoc.read('---\nextensions: true\n---\n', 'markdown').meta
+  local options = schema.extract_meta_options(meta, 'demo')
+  assert_eq(next(options), nil, 'no options are read')
+  assert_eq(#logged, 1, 'one message is logged')
+  assert_contains(logged[1], '"extensions" should be a map')
+end)
+
+test('a schema section that is not a mapping is reported and read as empty', function()
+  local loaded = load_schema('options: text\nshortcodes: 3\n')
+  assert_eq(next(loaded.options), nil, 'options is read as empty')
+  assert_eq(next(loaded.shortcodes), nil, 'shortcodes is read as empty')
+  assert_eq(#logged, 2, 'one message per section')
+  assert_contains(logged, '"options" should be a mapping')
+  assert_contains(logged, '"shortcodes" should be a mapping')
+end)
+
+-- ============================================================================
 -- REPORT
 -- ============================================================================
 
