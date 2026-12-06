@@ -12,7 +12,7 @@
  */
 
 import { readFileSync, writeFileSync, readdirSync, statSync } from "node:fs";
-import { join, dirname } from "node:path";
+import { join, dirname, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -44,7 +44,8 @@ function getPackageDirs() {
 function syncPackage(rootPkg, pkgDir) {
 	const pkgPath = join(pkgDir, "package.json");
 	const pkg = readJson(pkgPath);
-	const relativePath = pkgDir.replace(rootDir + "/", "");
+	// npm reads repository.directory as a POSIX path on every platform.
+	const relativePath = relative(rootDir, pkgDir).split(sep).join("/");
 
 	let changed = false;
 

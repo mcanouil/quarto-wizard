@@ -13,6 +13,8 @@ Use it in a script, in a continuous integration job, or in any editor.
 The tool needs Node.js 24.14 or newer.
 It does not need Quarto, except for one optional check.
 If an extension declares `quarto-required`, the tool runs `quarto --version` to compare the versions.
+The tool runs the first `quarto` in the absolute folders of `PATH`.
+On Windows, it runs `quarto.exe` only: a `quarto.cmd` or `quarto.bat` counts as not installed.
 If Quarto is not installed, the tool warns once and goes on.
 
 ## Install

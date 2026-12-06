@@ -78,6 +78,7 @@ Before it writes anything, it checks the `quarto-required` of each extension, as
 With `--file` or `--all-files`, the command installs the extensions first, and then copies the files.
 If a template file already exists and you did not pass `--yes`, a run without a terminal exits with `3` after it installed the extension.
 Run it again with `--yes` to copy the files.
+If no template file matches `--file`, the command exits with `1` after it installed the extensions.
 Without those flags, the command asks which files to copy, or exits with `3` in a run without a terminal, before it installs anything.
 The folder for `--into` must be inside the project.
 
