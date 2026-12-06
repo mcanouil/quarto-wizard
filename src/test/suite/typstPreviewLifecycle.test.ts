@@ -295,6 +295,37 @@ suite("Typst Preview Lifecycle Test Suite", () => {
 		controller.dispose();
 	});
 
+	test("Should compile again once a file the preview reads beside the block changes", async () => {
+		// An imported `.typ` file decides the image as much as the block does, and
+		// it is not part of the key the image is remembered under.
+		const compiler = new StubCompiler({ svg: SVG, stderr: "" });
+		const { controller } = makeController(compiler);
+		const document = await plainDocument();
+
+		await nextResultFor(controller, document);
+		assert.strictEqual(compiler.sources.length, 1);
+
+		const recompiled = nextResult(controller);
+		(controller as unknown as { contextDebounce: () => void }).contextDebounce();
+		await recompiled;
+		assert.strictEqual(compiler.sources.length, 2, "the image was not answered from the cache");
+		controller.dispose();
+	});
+
+	test("Should compile a failed block again rather than answer from the cache", async () => {
+		// A failure can come from outside the source, such as an image file that
+		// does not exist yet, and remembering it would keep the error after its
+		// cause is gone.
+		const compiler = new StubCompiler({ stderr: "error: file not found" });
+		const { controller } = makeController(compiler);
+		const document = await plainDocument();
+
+		await nextResultFor(controller, document);
+		await nextResultFor(controller, document);
+		assert.strictEqual(compiler.sources.length, 2);
+		controller.dispose();
+	});
+
 	test("Should drop the last good image when the block under the cursor changes", async () => {
 		// An error of one block over the image of another says nothing true about
 		// either of them.

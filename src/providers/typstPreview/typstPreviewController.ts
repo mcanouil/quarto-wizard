@@ -363,6 +363,9 @@ export class TypstPreviewController implements vscode.Disposable {
 		this.selectionDebounce = debounce(() => this.refresh(), SELECTION_DEBOUNCE_MS);
 		this.contextDebounce = debounce(() => {
 			this.contexts.forgetFiles();
+			// An imported file decides the image too, and the key of a remembered
+			// image holds only the source, the command and the binary.
+			this.images.clear();
 			this.recompile();
 		}, CONTEXT_DEBOUNCE_MS);
 		this.images = new TypstImageMemory(options.cacheLimitBytes);
