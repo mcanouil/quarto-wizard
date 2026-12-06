@@ -85,6 +85,7 @@
 - fix: Show an error when a template use fails, and when an install or a template use opened from a link fails. Before, both ended without a message.
 - fix: End an inline code span at its paragraph, as Pandoc does. A lone backtick, as in "Press the ` key", no longer turns the next paragraphs into code, so their attributes are checked again.
 - fix: Accept a line of three dots as the end of the front matter, as Pandoc and Quarto do. Before, completion, hover and checks of the YAML read past it, or found no front matter at all.
+- fix: Skip an escaped shortcode such as `{{{< var name >}}}` in the checks of a document. Quarto shows it as text, so it no longer gets a missing attribute or a type error.
 
 ### Documentation
 

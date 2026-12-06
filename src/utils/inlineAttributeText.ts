@@ -312,7 +312,12 @@ export function extractBlocks(text: string, fencedBlocks?: readonly FencedBlock[
 		if (match.index === undefined) {
 			continue;
 		}
-		if (overlapsExclusionRanges(fencedRanges, inlineRanges, match.index, match.index + match[0].length - 1)) {
+		const matchEnd = match.index + match[0].length;
+		// Quarto shows `{{{< name >}}}` as the literal text `{{< name >}}`.
+		if (text[match.index - 1] === "{" && text[matchEnd] === "}") {
+			continue;
+		}
+		if (overlapsExclusionRanges(fencedRanges, inlineRanges, match.index, matchEnd - 1)) {
 			continue;
 		}
 		// Content is everything between {{< and >}}.

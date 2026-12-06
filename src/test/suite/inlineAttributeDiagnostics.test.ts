@@ -790,6 +790,25 @@ suite("Inline Attribute Diagnostics", () => {
 		});
 	});
 
+	suite("extractBlocks (escaped shortcodes)", () => {
+		test("should not return an escaped shortcode", () => {
+			const text = "Write {{{< var name >}}} to show the shortcode.";
+			assert.deepStrictEqual(
+				extractBlocks(text).filter((block) => block.type === "shortcode"),
+				[],
+			);
+		});
+
+		test("should return a shortcode next to a brace that does not escape it", () => {
+			const text = "{{{< var a >}} and {{< var b >}}}";
+			const shortcodes = extractBlocks(text).filter((block) => block.type === "shortcode");
+			assert.deepStrictEqual(
+				shortcodes.map((block) => block.content),
+				[" var a ", " var b "],
+			);
+		});
+	});
+
 	suite("extractBlocks (YAML front matter)", () => {
 		test("should not extract a {...} block from a YAML literal block scalar", () => {
 			const text = [
