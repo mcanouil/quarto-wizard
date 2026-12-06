@@ -157,6 +157,10 @@ describe("parseInstallSource", () => {
 		});
 	});
 
+	it("throws an ExtensionError for an invalid repository name", () => {
+		expect(() => parseInstallSource("owner/re po")).toThrow(ExtensionError);
+	});
+
 	describe("URL sources", () => {
 		it("should parse https URL", () => {
 			const result = parseInstallSource("https://github.com/quarto-ext/fontawesome/archive/main.zip");

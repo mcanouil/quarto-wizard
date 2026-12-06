@@ -7,6 +7,8 @@
  * @module types
  */
 
+import { ExtensionError } from "../errors.js";
+
 /**
  * Unique identifier for a Quarto extension.
  * Supports both "owner/name" and name-only patterns.
@@ -51,7 +53,7 @@ export function parseExtensionId(input: string): ExtensionId {
 	const trimmed = input.trim();
 
 	if (!trimmed) {
-		throw new Error("Extension ID must not be empty");
+		throw new ExtensionError("Extension ID must not be empty");
 	}
 
 	const slashIndex = trimmed.indexOf("/");
@@ -78,10 +80,10 @@ const ID_SEGMENT_PATTERN = /^[@a-zA-Z0-9._-]+$/;
  */
 function validateIdSegment(segment: string, label: string): void {
 	if (segment === "." || segment === "..") {
-		throw new Error(`Invalid extension ${label} "${segment}": "." and ".." are not allowed`);
+		throw new ExtensionError(`Invalid extension ${label} "${segment}": "." and ".." are not allowed`);
 	}
 	if (!ID_SEGMENT_PATTERN.test(segment)) {
-		throw new Error(
+		throw new ExtensionError(
 			`Invalid extension ${label} "${segment}": only alphanumeric characters, hyphens, underscores, and dots are allowed`,
 		);
 	}
