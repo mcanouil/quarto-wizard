@@ -523,6 +523,30 @@ describe("TAR extraction", () => {
 		expect((error as ExtensionError).message).toContain("ENAMETOOLONG");
 	});
 
+	it("points to the disk when a tar entry cannot be written", async () => {
+		const unwritableTarPath = path.join(tempDir, "unwritable-suggestion.tar.gz");
+		await writeTarEntries(unwritableTarPath, [{ path: `${"x".repeat(300)}.txt`, body: "1" }]);
+
+		const error = await extractTar(unwritableTarPath, path.join(tempDir, "dest-disk")).catch((e: unknown) => e);
+
+		expect((error as ExtensionError).suggestion).toMatch(/free space/);
+	});
+
+	it("points to the archive when a tar entry has a type that cannot be extracted", async () => {
+		const fifoTarPath = path.join(tempDir, "fifo.tar");
+		await fs.promises.writeFile(
+			fifoTarPath,
+			Buffer.concat([createUstarHeader("pipe", "6", ""), Buffer.alloc(USTAR_BLOCK_SIZE * 2)]),
+		);
+
+		const error = await extractTar(fifoTarPath, path.join(tempDir, "dest-fifo")).catch((e: unknown) => e);
+
+		expect(error).toBeInstanceOf(ExtensionError);
+		expect((error as ExtensionError).message).toContain("TAR_ENTRY_UNSUPPORTED");
+		expect((error as ExtensionError).suggestion).not.toMatch(/free space/);
+		expect((error as ExtensionError).suggestion).toMatch(/archive/);
+	});
+
 	it("rejects tar archives exceeding max size", async () => {
 		const destDir = path.join(tempDir, "dest-oversize");
 

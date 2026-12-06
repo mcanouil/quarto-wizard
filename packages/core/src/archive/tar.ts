@@ -107,7 +107,10 @@ export async function extractTar(
 		const reason = message.includes(errorCode) ? message : `${message} (${errorCode})`;
 		throw new ExtensionError(`Cannot extract ${label} from the archive: ${reason}.`, {
 			cause: data instanceof Error ? data : undefined,
-			suggestion: "Check the free space, the permissions and the path length limits of the temporary folder",
+			suggestion:
+				code === "TAR_ENTRY_ERROR"
+					? "Check the free space, the permissions and the path length limits of the temporary folder"
+					: "The archive is damaged or holds an entry that cannot be extracted; download it again or use another release",
 		});
 	}
 
