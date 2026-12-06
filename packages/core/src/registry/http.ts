@@ -7,7 +7,7 @@
  * @module registry
  */
 
-import { CancellationError, NetworkError, RateLimitError } from "../errors.js";
+import { CancellationError, NetworkError, RateLimitError, connectionError } from "../errors.js";
 import { USER_AGENT } from "../constants.js";
 import { detectSamlSsoError } from "../samlSso.js";
 
@@ -70,7 +70,7 @@ async function fetchWithTimeout(
 			}
 			throw new NetworkError(`Request timed out after ${timeout}ms`, { cause: error });
 		}
-		throw error;
+		throw connectionError(error, url);
 	} finally {
 		clearTimeout(timeoutId);
 		externalSignal?.removeEventListener("abort", onExternalAbort);

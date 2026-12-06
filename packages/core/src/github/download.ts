@@ -15,10 +15,14 @@ import type { AuthConfig } from "../types/auth.js";
 import type { VersionSpec } from "../types/extension.js";
 import { USER_AGENT } from "../constants.js";
 import { getAuthHeaders } from "../types/auth.js";
-import { CancellationError, NetworkError } from "../errors.js";
+import { CancellationError, NetworkError, connectionError } from "../errors.js";
 import { detectSamlSsoError } from "../samlSso.js";
 import { formatSize, validateUrlProtocol } from "../archive/security.js";
 import { resolveVersion, type ResolveVersionOptions } from "./resolve.js";
+
+function isAbortError(error: unknown): boolean {
+	return error instanceof Error && error.name === "AbortError";
+}
 
 /**
  * Progress callback for downloads.
@@ -164,12 +168,15 @@ export async function downloadArchive(
 	const dir = downloadDir ?? os.tmpdir();
 	const filename = `quarto-ext-${crypto.randomUUID()}${extension}`;
 	const archivePath = path.join(dir, filename);
+	let openedStream: fs.WriteStream | undefined;
 
 	try {
 		const response = await fetch(url, {
 			headers,
 			redirect: "follow",
 			signal: controller.signal,
+		}).catch((error: unknown) => {
+			throw isAbortError(error) ? error : connectionError(error, url);
 		});
 
 		if (!response.ok) {
@@ -184,6 +191,7 @@ export async function downloadArchive(
 		const totalBytes = contentLength ? parseInt(contentLength, 10) : undefined;
 
 		const fileStream = fs.createWriteStream(archivePath);
+		openedStream = fileStream;
 
 		// Capture stream errors that occur during the write loop so they
 		// can be rethrown after the loop finishes.
@@ -206,7 +214,9 @@ export async function downloadArchive(
 					break;
 				}
 
-				const { done, value } = await reader.read();
+				const { done, value } = await reader.read().catch((error: unknown) => {
+					throw isAbortError(error) ? error : connectionError(error, url);
+				});
 
 				if (done) {
 					break;
@@ -261,12 +271,18 @@ export async function downloadArchive(
 		return archivePath;
 	} catch (error) {
 		// Clean up partial download on failure.
+		if (openedStream && !openedStream.closed) {
+			const stream = openedStream;
+			const closing = new Promise<void>((resolve) => stream.once("close", () => resolve()));
+			stream.destroy();
+			await closing;
+		}
 		try {
 			await fs.promises.unlink(archivePath);
 		} catch {
 			// Best-effort cleanup.
 		}
-		if (error instanceof Error && error.name === "AbortError") {
+		if (isAbortError(error)) {
 			if (signal?.aborted) {
 				throw new CancellationError();
 			}

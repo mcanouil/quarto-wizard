@@ -43,26 +43,49 @@ describe("fetchRegistry with allowStale", () => {
 		);
 	}
 
+	/** Run the retry delays of a failed fetch to the end, then settle like the request. */
+	async function withRetries<T>(request: Promise<T>): Promise<T> {
+		const settled = request.then(
+			(value) => ({ ok: true as const, value }),
+			(error: unknown) => ({ ok: false as const, error }),
+		);
+		let pending = true;
+		void settled.then(() => {
+			pending = false;
+		});
+		while (pending) {
+			await vi.advanceTimersToNextTimerAsync();
+			await new Promise((resolve) => setImmediate(resolve));
+		}
+		const result = await settled;
+		if (!result.ok) {
+			throw result.error;
+		}
+		return result.value;
+	}
+
 	beforeEach(() => {
 		vi.resetAllMocks();
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 		cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "qw-registry-"));
 		fetchMock.mockRejectedValue(new Error("offline"));
 	});
 
 	afterEach(() => {
+		vi.useRealTimers();
 		fs.rmSync(cacheDir, { recursive: true, force: true });
 	});
 
 	it("returns an expired cache when the fetch fails and allowStale is set", async () => {
 		writeCache(url, 48 * 60 * 60 * 1000);
-		const registry = await fetchRegistry({ cacheDir, registryUrl: url, allowStale: true });
+		const registry = await withRetries(fetchRegistry({ cacheDir, registryUrl: url, allowStale: true }));
 		expect(Object.keys(registry)).toEqual(["owner/name"]);
 	});
 
 	it("calls onStale with the cache time and the reason", async () => {
 		writeCache(url, 48 * 60 * 60 * 1000);
 		const onStale = vi.fn();
-		await fetchRegistry({ cacheDir, registryUrl: url, allowStale: true, onStale });
+		await withRetries(fetchRegistry({ cacheDir, registryUrl: url, allowStale: true, onStale }));
 		expect(onStale).toHaveBeenCalledTimes(1);
 		const info = onStale.mock.calls[0][0] as { cachedAt: Date; reason: string };
 		expect(info.cachedAt.getTime()).toBe(cachedAt);
@@ -70,7 +93,7 @@ describe("fetchRegistry with allowStale", () => {
 	});
 
 	it("throws when there is no cache entry", async () => {
-		await expect(fetchRegistry({ cacheDir, registryUrl: url, allowStale: true })).rejects.toThrow();
+		await expect(withRetries(fetchRegistry({ cacheDir, registryUrl: url, allowStale: true }))).rejects.toThrow();
 	});
 
 	it("rejects instead of returning the cache when the signal aborts during the fetch", async () => {
@@ -81,17 +104,18 @@ describe("fetchRegistry with allowStale", () => {
 			throw new Error("offline");
 		});
 		await expect(
-			fetchRegistry({ cacheDir, registryUrl: url, allowStale: true, signal: controller.signal }),
+			withRetries(fetchRegistry({ cacheDir, registryUrl: url, allowStale: true, signal: controller.signal })),
 		).rejects.toThrow();
 	});
 
 	it("throws without allowStale", async () => {
 		writeCache(url, 48 * 60 * 60 * 1000);
-		await expect(fetchRegistry({ cacheDir, registryUrl: url })).rejects.toThrow();
+		await expect(withRetries(fetchRegistry({ cacheDir, registryUrl: url }))).rejects.toThrow(/offline/);
+		expect(fetchMock).toHaveBeenCalledTimes(4);
 	});
 
 	it("ignores a cache written for another URL", async () => {
 		writeCache("https://other.test/extensions.json", 48 * 60 * 60 * 1000);
-		await expect(fetchRegistry({ cacheDir, registryUrl: url, allowStale: true })).rejects.toThrow();
+		await expect(withRetries(fetchRegistry({ cacheDir, registryUrl: url, allowStale: true }))).rejects.toThrow();
 	});
 });
