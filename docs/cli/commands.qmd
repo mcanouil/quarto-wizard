@@ -28,7 +28,7 @@ A source can be one of the following:
 - A GitHub repository, `owner/repo`, with an optional `@tag`, `@branch` or `@commit` (`owner/repo@v1.2.0`).
 - A repository subdirectory, `owner/repo/subdirectory`.
 - A URL of an archive.
-- A local path. A local path must start with `./`, `../`, `/`, `~/`, a drive letter or a network share, so that `owner/repo` never turns into a folder by mistake.
+- A local path. A local path must start with `./`, `../`, `/`, `~/`, a drive letter or a network share, or be `~` alone. On Windows, `~\` also starts at the home folder. These rules make sure that `owner/repo` never turns into a folder by mistake.
 
 ## install
 

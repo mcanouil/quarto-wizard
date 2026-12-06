@@ -1,13 +1,14 @@
-import * as os from "node:os";
 import * as path from "node:path";
 import {
 	createAuthConfig,
+	expandHomePath,
 	findProjectRoot,
 	formatExtensionId,
 	install,
 	isBareName,
 	parseInstallSource,
 	resolveInstallSource,
+	toRelativePosixPath,
 	type AuthConfig,
 	type DiscoveredExtension,
 	type InstallOptions,
@@ -79,7 +80,7 @@ function readFlags(options: Record<string, unknown>): InstallFlags {
 }
 
 /**
- * Turns a local source into an absolute path: `~/` is the home directory, and a relative path starts at `cwd`.
+ * Turns a local source into an absolute path: a home path starts at the home directory, and a relative path starts at `cwd`.
  * Any other source is returned as it is.
  */
 export function absoluteLocalSource(input: string, cwd: string): string {
@@ -95,8 +96,7 @@ export function absoluteLocalSource(input: string, cwd: string): string {
 	if (parsed.type !== "local") {
 		return input;
 	}
-	const expanded = parsed.path.startsWith("~/") ? path.join(os.homedir(), parsed.path.slice(2)) : parsed.path;
-	return path.resolve(cwd, expanded);
+	return path.resolve(cwd, expandHomePath(parsed.path));
 }
 
 /** An interrupt, a cancelled prompt or a missing answer stops the whole run, not only one source. */
@@ -123,7 +123,7 @@ function toItems(result: InstallResult, projectDir: string): InstalledItem[] {
 	return [result, ...(result.additionalInstalls ?? [])].map((each) => ({
 		id: formatExtensionId(each.extension.id),
 		version: each.extension.manifest.version ?? null,
-		path: path.relative(projectDir, each.extension.directory),
+		path: toRelativePosixPath(projectDir, each.extension.directory),
 		unchanged: each.unchanged === true,
 		replacedUntracked: each.replacedUntracked === true,
 	}));

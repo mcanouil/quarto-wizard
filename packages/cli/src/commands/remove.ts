@@ -1,4 +1,3 @@
-import * as path from "node:path";
 import {
 	discoverProjectDirs,
 	type DiscoveredProject,
@@ -7,6 +6,7 @@ import {
 	formatExtensionId,
 	pluralise,
 	remove,
+	toRelativePosixPath,
 	type ExtensionId,
 	type InstalledExtension,
 } from "@quarto-wizard/core";
@@ -93,7 +93,7 @@ export const removeCommand: CommandHandler = async ({ io, cwd, args, options, ou
 		const id = formatExtensionId(extension.id);
 		try {
 			await remove(extension, { projectDir });
-			removed.push({ id, path: path.relative(projectDir, extension.directory) });
+			removed.push({ id, path: toRelativePosixPath(projectDir, extension.directory) });
 		} catch (error) {
 			failed.push({ id, error: errorMessage(error) });
 		}

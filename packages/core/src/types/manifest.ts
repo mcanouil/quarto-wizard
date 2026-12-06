@@ -10,6 +10,7 @@
 import type { ExtensionType } from "./extension.js";
 import { normaliseSubdirectory } from "../archive/security.js";
 import { ExtensionError } from "../errors.js";
+import { isHomePath } from "../filesystem/home.js";
 
 /**
  * Contributions an extension can provide to Quarto.
@@ -295,7 +296,7 @@ function isLocalSourcePath(source: string): boolean {
 	return (
 		source.startsWith("file://") ||
 		source.startsWith("/") ||
-		source.startsWith("~/") ||
+		isHomePath(source) ||
 		source.startsWith("\\\\") ||
 		source.startsWith(".") ||
 		/^[A-Za-z]:[/\\]/.test(source)

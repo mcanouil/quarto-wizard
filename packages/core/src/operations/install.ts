@@ -39,6 +39,7 @@ import {
 	type InstalledExtension,
 } from "../filesystem/discovery.js";
 import { copyDirectory, collectFiles, isInside, pathExists, toRelativePosixPath } from "../filesystem/walk.js";
+import { isHomePath } from "../filesystem/home.js";
 import { readManifest, type ManifestReadResult } from "../filesystem/manifest.js";
 import {
 	compareInstallAction,
@@ -264,7 +265,7 @@ function isArchiveName(input: string): boolean {
 
 /**
  * Whether a source string is a path: `.`, `..`, or a path that starts with `./`, `../`, `.\`,
- * `..\`, `/`, `~/`, a Windows drive, or `\\` (UNC).
+ * `..\`, `/`, a home path (`~`, `~/`, or `~\` on Windows), a Windows drive, or `\\` (UNC).
  */
 function hasLocalPathPrefix(input: string): boolean {
 	return (
@@ -272,7 +273,7 @@ function hasLocalPathPrefix(input: string): boolean {
 		input === ".." ||
 		/^\.{1,2}[/\\]/.test(input) ||
 		input.startsWith("/") ||
-		input.startsWith("~/") ||
+		isHomePath(input) ||
 		/^[a-zA-Z]:[/\\]/.test(input) ||
 		input.startsWith("\\\\")
 	);
@@ -299,7 +300,7 @@ export function isBareName(input: string): boolean {
 /**
  * Parse an install source string.
  *
- * A local source is `.`, `..`, or starts with `./`, `../`, `.\`, `..\`, `/`, `~/`, `file://`, a Windows drive, or `\\` (UNC).
+ * A local source is `.`, `..`, or starts with `./`, `../`, `.\`, `..\`, `/`, a home path (`~`, `~/`, or `~\` on Windows), `file://`, a Windows drive, or `\\` (UNC).
  * A bare name throws an `ExtensionError` with code `BARE_NAME`; use `resolveInstallSource` to
  * resolve it through the registry. An archive name without a path prefix throws.
  *

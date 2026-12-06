@@ -13,6 +13,7 @@ import {
 	isCancellationError,
 	pluralise,
 	splitSourceRef,
+	toRelativePosixPath,
 	tryParseGitHubLocator,
 	type InstalledExtension,
 	type LocalEdit,
@@ -396,7 +397,7 @@ export function createUpdateCommand(overrides: Partial<UpdateDeps> = {}): Comman
 
 		const runs: ProjectRun[] = [];
 		for (const [index, dir] of projectDirs.entries()) {
-			const relative = path.relative(cwd, dir);
+			const relative = toRelativePosixPath(cwd, dir);
 			const label = relative === "" || relative.startsWith("..") ? "." : relative;
 			const installed = await discoverInstalledExtensions(dir);
 			const matched = matchesSource === null ? installed : installed.filter(matchesSource);
