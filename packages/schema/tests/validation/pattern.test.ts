@@ -94,6 +94,18 @@ describe("compileSchemaPattern", () => {
 		]);
 	});
 
+	it("reads an unclosed counted quantifier as fast as the same digits alone", () => {
+		const digits = "0".repeat(8_000);
+		const time = (source: string): number => {
+			const start = performance.now();
+			compileSchemaPattern(source, false);
+			return performance.now() - start;
+		};
+		const baseline = time(digits);
+		expect(time(`a{${digits}`)).toBeLessThan(3 * baseline + 20);
+		expect(time(`{${digits}`)).toBeLessThan(3 * baseline + 20);
+	});
+
 	it("matches counted and lazy quantifiers", () => {
 		expectMatches([
 			["^#[0-9a-fA-F]{6}$", "#a1B2c3", true],

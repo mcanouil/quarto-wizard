@@ -279,11 +279,11 @@ class PatternParser {
 			[min, max] = [0, 1];
 			this.position += 1;
 		} else if (char === "{") {
-			const counted = /^\{(\d+)(,?)(\d*)\}/.exec(this.source.slice(this.position));
+			const counted = /^\{(\d+)(?:(,)(\d*))?\}/.exec(this.source.slice(this.position));
 			if (!counted) {
 				return undefined;
 			}
-			const [whole, low, comma, high] = counted;
+			const [whole, low, comma = "", high = ""] = counted;
 			min = Number(low);
 			max = comma === "" ? min : high !== "" ? Number(high) : undefined;
 			if (max !== undefined && max < min) {
@@ -525,7 +525,7 @@ class PatternParser {
 			return [{ key: "", steps: [] }];
 		}
 
-		if (char === "{" && /^\{\d+,?\d*\}/.test(this.source.slice(this.position))) {
+		if (char === "{" && /^\{\d+(?:,\d*)?\}/.test(this.source.slice(this.position))) {
 			refuse('counted quantifier "{n,m}" with nothing to repeat');
 		}
 
