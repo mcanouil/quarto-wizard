@@ -19,6 +19,7 @@ import {
 	type DeprecatedSpec,
 	type FieldDescriptor,
 } from "../types/schema.js";
+import { compileSchemaPattern } from "./pattern.js";
 
 /**
  * Machine-readable code of a field value finding.
@@ -49,9 +50,6 @@ export interface FieldFinding {
 	severity: "error" | "warning" | "information";
 	message: string;
 }
-
-/** Longest pattern that is compiled, as a guard against ReDoS. */
-const MAX_PATTERN_LENGTH = 1024;
 
 const KNOWN_TYPES = new Set(["string", "number", "integer", "boolean", "array", "object", "null", "content"]);
 
@@ -309,26 +307,17 @@ function checkNumeric(value: number, descriptor: FieldDescriptor, findings: Fiel
 	}
 }
 
-/**
- * Compile a schema pattern. A pattern that does not compile gives undefined,
- * because the schema definition diagnostics report it, and a value is not held
- * to it here.
- */
-function compilePattern(pattern: string, exact = false): RegExp | undefined {
-	if (pattern.length > MAX_PATTERN_LENGTH) {
-		return undefined;
-	}
-	try {
-		return new RegExp(exact ? `^${pattern}$` : pattern);
-	} catch {
-		return undefined;
-	}
-}
-
 function checkString(value: string, descriptor: FieldDescriptor, findings: FieldFinding[]): void {
-	if (descriptor.pattern) {
-		const regex = compilePattern(descriptor.pattern, descriptor.patternExact);
-		if (regex && !regex.test(value)) {
+	if (descriptor.pattern !== undefined) {
+		const { pattern, reason } = compileSchemaPattern(descriptor.pattern, descriptor.patternExact);
+		if (!pattern) {
+			findings.push(
+				error(
+					"schema-pattern",
+					`the schema declares a pattern that the validator cannot compile (${reason}): "${descriptor.pattern}".`,
+				),
+			);
+		} else if (!pattern.test(value)) {
 			findings.push(
 				error("schema-pattern", `value "${value}" does not match the required pattern "${descriptor.pattern}".`),
 			);
@@ -390,9 +379,17 @@ function checkAdditionalMember(
 
 function checkObject(value: Record<string, unknown>, descriptor: FieldDescriptor, findings: FieldFinding[]): void {
 	if (descriptor.propertyNames !== undefined) {
-		const regex = compilePattern(descriptor.propertyNames);
+		const { pattern, reason } = compileSchemaPattern(descriptor.propertyNames);
+		if (!pattern) {
+			findings.push(
+				error(
+					"schema-property-names",
+					`the schema declares a propertyNames pattern that the validator cannot compile (${reason}): "${descriptor.propertyNames}".`,
+				),
+			);
+		}
 		for (const key of Object.keys(value)) {
-			if (regex && !regex.test(key)) {
+			if (pattern && !pattern.test(key)) {
 				findings.push(
 					error(
 						"schema-property-names",

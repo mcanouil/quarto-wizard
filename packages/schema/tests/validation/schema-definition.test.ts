@@ -634,7 +634,7 @@ describe("validateSchemaDefinition integration", () => {
 			"  html:",
 			"    colour:",
 			"      type: string",
-			'      pattern: "^#[0-9a-fA-F]{6}$"',
+			'      pattern: "^#[0-9a-fA-F]+$"',
 			"shortcodes:",
 			"  mysc:",
 			"    description: A shortcode.",
@@ -1002,5 +1002,28 @@ describe("YAML aliases", () => {
 			});
 			expect(findings[0].line).toBeTypeOf("number");
 		}
+	});
+});
+
+describe("patterns the Lua validator cannot compile", () => {
+	it("are reported with the reason of the Lua validator", () => {
+		const findings = validateSchemaDefinitionStructure({
+			options: {
+				colour: { type: "string", pattern: "^#[0-9a-f]{6}$" },
+				map: { type: "object", propertyNames: "^(a+)+$" },
+			},
+		});
+		expect(findings.map(({ code, keyPath, message }) => ({ code, keyPath, message }))).toEqual([
+			{
+				code: "invalid-pattern",
+				keyPath: "options.colour.pattern",
+				message: 'The validator cannot compile "pattern" "^#[0-9a-f]{6}$": unsupported counted quantifier "{n,m}".',
+			},
+			{
+				code: "invalid-property-names",
+				keyPath: "options.map.propertyNames",
+				message: 'The validator cannot compile "propertyNames" "^(a+)+$": unsupported quantifier applied to a group.',
+			},
+		]);
 	});
 });

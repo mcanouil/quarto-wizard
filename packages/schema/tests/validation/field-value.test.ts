@@ -92,19 +92,39 @@ describe("validateFieldValue", () => {
 		]);
 	});
 
-	it("skips patterns longer than 1024 characters", () => {
-		const descriptor: FieldDescriptor = { type: "string", pattern: `^${"a".repeat(1024)}$` };
-		expect(validateFieldValue("name", "b", descriptor)).toEqual([]);
+	it("applies a long pattern", () => {
+		const descriptor: FieldDescriptor = { type: "string", pattern: `^${"a".repeat(2048)}$` };
+		expect(codes(validateFieldValue("name", "b", descriptor))).toEqual(["schema-pattern"]);
 	});
 
-	it("still applies a pattern of exactly 1024 characters", () => {
-		const pattern = `^${"a".repeat(1022)}$`;
-		expect(pattern).toHaveLength(1024);
-		expect(codes(validateFieldValue("name", "b", { type: "string", pattern }))).toEqual(["schema-pattern"]);
+	it("reports a pattern that the Lua validator cannot compile, as the Lua validator does", () => {
+		expect(validateFieldValue("name", "b", { type: "string", pattern: "(" })).toEqual([
+			{
+				code: "schema-pattern",
+				severity: "error",
+				message: 'the schema declares a pattern that the validator cannot compile (unterminated group): "(".',
+			},
+		]);
 	});
 
-	it("skips a pattern that does not compile", () => {
-		expect(validateFieldValue("name", "b", { type: "string", pattern: "(" })).toEqual([]);
+	it("does not backtrack on a pattern with nested quantifiers", () => {
+		const start = performance.now();
+		const findings = validateFieldValue("name", `${"a".repeat(28)}!`, { type: "string", pattern: "^(a+)+$" });
+		expect(performance.now() - start).toBeLessThan(500);
+		expect(findings.map((finding) => finding.message)).toEqual([
+			'the schema declares a pattern that the validator cannot compile (unsupported quantifier applied to a group): "^(a+)+$".',
+		]);
+	});
+
+	it("propertyNames: reports a pattern that the Lua validator cannot compile", () => {
+		expect(validateFieldValue("map", { a: 1 }, { type: "object", propertyNames: "a{2}" })).toEqual([
+			{
+				code: "schema-property-names",
+				severity: "error",
+				message:
+					'the schema declares a propertyNames pattern that the validator cannot compile (unsupported counted quantifier "{n,m}"): "a{2}".',
+			},
+		]);
 	});
 
 	it("minLength: accepts the bound and rejects shorter", () => {

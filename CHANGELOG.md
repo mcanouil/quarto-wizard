@@ -87,6 +87,7 @@
 - fix: Refuse a YAML alias in a schema file, as the Lua validator does. A small schema file with chained aliases ran the extension host out of memory, and an alias that refers to itself stopped the schema diagnostics.
 - fix: Compare an option value with an array or an object in `enum` or `const` by its content. Before, `const: {a: 1}` refused the value `{a: 1}`.
 - fix: Check `multipleOf`, `uniqueItems`, `propertyNames`, `dependentRequired` and `additionalProperties` in the editor, as the Lua validator does at render.
+- fix: Report a schema `pattern` or `propertyNames` that the Lua validator cannot compile, such as `a{2}` or `(a+)+`, and match the others without backtracking. Before, a pattern such as `^(a+)+$` could hold the editor for many seconds on a short value.
 - fix: Install and update the default branch of an extension from the archive GitHub serves for it, so the real default branch is installed and its commit recorded, even when the GitHub API is not available. Quarto Wizard no longer guesses `main`.
 - fix: Update tar to version 8, which fixes the advisories on archive extraction.
 - fix: Show an error when a template use fails, and when an install or a template use opened from a link fails. Before, both ended without a message.

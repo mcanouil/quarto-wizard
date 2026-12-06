@@ -10,6 +10,7 @@
 
 import * as yaml from "js-yaml";
 import { normaliseCellLanguage } from "./cell-language.js";
+import { compileSchemaPattern } from "./pattern.js";
 import { loadSchemaYaml } from "./schema-yaml.js";
 import { allowedSetsFor, ALLOWED_TYPES, isValidOptionsKey, OPTIONS_KEY_RESERVED } from "./schema-derived.js";
 import {
@@ -669,11 +670,10 @@ function validateFieldSemantics(
 	}
 
 	if (typeof raw["pattern"] === "string") {
-		try {
-			new RegExp(raw["pattern"]);
-		} catch {
+		const { reason } = compileSchemaPattern(raw["pattern"]);
+		if (reason !== undefined) {
 			findings.push({
-				message: `Invalid regular expression in "pattern": "${raw["pattern"]}".`,
+				message: `The validator cannot compile "pattern" "${raw["pattern"]}": ${reason}.`,
 				severity: "error",
 				code: "invalid-pattern",
 				keyPath: `${keyPath}.pattern`,
@@ -684,11 +684,10 @@ function validateFieldSemantics(
 	const propertyNamesKey = raw["propertyNames"] !== undefined ? "propertyNames" : "property-names";
 	const propertyNamesValue = raw[propertyNamesKey];
 	if (typeof propertyNamesValue === "string") {
-		try {
-			new RegExp(propertyNamesValue);
-		} catch {
+		const { reason } = compileSchemaPattern(propertyNamesValue);
+		if (reason !== undefined) {
 			findings.push({
-				message: `Invalid regular expression in "${propertyNamesKey}": "${propertyNamesValue}".`,
+				message: `The validator cannot compile "${propertyNamesKey}" "${propertyNamesValue}": ${reason}.`,
 				severity: "error",
 				code: "invalid-property-names",
 				keyPath: `${keyPath}.${propertyNamesKey}`,
