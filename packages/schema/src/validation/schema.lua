@@ -121,6 +121,9 @@ local MAX_DEPTH = 16
 --- Maximum number of Lua patterns one regex may expand into.
 local MAX_PATTERN_BRANCHES = 64
 
+--- A counted quantifier, `{n}`, `{n,}` or `{n,m}`, with its parts captured.
+local COUNTED_QUANTIFIER = '^{(%d+)(,?)(%d*)}()'
+
 --- Largest count a counted quantifier may hold, which bounds the length of
 --- the Lua pattern it expands into.
 local MAX_PATTERN_REPEAT = 100
@@ -585,15 +588,25 @@ local function _compile_pattern(regex)
   local has_top_level_alternation = false
   local parse_alternation
 
+  --- Add a branch to a list, refusing to pass the branch limit.
+  --- @return string|nil reason Why the branch was refused
+  local function append_branch(out, branch)
+    if #out >= MAX_PATTERN_BRANCHES then
+      return 'alternation expands past ' .. MAX_PATTERN_BRANCHES .. ' branches'
+    end
+    out[#out + 1] = branch
+    return nil
+  end
+
   --- Combine a set of prefixes with a set of continuations.
   local function cross(prefixes, continuations)
     local out = {}
     for _, prefix in ipairs(prefixes) do
       for _, continuation in ipairs(continuations) do
-        if #out >= MAX_PATTERN_BRANCHES then
-          return nil, 'alternation expands past ' .. MAX_PATTERN_BRANCHES .. ' branches'
+        local reason = append_branch(out, prefix .. continuation)
+        if reason then
+          return nil, reason
         end
-        out[#out + 1] = prefix .. continuation
       end
     end
     return out
@@ -698,7 +711,7 @@ local function _compile_pattern(regex)
     elseif char == '?' then
       min, max, position = 0, 1, position + 1
     elseif char == '{' then
-      local low, comma, high, finish = regex:match('^{(%d+)(,?)(%d*)}()', position)
+      local low, comma, high, finish = regex:match(COUNTED_QUANTIFIER, position)
       if not low then
         return nil
       end
@@ -730,11 +743,11 @@ local function _compile_pattern(regex)
     local function add(list)
       for _, branch in ipairs(list) do
         if not seen[branch] then
-          if #out >= MAX_PATTERN_BRANCHES then
-            return 'alternation expands past ' .. MAX_PATTERN_BRANCHES .. ' branches'
-          end
           seen[branch] = true
-          out[#out + 1] = branch
+          local reason = append_branch(out, branch)
+          if reason then
+            return reason
+          end
         end
       end
     end
@@ -760,7 +773,7 @@ local function _compile_pattern(regex)
 
   --- Apply the quantifier that follows an atom, if any.
   --- An atom takes one of these forms:
-  --- `{ item = '%d' }` is one Lua item that matches one ASCII character and
+  --- `{ item = '[0-9]' }` is one Lua item that matches one ASCII character and
   --- takes a Lua quantifier.
   --- `{ item = '[^a]', sequence = '[^a\128-\191][\128-\191]*' }` also matches
   --- every character of two or more bytes. One character is `sequence`, and a
@@ -771,33 +784,16 @@ local function _compile_pattern(regex)
   --- literal also has `run`, the set of its two bytes, for an unbounded
   --- repeat: a run of those bytes that starts on a character is that
   --- character repeated, then perhaps a lead byte that backtracking drops.
-  --- `fixed = true` marks an atom that takes no quantifier.
   local function quantify(atom)
     local min, max, reason = parse_quantifier()
     if reason then
       return nil, reason
     end
+    local single = atom.sequence and { atom.sequence } or atom.branches
     if min == nil then
-      if atom.sequence then
-        return { atom.sequence }
-      end
-      return atom.item and { atom.item } or atom.branches
+      return single or { atom.item }
     end
-    if atom.fixed then
-      return nil, 'quantifier with nothing to repeat'
-    end
-    if atom.sequence then
-      local single = { atom.sequence }
-      if max ~= nil then
-        return repeat_branches(single, min, max)
-      end
-      local head, head_reason = repeat_branches(single, min, min)
-      if not head then
-        return nil, head_reason
-      end
-      return cross(head, { atom.item .. '*' })
-    end
-    if atom.item then
+    if atom.item and not atom.sequence then
       local item = atom.item
       if max == nil then
         if min == 0 then
@@ -810,26 +806,20 @@ local function _compile_pattern(regex)
       end
       -- One branch per count. A run of optional items, such as `a?a?a?`,
       -- backtracks through every subset of them when the value does not match.
-      local out = {}
-      for count = min, max do
-        if #out >= MAX_PATTERN_BRANCHES then
-          return nil, 'alternation expands past ' .. MAX_PATTERN_BRANCHES .. ' branches'
-        end
-        out[#out + 1] = string.rep(item, count)
-      end
-      return out
+      return repeat_branches({ item }, min, max)
     end
-    if max == nil then
-      if atom.run then
-        local head, head_reason = repeat_branches(atom.branches, min, min)
-        if not head then
-          return nil, head_reason
-        end
-        return cross(head, { atom.run .. '*' })
-      end
+    if max ~= nil then
+      return repeat_branches(single, min, max)
+    end
+    local tail = atom.sequence and atom.item or atom.run
+    if not tail then
       return nil, 'unsupported unbounded quantifier applied to ' .. (atom.label or 'a group')
     end
-    return repeat_branches(atom.branches, min, max)
+    local head, head_reason = repeat_branches(single, min, min)
+    if not head then
+      return nil, head_reason
+    end
+    return cross(head, { tail .. '*' })
   end
 
   --- Parse one literal character, which may take several bytes.
@@ -897,7 +887,7 @@ local function _compile_pattern(regex)
       position = position + 2
       if next_char == 'b' then
         -- A word boundary is the start or the end of a run of word characters.
-        return quantify({ branches = { '%f[A-Za-z0-9_]', '%f[^A-Za-z0-9_]' }, fixed = true })
+        return { '%f[A-Za-z0-9_]', '%f[^A-Za-z0-9_]' }
       end
       if NEGATED_OUTSIDE[next_char] then
         local members = NEGATED_OUTSIDE[next_char]
@@ -927,7 +917,7 @@ local function _compile_pattern(regex)
       end
       position = position + 1
       anchor_start = true
-      return quantify({ branches = { '' }, fixed = true })
+      return { '' }
     end
 
     if char == '$' then
@@ -939,7 +929,7 @@ local function _compile_pattern(regex)
       return { '' }
     end
 
-    if char == '{' and regex:match('^{%d+,?%d*}', position) then
+    if char == '{' and regex:match(COUNTED_QUANTIFIER, position) then
       return nil, 'counted quantifier "{n,m}" with nothing to repeat'
     end
 
@@ -987,10 +977,10 @@ local function _compile_pattern(regex)
         return nil, reason
       end
       for _, branch in ipairs(branches) do
-        if #all >= MAX_PATTERN_BRANCHES then
-          return nil, 'alternation expands past ' .. MAX_PATTERN_BRANCHES .. ' branches'
+        local append_reason = append_branch(all, branch)
+        if append_reason then
+          return nil, append_reason
         end
-        all[#all + 1] = branch
       end
       if regex:sub(position, position) == '|' then
         position = position + 1
