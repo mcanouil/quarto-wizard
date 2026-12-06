@@ -6,7 +6,7 @@ import {
 	coerceFieldValue,
 	matchesDeclaredType,
 } from "@quarto-wizard/schema";
-import type { SchemaCache, FieldDescriptor } from "@quarto-wizard/schema";
+import type { SchemaCache, FieldDescriptor, FieldFinding } from "@quarto-wizard/schema";
 import { getErrorMessage, pluralise } from "@quarto-wizard/core";
 import { getDocumentYaml } from "../utils/documentScan";
 import type { AnnotatedYaml, YamlPathSegment } from "../utils/yamlAnnotated";
@@ -20,36 +20,49 @@ import { isRelevantYaml } from "../utils/metadataFilesRegistry";
 import { readYamlValueForType } from "../utils/quartoYamlScalar";
 import { optionsKeysOf, usesExtensionsKey } from "./optionsScope";
 
+/** A finding about a value, with the severity that the Lua validator gives it. */
+export interface ValueFinding {
+	message: string;
+	severity: vscode.DiagnosticSeverity;
+}
+
+const FINDING_SEVERITY: Readonly<Record<FieldFinding["severity"], vscode.DiagnosticSeverity>> = {
+	error: vscode.DiagnosticSeverity.Error,
+	warning: vscode.DiagnosticSeverity.Warning,
+	information: vscode.DiagnosticSeverity.Information,
+};
+
 /**
- * Validate a single value against a field descriptor, returning error messages.
+ * Validate a single value against a field descriptor, returning its findings.
  * Used for array item validation where each item is checked independently.
  * The messages name no key, so the caller adds the prefix.
  *
  * Exported for its own tests, as the provider needs a workspace to run.
  */
-export function validateSingleValue(key: string, rawValue: unknown, descriptor: FieldDescriptor): string[] {
-	const errors: string[] = [];
+export function validateSingleValue(key: string, rawValue: unknown, descriptor: FieldDescriptor): ValueFinding[] {
+	const findings: ValueFinding[] = [];
 	const value = coerceFieldValue(readYamlValueForType(rawValue, descriptor.type), descriptor.type);
 
 	if (value === null || value === undefined) {
-		return errors;
+		return findings;
 	}
 
 	if (!matchesDeclaredType(value, descriptor.type)) {
-		errors.push(
-			`expected type "${formatType(descriptor.type)}", got ${Array.isArray(value) ? "array" : typeof value}.`,
-		);
-		return errors;
+		findings.push({
+			message: `expected type "${formatType(descriptor.type)}", got ${Array.isArray(value) ? "array" : typeof value}.`,
+			severity: vscode.DiagnosticSeverity.Error,
+		});
+		return findings;
 	}
 
 	// A deprecation is about the key, so the caller reports it there.
 	for (const finding of validateFieldValue(key, value, descriptor)) {
 		if (finding.code !== "schema-deprecated") {
-			errors.push(finding.message);
+			findings.push({ message: finding.message, severity: FINDING_SEVERITY[finding.severity] });
 		}
 	}
 
-	return errors;
+	return findings;
 }
 
 /**
@@ -445,8 +458,8 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 
 			// Value constraint checks (const, enum, numeric range, pattern, string length).
 			if (value !== null && value !== undefined) {
-				for (const msg of validateSingleValue(key, value, descriptor)) {
-					diagnostics.push(new vscode.Diagnostic(range, `Option "${key}": ${msg}`, vscode.DiagnosticSeverity.Error));
+				for (const { message, severity } of validateSingleValue(key, value, descriptor)) {
+					diagnostics.push(new vscode.Diagnostic(range, `Option "${key}": ${message}`, severity));
 				}
 			}
 
@@ -479,10 +492,8 @@ export class YamlDiagnosticsProvider implements vscode.Disposable {
 						// The entry itself is written, so a finding about it points there
 						// rather than at the whole sequence.
 						const itemRange = where.value([...currentPath, i]) ?? range;
-						for (const msg of itemErrors) {
-							diagnostics.push(
-								new vscode.Diagnostic(itemRange, `Item ${i + 1} of "${key}": ${msg}`, vscode.DiagnosticSeverity.Error),
-							);
+						for (const { message, severity } of itemErrors) {
+							diagnostics.push(new vscode.Diagnostic(itemRange, `Item ${i + 1} of "${key}": ${message}`, severity));
 						}
 					}
 				}
