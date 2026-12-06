@@ -322,6 +322,19 @@ suite("Extensions QuickPick Test Suite", () => {
 			await promise;
 		});
 
+		test("a registry URL that is not HTTP or HTTPS is not opened", async () => {
+			const promise = showExtensionQuickPick([], [], false);
+			const item: ExtensionQuickPickItem = { label: "Local", url: "file:///etc/passwd" };
+			mockQuickPick.items.push(item);
+
+			mockQuickPick.triggerItemButton(item);
+
+			assert.strictEqual(openExternalCalls.length, 0);
+
+			mockQuickPick.triggerAccept();
+			await promise;
+		});
+
 		test("Should handle item without URL when button is triggered", async () => {
 			// Create an item without URL
 			const itemWithoutUrl: ExtensionQuickPickItem = {

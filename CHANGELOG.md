@@ -79,6 +79,7 @@
 - fix: Show the diagnostics of every open document, and check a document as soon as it opens. Before, a sweep kept the findings of the last document only, and a document showed nothing until its first edit. (#586)
 - fix: Check `quarto-required` for every extension that an install or a template use selects, and ask once for a requirement that several extensions share. Before, only the first extension was checked, and Use Template never checked. (#587)
 - fix: Install from a local folder or archive inside a folder whose name starts with a dot, such as `.dev/myext`, instead of reading it as a GitHub repository.
+- fix: Open only an HTTP or HTTPS address from the repository button of the extension picker, as Open Source already does, so a custom registry cannot open a local file.
 - fix: Recognise a full commit of 40 characters as a commit pin.
 - fix: Check YAML options and inline attribute values the same way as the Lua validator. The diagnostic codes `schema-enum-invalid`, `schema-range` and `schema-length` are now `schema-enum`, `schema-min` or `schema-max`, and `schema-min-length` or `schema-max-length`.
 - fix: Install and update the default branch of an extension from the archive GitHub serves for it, so the real default branch is installed and its commit recorded, even when the GitHub API is not available. Quarto Wizard no longer guesses `main`.

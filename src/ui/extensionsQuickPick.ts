@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import { ExtensionDetails } from "../utils/extensionDetails";
+import { showMessageWithLogs } from "../utils/log";
 
 /**
  * Normalise contributes values from plural to singular form.
@@ -344,9 +345,19 @@ export async function showExtensionQuickPick(
 	// Handle item button clicks (GitHub link)
 	quickPick.onDidTriggerItemButton((e) => {
 		const url = e.item.url;
-		if (url) {
-			void vscode.env.openExternal(vscode.Uri.parse(url));
+		if (!url) {
+			return;
 		}
+		const uri = vscode.Uri.parse(url);
+		const scheme = uri.scheme.toLowerCase();
+		if (scheme !== "http" && scheme !== "https") {
+			showMessageWithLogs(
+				`Failed to open the repository of "${e.item.label}". Only HTTP(S) URLs are supported.`,
+				"warning",
+			);
+			return;
+		}
+		void vscode.env.openExternal(uri);
 	});
 
 	return new Promise((resolve) => {
