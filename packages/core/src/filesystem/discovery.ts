@@ -12,7 +12,7 @@ import * as path from "node:path";
 import { formatExtensionId, type ExtensionId } from "../types/extension.js";
 import type { ExtensionManifest, SourceType } from "../types/manifest.js";
 import { ExtensionError } from "../errors.js";
-import { readManifest } from "./manifest.js";
+import { hasManifest, readManifest } from "./manifest.js";
 import {
 	readSourceRecord,
 	type SourceRecord,
@@ -223,6 +223,51 @@ function isExtensionFolder(entry: fs.Dirent): boolean {
 }
 
 /**
+ * Read the extension in a folder.
+ *
+ * @param id - Identifier of the extension
+ * @param directory - Extension folder
+ * @param includeInvalid - Whether a missing or unparseable manifest gives an extension marked with `invalid`
+ * @returns The extension, or null when the folder has no manifest and `includeInvalid` is not set
+ * @throws ManifestError when the manifest cannot be parsed and `includeInvalid` is not set
+ */
+function readExtensionAt(id: ExtensionId, directory: string, includeInvalid: boolean): InstalledExtension | null {
+	let manifestResult: ReturnType<typeof readManifest>;
+	try {
+		manifestResult = readManifest(directory);
+	} catch (error) {
+		if (includeInvalid) {
+			return toInvalidExtension(id, directory, "unparseable");
+		}
+		throw error;
+	}
+	if (!manifestResult) {
+		return includeInvalid ? toInvalidExtension(id, directory, "missing") : null;
+	}
+	return toInstalledExtension(id, manifestResult.manifest, manifestResult.manifestPath, directory);
+}
+
+/**
+ * Add the extension in a folder to a discovery result.
+ * An unparseable manifest hides this folder only, unless `includeInvalid` is set, and never the other extensions.
+ */
+function pushExtensionAt(
+	results: InstalledExtension[],
+	id: ExtensionId,
+	directory: string,
+	options: DiscoveryOptions,
+): void {
+	try {
+		const extension = readExtensionAt(id, directory, options.includeInvalid === true);
+		if (extension) {
+			results.push(extension);
+		}
+	} catch {
+		// Without includeInvalid, discovery leaves out an extension whose manifest cannot be parsed.
+	}
+}
+
+/**
  * Synchronous version of discoverInstalledExtensions.
  *
  * @param projectDir - Project root directory
@@ -251,26 +296,9 @@ export function discoverInstalledExtensionsSync(
 
 			const topPath = path.join(extensionsDir, topEntry.name);
 
-			// Check if this is an extension without owner (has manifest directly)
-			let directManifest: ReturnType<typeof readManifest>;
-			try {
-				directManifest = readManifest(topPath);
-			} catch {
-				// An unparseable manifest hides this folder only, and never the other extensions.
-				if (options.includeInvalid) {
-					results.push(toInvalidExtension({ owner: null, name: topEntry.name }, topPath, "unparseable"));
-				}
-				continue;
-			}
-			if (directManifest) {
-				results.push(
-					toInstalledExtension(
-						{ owner: null, name: topEntry.name },
-						directManifest.manifest,
-						directManifest.manifestPath,
-						topPath,
-					),
-				);
+			// A folder with a manifest is an extension without an owner, any other folder is an owner.
+			if (hasManifest(topPath)) {
+				pushExtensionAt(results, { owner: null, name: topEntry.name }, topPath, options);
 				continue;
 			}
 
@@ -282,31 +310,12 @@ export function discoverInstalledExtensionsSync(
 					continue;
 				}
 
-				const extPath = path.join(topPath, extEntry.name);
-
-				try {
-					const manifestResult = readManifest(extPath);
-
-					if (manifestResult) {
-						results.push(
-							toInstalledExtension(
-								{ owner: topEntry.name, name: extEntry.name },
-								manifestResult.manifest,
-								manifestResult.manifestPath,
-								extPath,
-							),
-						);
-					} else if (options.includeInvalid) {
-						results.push(toInvalidExtension({ owner: topEntry.name, name: extEntry.name }, extPath, "missing"));
-					}
-				} catch {
-					// Manifest parsing failed (invalid YAML, missing required fields, etc.).
-					// If includeInvalid is set, we still want to show the extension exists
-					// so users can see and potentially fix or remove it.
-					if (options.includeInvalid) {
-						results.push(toInvalidExtension({ owner: topEntry.name, name: extEntry.name }, extPath, "unparseable"));
-					}
-				}
+				pushExtensionAt(
+					results,
+					{ owner: topEntry.name, name: extEntry.name },
+					path.join(topPath, extEntry.name),
+					options,
+				);
 			}
 		}
 	} catch {
@@ -363,21 +372,7 @@ export async function findInstalledExtension(
 		return null;
 	}
 
-	let manifestResult: ReturnType<typeof readManifest>;
-	try {
-		manifestResult = readManifest(extPath);
-	} catch (error) {
-		if (options.includeInvalid) {
-			return toInvalidExtension(extensionId, extPath, "unparseable");
-		}
-		throw error;
-	}
-
-	if (!manifestResult) {
-		return options.includeInvalid ? toInvalidExtension(extensionId, extPath, "missing") : null;
-	}
-
-	return toInstalledExtension(extensionId, manifestResult.manifest, manifestResult.manifestPath, extPath);
+	return readExtensionAt(extensionId, extPath, options.includeInvalid === true);
 }
 
 /**
