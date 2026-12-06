@@ -1021,12 +1021,14 @@ function checkReplacement(
 }
 
 /**
- * Write an extension to disk with transactional rollback.
+ * Write an extension to disk, replacing the installed copy only once the new one is complete.
  *
- * Copies extension files to the target directory, then writes the install record at the
+ * Copies extension files to a sibling staging folder and writes the install record at the
  * top of it. Extensions embedded in the copied folder get no record of their own.
  * The manifest is left as the source had it.
- * If any step fails, the target directory is cleaned up to avoid leaving an inconsistent state.
+ * The staging folder then takes the place of the target folder by rename, and the replaced
+ * copy is removed last. If any step fails, the staging folder is removed and the replaced
+ * copy is put back, so the project keeps the extension it had.
  *
  * @param sourceDir - Source directory containing the extension
  * @param targetDir - Destination directory for the extension
@@ -1040,14 +1042,40 @@ async function writeExtensionToDisk(
 	recordData: SourceRecordData,
 	previousKeys: Record<string, unknown> | undefined,
 ): Promise<{ filesCreated: string[]; record: SourceRecord }> {
+	const parentDir = path.dirname(targetDir);
+	await fs.promises.mkdir(parentDir, { recursive: true });
+	// A sibling of the target, so that the final rename stays on one file system.
+	const stagingDir = await fs.promises.mkdtemp(path.join(parentDir, `.${path.basename(targetDir)}.qw-`));
+	const backupDir = `${stagingDir}.old`;
+	let movedAside = false;
 	try {
-		const filesCreated = await copyDirectory(sourceDir, targetDir);
-		const record = writeSourceRecord(targetDir, recordData, previousKeys);
+		const staged = await copyDirectory(sourceDir, stagingDir);
+		const record = writeSourceRecord(stagingDir, recordData, previousKeys);
+		if (await pathExists(targetDir)) {
+			await fs.promises.rename(targetDir, backupDir);
+			movedAside = true;
+		}
+		await fs.promises.rename(stagingDir, targetDir);
+		if (movedAside) {
+			// The new copy is in place; a replaced copy that cannot be removed only costs disk space.
+			// eslint-disable-next-line @typescript-eslint/no-empty-function
+			await fs.promises.rm(backupDir, { recursive: true, force: true }).catch(() => {});
+		}
+		const filesCreated = staged.map((file) => path.join(targetDir, path.relative(stagingDir, file)));
 		return { filesCreated, record };
 	} catch (error) {
-		// Rollback: remove partially installed extension to maintain consistency.
 		// eslint-disable-next-line @typescript-eslint/no-empty-function
-		await fs.promises.rm(targetDir, { recursive: true, force: true }).catch(() => {});
+		await fs.promises.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
+		if (movedAside) {
+			try {
+				await fs.promises.rename(backupDir, targetDir);
+			} catch (restoreError) {
+				throw new ExtensionError(
+					`Failed to install into ${targetDir} (${getErrorMessage(error)}), and the previous copy could not be moved back (${getErrorMessage(restoreError)}).`,
+					{ cause: error, suggestion: `Move ${backupDir} back to ${targetDir} by hand.` },
+				);
+			}
+		}
 		throw error;
 	}
 }
@@ -1173,7 +1201,8 @@ export async function planExtensionInstalls(
 
 /**
  * Refuse to replace an installed copy with a source that is, holds or lies inside that copy.
- * The replacement deletes the installed folder before it copies, so such a source would be deleted too.
+ * The replacement removes the installed folder, so such a source would be removed too,
+ * and a source that holds it would be copied into its own staging folder.
  * Both paths are resolved with `realpath`, so a symbolic link cannot hide the overlap.
  */
 async function assertSourceIsOutsideTarget(sourcePath: string, targetDir: string, id: ExtensionId): Promise<void> {
@@ -1249,7 +1278,6 @@ export async function installPlannedExtension(
 		}
 		await assertSourceIsOutsideTarget(extension.path, targetDir, extensionId);
 		previousKeys = readSourceRecordKeys(targetDir);
-		await fs.promises.rm(targetDir, { recursive: true, force: true });
 	}
 
 	onProgress?.({ phase: "installing", message: `Installing ${formatExtensionId(extensionId)}...` });

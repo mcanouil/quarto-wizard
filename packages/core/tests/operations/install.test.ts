@@ -1800,6 +1800,40 @@ describe("install over an installed copy", () => {
 		expect(installedLua()).toBe("-- one\n");
 	});
 
+	it("keeps the installed copy as it was when the copy of the new one fails", async () => {
+		await installTracked("1.0.0", "-- one\n");
+		const recordBefore = fs.readFileSync(path.join(installedDir(), SOURCE_RECORD_FILENAME), "utf-8");
+		const source = sourceAt("2.0.0", "-- two\n");
+		const unreadable = path.join(source, "_extensions", "demo", "secret.lua");
+		fs.writeFileSync(unreadable, "-- secret\n");
+		fs.chmodSync(unreadable, 0o000);
+
+		try {
+			await expect(install(parseInstallSource(source), { projectDir })).rejects.toThrow();
+		} finally {
+			fs.chmodSync(unreadable, 0o644);
+		}
+
+		expect(installedLua()).toBe("-- one\n");
+		expect(fs.readFileSync(path.join(installedDir(), SOURCE_RECORD_FILENAME), "utf-8")).toBe(recordBefore);
+		expect(fs.readdirSync(path.join(projectDir, "_extensions"))).toEqual(["demo"]);
+	});
+
+	it("leaves no folder behind when the copy of a new extension fails", async () => {
+		const source = sourceAt("1.0.0", "-- one\n");
+		const unreadable = path.join(source, "_extensions", "demo", "secret.lua");
+		fs.writeFileSync(unreadable, "-- secret\n");
+		fs.chmodSync(unreadable, 0o000);
+
+		try {
+			await expect(install(parseInstallSource(source), { projectDir })).rejects.toThrow();
+		} finally {
+			fs.chmodSync(unreadable, 0o644);
+		}
+
+		expect(fs.readdirSync(path.join(projectDir, "_extensions"))).toEqual([]);
+	});
+
 	it("refuses to replace a locally edited extension and lists the edits", async () => {
 		await installTracked("1.0.0", "-- one\n");
 		fs.writeFileSync(path.join(installedDir(), "demo.lua"), "-- edited\n");
