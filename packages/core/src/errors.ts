@@ -286,3 +286,53 @@ export function throwIfCancelled(signal?: AbortSignal): void {
 		throw new CancellationError();
 	}
 }
+
+/**
+ * Check if an error is the rejection of an aborted request.
+ */
+export function isAbortError(error: unknown): boolean {
+	return error instanceof Error && error.name === "AbortError";
+}
+
+/**
+ * Convert a rejection of the global fetch, or of a read of its response body, into a NetworkError.
+ *
+ * The global fetch rejects a connection fault with `TypeError: fetch failed`, and a body that is
+ * cut short with `TypeError: terminated`. The reason is in the `cause` chain.
+ * The message names the host and the first error code of that chain, such as `ENOTFOUND`.
+ * Call it only for a rejection that is not an abort.
+ *
+ * @param error - The rejection
+ * @param url - The requested URL
+ * @returns The rejection itself when it is a NetworkError, otherwise a NetworkError whose `cause` is the rejection
+ */
+export function connectionError(error: unknown, url: string): NetworkError {
+	if (error instanceof NetworkError) {
+		return error;
+	}
+
+	let host = url;
+	try {
+		host = new URL(url).host;
+	} catch {
+		// The URL is kept whole when it does not parse.
+	}
+
+	let code: string | undefined;
+	let reason = getErrorMessage(error);
+	let current: unknown = error;
+	for (let depth = 0; depth < 5 && current instanceof Error; depth++) {
+		const currentCode = (current as { code?: unknown }).code;
+		if (code === undefined && typeof currentCode === "string") {
+			code = currentCode;
+		}
+		reason = current.message || reason;
+		current = current.cause;
+	}
+
+	const detail = code && !reason.includes(code) ? `${reason} (${code})` : reason;
+	return new NetworkError(`Connection to ${host} failed: ${detail}`, {
+		cause: error,
+		suggestion: "Check your internet connection, proxy and DNS settings, then try again",
+	});
+}

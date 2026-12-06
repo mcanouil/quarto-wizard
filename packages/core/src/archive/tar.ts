@@ -10,7 +10,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as tar from "tar";
-import { SecurityError } from "../errors.js";
+import { ExtensionError, SecurityError } from "../errors.js";
 import type { ExtractedArchive } from "./zip.js";
 import { checkPathTraversal, formatSize, DEFAULT_MAX_SIZE, MAX_COMPRESSION_RATIO, MAX_FILE_COUNT } from "./security.js";
 
@@ -48,6 +48,9 @@ export async function extractTar(
 	let totalSize = 0;
 	let entryCount = 0;
 	let comment: string | undefined;
+	// tar 8 reports an entry it skips, such as one the file system refuses, as a warning
+	// and goes on, so a partial extraction resolves unless the warning is kept.
+	let skippedEntry: { code: string; message: string; data: tar.WarnData } | undefined;
 	// tar 8 awaits onEntry before its own checks and keeps the first error it sees,
 	// so a SecurityError thrown here stops the extraction and rejects tar.extract().
 	await tar.extract({
@@ -89,10 +92,27 @@ export async function extractTar(
 				onProgress?.(entryPath);
 			}
 		},
-		onwarn: () => {
-			// Swallow non-fatal node-tar warnings; SecurityError is the source of truth.
+		onwarn: (code, message, data) => {
+			if (code !== "TAR_ENTRY_INFO") {
+				skippedEntry ??= { code, message, data };
+			}
 		},
 	});
+
+	if (skippedEntry) {
+		const { code, message, data } = skippedEntry;
+		const entryPath = (data.entry as { path?: unknown } | undefined)?.path;
+		const label = typeof entryPath === "string" ? `"${entryPath}"` : "an entry";
+		const errorCode = data.code ?? code;
+		const reason = message.includes(errorCode) ? message : `${message} (${errorCode})`;
+		throw new ExtensionError(`Cannot extract ${label} from the archive: ${reason}.`, {
+			cause: data instanceof Error ? data : undefined,
+			suggestion:
+				code === "TAR_ENTRY_ERROR"
+					? "Check the free space, the permissions and the path length limits of the temporary folder"
+					: "The archive is damaged or holds an entry that cannot be extracted; download it again or use another release",
+		});
+	}
 
 	return { files: extractedFiles, comment };
 }

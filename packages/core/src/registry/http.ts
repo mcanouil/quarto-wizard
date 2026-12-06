@@ -7,7 +7,7 @@
  * @module registry
  */
 
-import { CancellationError, NetworkError, RateLimitError } from "../errors.js";
+import { CancellationError, NetworkError, RateLimitError, connectionError, isAbortError } from "../errors.js";
 import { USER_AGENT } from "../constants.js";
 import { detectSamlSsoError } from "../samlSso.js";
 
@@ -63,14 +63,14 @@ async function fetchWithTimeout(
 		});
 		return response;
 	} catch (error) {
-		if (error instanceof Error && error.name === "AbortError") {
+		if (isAbortError(error)) {
 			// Distinguish user cancellation from timeout
 			if (externalSignal?.aborted) {
 				throw new CancellationError();
 			}
 			throw new NetworkError(`Request timed out after ${timeout}ms`, { cause: error });
 		}
-		throw error;
+		throw connectionError(error, url);
 	} finally {
 		clearTimeout(timeoutId);
 		externalSignal?.removeEventListener("abort", onExternalAbort);
@@ -133,7 +133,17 @@ function isRetryableError(error: unknown): boolean {
 		}
 		return true;
 	}
-	return error instanceof Error && error.name === "AbortError";
+	return isAbortError(error);
+}
+
+/**
+ * Check if an error is a failed read of a response body.
+ *
+ * The global fetch rejects a body that the connection cuts with `TypeError: terminated`,
+ * with the socket error as `cause`. A body that does not parse is a `SyntaxError`.
+ */
+function isBodyReadFault(error: unknown): boolean {
+	return error instanceof TypeError && error.cause instanceof Error;
 }
 
 /**
@@ -184,6 +194,11 @@ async function fetchWithRetry<T>(
 		signal,
 	} = options;
 
+	const { protocol } = new URL(url);
+	if (protocol !== "https:" && protocol !== "http:") {
+		throw new TypeError(`Unsupported URL protocol "${protocol}" in "${url}"`);
+	}
+
 	let lastError: Error | undefined;
 
 	for (let attempt = 0; attempt <= retries; attempt++) {
@@ -214,7 +229,9 @@ async function fetchWithRetry<T>(
 				throw new NetworkError(`HTTP ${response.status}: ${response.statusText}`, { statusCode: response.status });
 			}
 
-			return await processResponse(response);
+			return await processResponse(response).catch((error: unknown) => {
+				throw isBodyReadFault(error) ? connectionError(error, url) : error;
+			});
 		} catch (error) {
 			lastError = error instanceof Error ? error : new Error(String(error));
 
