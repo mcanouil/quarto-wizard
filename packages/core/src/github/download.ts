@@ -175,13 +175,7 @@ export async function downloadArchive(
 	let openedStream: fs.WriteStream | undefined;
 
 	try {
-		const response = await fetch(url, {
-			headers,
-			redirect: "follow",
-			signal: controller.signal,
-		}).catch((error: unknown) => {
-			throw isAbortError(error) ? error : connectionError(error, url);
-		});
+		const response = await fetchFollowingRedirects(url, headers, controller.signal);
 
 		if (!response.ok) {
 			const samlError = detectSamlSsoError(response, `Failed to download: HTTP ${response.status}`);
@@ -198,7 +192,8 @@ export async function downloadArchive(
 		const contentLength = response.headers.get("content-length");
 		const totalBytes = contentLength ? parseInt(contentLength, 10) : undefined;
 
-		const fileStream = fs.createWriteStream(archivePath);
+		// Owner-only mode: the archive of a private repository lands in a shared temporary folder.
+		const fileStream = fs.createWriteStream(archivePath, { flags: "wx", mode: 0o600 });
 		openedStream = fileStream;
 
 		// Capture stream errors that occur during the write loop so they
@@ -301,6 +296,66 @@ export async function downloadArchive(
 	} finally {
 		clearTimeout(timeoutId);
 		signal?.removeEventListener("abort", onExternalAbort);
+	}
+}
+
+/** Maximum number of redirects a download follows. */
+const MAX_REDIRECTS = 10;
+
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+/**
+ * Fetch a URL and follow its redirects one by one, so that each target is checked.
+ *
+ * Each redirect target must use https.
+ * Once a redirect leaves the origin of the first URL, the Authorization header is dropped, as the global fetch does.
+ *
+ * @param url - URL to fetch
+ * @param headers - Headers for the first URL
+ * @param signal - Signal that aborts the request
+ * @returns The first response that is not a redirect
+ * @throws SecurityError when a redirect leads to a URL that is not https
+ * @throws NetworkError on a connection fault, a redirect without a target, or too many redirects
+ */
+async function fetchFollowingRedirects(
+	url: string,
+	headers: Record<string, string>,
+	signal: AbortSignal,
+): Promise<Response> {
+	const origin = new URL(url).origin;
+	let currentUrl = url;
+	let requestHeaders = headers;
+	for (let redirects = 0; ; redirects++) {
+		const response = await fetch(currentUrl, {
+			headers: requestHeaders,
+			redirect: "manual",
+			signal,
+		}).catch((error: unknown) => {
+			throw isAbortError(error) ? error : connectionError(error, currentUrl);
+		});
+
+		if (!REDIRECT_STATUSES.has(response.status)) {
+			return response;
+		}
+
+		await response.body?.cancel();
+		const location = response.headers.get("location");
+		if (!location) {
+			throw new NetworkError(`Failed to download: HTTP ${response.status} without a redirect target`, {
+				statusCode: response.status,
+			});
+		}
+		if (redirects >= MAX_REDIRECTS) {
+			throw new NetworkError(`Failed to download: more than ${MAX_REDIRECTS} redirects from ${url}`);
+		}
+		const nextUrl = new URL(location, currentUrl).href;
+		validateUrlProtocol(nextUrl);
+		if (new URL(nextUrl).origin !== origin) {
+			requestHeaders = Object.fromEntries(
+				Object.entries(requestHeaders).filter(([name]) => name.toLowerCase() !== "authorization"),
+			);
+		}
+		currentUrl = nextUrl;
 	}
 }
 

@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { NetworkError, RateLimitError } from "../src/errors.js";
+import { NetworkError, RateLimitError, SecurityError } from "../src/errors.js";
 import { downloadArchive } from "../src/github/download.js";
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -161,5 +161,64 @@ describe("downloadArchive HTTP errors", () => {
 		expect(error).toBeInstanceOf(NetworkError);
 		expect(error).not.toBeInstanceOf(RateLimitError);
 		expect((error as NetworkError).statusCode).toBe(403);
+	});
+});
+
+describe("downloadArchive redirects and file", () => {
+	let downloadDir: string;
+
+	beforeEach(() => {
+		vi.resetAllMocks();
+		downloadDir = fs.mkdtempSync(path.join(os.tmpdir(), "qw-download-redirect-"));
+	});
+
+	afterEach(() => {
+		fs.rmSync(downloadDir, { recursive: true, force: true });
+	});
+
+	it("follows an https redirect", async () => {
+		const location = "https://codeload.github.com/o/r/legacy.zip/refs/tags/v1";
+		fetchMock
+			.mockResolvedValueOnce(new Response(null, { status: 302, headers: { location } }))
+			.mockResolvedValueOnce(new Response(ZIP_BYTES, { status: 200 }));
+
+		const archivePath = await downloadArchive("https://api.github.com/repos/o/r/zipball/v1", { downloadDir });
+
+		expect(fs.readFileSync(archivePath)).toEqual(Buffer.from(ZIP_BYTES));
+		expect(fetchMock.mock.calls.map((call) => call[0])).toEqual([
+			"https://api.github.com/repos/o/r/zipball/v1",
+			location,
+		]);
+	});
+
+	it("refuses a redirect to http", async () => {
+		fetchMock.mockResolvedValueOnce(
+			new Response(null, { status: 302, headers: { location: "http://example.com/ext.zip" } }),
+		);
+
+		const error = await downloadArchive("https://example.com/ext.zip", { downloadDir }).catch((e: unknown) => e);
+
+		expect(error).toBeInstanceOf(SecurityError);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(fs.readdirSync(downloadDir)).toEqual([]);
+	});
+
+	it("refuses an endless chain of redirects", async () => {
+		fetchMock.mockImplementation(
+			async () => new Response(null, { status: 302, headers: { location: "https://example.com/again.zip" } }),
+		);
+
+		const error = await downloadArchive("https://example.com/ext.zip", { downloadDir }).catch((e: unknown) => e);
+
+		expect(error).toBeInstanceOf(NetworkError);
+		expect((error as NetworkError).message).toContain("redirect");
+	});
+
+	it.skipIf(process.platform === "win32")("writes the archive readable by its owner only", async () => {
+		fetchMock.mockResolvedValueOnce(new Response(ZIP_BYTES, { status: 200 }));
+
+		const archivePath = await downloadArchive("https://example.com/ext.zip", { downloadDir });
+
+		expect(fs.statSync(archivePath).mode & 0o777).toBe(0o600);
 	});
 });
