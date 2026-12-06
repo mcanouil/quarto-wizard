@@ -20,28 +20,28 @@ function listen(body: string): Promise<{ server: http.Server; url: string }> {
 }
 
 /**
- * Starts a proxy that counts its requests and serves both forms that Node.js sends.
- * Node.js 24 sends a plain HTTP request as a `CONNECT` tunnel, and Node.js 26 sends it as an absolute URL.
+ * Starts a proxy that counts its requests and sends each one to the test server on `targetPort`.
+ * It serves both forms that Node.js sends: Node.js 24 sends a plain HTTP request as a `CONNECT` tunnel,
+ * and Node.js 26 sends it as an absolute URL.
  */
-function listenProxy(): Promise<{ server: http.Server; url: string; hits: () => number }> {
+function listenProxy(targetPort: number): Promise<{ server: http.Server; url: string; hits: () => number }> {
 	let hits = 0;
 	const server = http.createServer((request, response) => {
 		hits += 1;
 		const upstream = http.request(
-			request.url ?? "",
-			{ method: request.method, headers: request.headers, agent: false },
+			{ host: "127.0.0.1", port: targetPort, path: "/", method: "GET", agent: false },
 			(reply) => {
 				response.writeHead(reply.statusCode ?? 502, reply.headers);
 				reply.pipe(response);
 			},
 		);
 		upstream.on("error", () => response.destroy());
-		request.pipe(upstream);
+		upstream.end();
+		request.resume();
 	});
-	server.on("connect", (request: http.IncomingMessage, client: net.Socket, head: Buffer) => {
+	server.on("connect", (_request: http.IncomingMessage, client: net.Socket, head: Buffer) => {
 		hits += 1;
-		const [host, port] = (request.url ?? "").split(":");
-		const upstream = net.connect(Number(port), host, () => {
+		const upstream = net.connect(targetPort, "127.0.0.1", () => {
 			client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
 			upstream.write(head);
 			upstream.pipe(client);
@@ -73,8 +73,8 @@ describe("enableEnvProxy", () => {
 	let restore: (() => void) | undefined;
 
 	beforeAll(async () => {
-		proxy = await listenProxy();
 		target = await listen("direct");
+		proxy = await listenProxy(Number(new URL(target.url).port));
 	});
 
 	afterAll(() => {
