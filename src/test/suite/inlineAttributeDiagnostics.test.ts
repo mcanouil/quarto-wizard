@@ -1929,8 +1929,11 @@ suite("Inline Attribute Diagnostics Provider schema changes", () => {
 		await vscode.workspace.openTextDocument(vscode.Uri.file(file));
 		const schemaCache = new DelayedSchemaCache();
 		const sets = createRecordedProvider(schemaCache);
-		await until(() => sets.length === 1);
-		assert.strictEqual(fromSchema(sets[0]), false);
+		// The open event can start a second validation beside the first one, so
+		// both are let finish before the schemas appear.
+		await until(() => sets.length > 0);
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		assert.strictEqual(sets.some(fromSchema), false);
 
 		schemaCache.ready = true;
 		schemasChanged.fire();

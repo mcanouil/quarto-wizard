@@ -2,8 +2,7 @@ import * as vscode from "vscode";
 import type { FieldDescriptor, SchemaCache, ExtensionSchema } from "@quarto-wizard/schema";
 import { typeIncludes } from "@quarto-wizard/schema";
 import { formatExtensionId, getErrorMessage } from "@quarto-wizard/core";
-import { getInstalledExtensionsCached } from "../utils/installedExtensionsCache";
-import { ensureProjectRoots } from "../utils/projectRootsRegistry";
+import { getDocumentExtensions } from "../utils/installedExtensionsCache";
 import { parseAttributeAtPosition, type PandocElementType } from "../utils/elementAttributeParser";
 import { getWordAtOffset, hasCompletableValues, buildDeclarationsDoc } from "../utils/schemaDocumentation";
 import { isFilePathDescriptor, buildFilePathCompletions } from "../utils/filePathCompletion";
@@ -69,93 +68,67 @@ export function mergeAttributeSchemas(entries: readonly ExtensionAttributeSchema
 }
 
 /**
- * Collect the element attribute schemas of all installed extensions in the workspace, in discovery order.
- * An extension installed in several project roots is one source, as `mergeAttributeSchemas` merges it.
+ * Collect the element attribute schemas of the extensions installed in the project that owns a document, in discovery order.
  */
-export async function collectElementAttributeSchemas(schemaCache: SchemaCache): Promise<ExtensionAttributeSchema[]> {
+export async function collectElementAttributeSchemas(
+	schemaCache: SchemaCache,
+	documentUri: vscode.Uri,
+): Promise<ExtensionAttributeSchema[]> {
 	const result: ExtensionAttributeSchema[] = [];
-	const roots = await ensureProjectRoots();
-	const perRoot = await Promise.all(
-		roots.map(async (root) => {
-			try {
-				return await getInstalledExtensionsCached(root.fsPath);
-			} catch (error) {
-				logMessage(
-					`Failed to discover element attribute schemas in ${root.fsPath}: ${getErrorMessage(error)}.`,
-					"warn",
-				);
-				return [];
-			}
-		}),
-	);
-
-	for (const extensions of perRoot) {
-		for (const ext of extensions) {
-			const schema: ExtensionSchema | null = schemaCache.get(ext.directory);
-			if (!schema?.attributes) {
-				continue;
-			}
-
-			result.push({
-				source: ext.manifest.title || ext.id.name,
-				sourceId: formatExtensionId(ext.id),
-				groups: schema.attributes,
-			});
+	for (const ext of await getDocumentExtensions(documentUri, "element attribute schemas")) {
+		const schema: ExtensionSchema | null = schemaCache.get(ext.directory);
+		if (!schema?.attributes) {
+			continue;
 		}
+
+		result.push({
+			source: ext.manifest.title || ext.id.name,
+			sourceId: formatExtensionId(ext.id),
+			groups: schema.attributes,
+		});
 	}
 
 	return mergeAttributeSchemas(result);
 }
 
 /**
- * Collect class definitions from all installed extensions in the workspace.
+ * Collect class definitions from the extensions installed in the project that owns a document.
  *
  * Gathers explicit class definitions from `schema.classes` and implicit class
  * names from `schema.attributes` group keys (excluding reserved element-type
  * and catch-all groups).
  */
-export async function collectClassDefinitions(schemaCache: SchemaCache): Promise<ClassDefinitions> {
+export async function collectClassDefinitions(
+	schemaCache: SchemaCache,
+	documentUri: vscode.Uri,
+): Promise<ClassDefinitions> {
 	const result: ClassDefinitions = {};
-	const roots = await ensureProjectRoots();
-	const perRoot = await Promise.all(
-		roots.map(async (root) => {
-			try {
-				return await getInstalledExtensionsCached(root.fsPath);
-			} catch (error) {
-				logMessage(`Failed to discover class definitions in ${root.fsPath}: ${getErrorMessage(error)}.`, "warn");
-				return [];
-			}
-		}),
-	);
+	for (const ext of await getDocumentExtensions(documentUri, "class definitions")) {
+		const schema: ExtensionSchema | null = schemaCache.get(ext.directory);
+		if (!schema) {
+			continue;
+		}
 
-	for (const extensions of perRoot) {
-		for (const ext of extensions) {
-			const schema: ExtensionSchema | null = schemaCache.get(ext.directory);
-			if (!schema) {
-				continue;
-			}
+		const source = ext.manifest.title || ext.id.name;
 
-			const source = ext.manifest.title || ext.id.name;
-
-			if (schema.classes) {
-				for (const [className, classDef] of Object.entries(schema.classes)) {
-					if (!(className in result)) {
-						result[className] = {
-							description: classDef.description,
-							source,
-						};
-					}
+		if (schema.classes) {
+			for (const [className, classDef] of Object.entries(schema.classes)) {
+				if (!(className in result)) {
+					result[className] = {
+						description: classDef.description,
+						source,
+					};
 				}
 			}
+		}
 
-			if (schema.attributes) {
-				for (const groupKey of Object.keys(schema.attributes)) {
-					if (RESERVED_GROUP_NAMES.has(groupKey)) {
-						continue;
-					}
-					if (!(groupKey in result)) {
-						result[groupKey] = { source };
-					}
+		if (schema.attributes) {
+			for (const groupKey of Object.keys(schema.attributes)) {
+				if (RESERVED_GROUP_NAMES.has(groupKey)) {
+					continue;
+				}
+				if (!(groupKey in result)) {
+					result[groupKey] = { source };
 				}
 			}
 		}
@@ -329,10 +302,10 @@ export class ElementAttributeCompletionProvider implements vscode.CompletionItem
 			// Handle class name completion before checking attribute schemas,
 			// as class names can be suggested even without applicable attributes.
 			if (parsed.cursorContext === "className") {
-				return this.completeClassName(parsed.classes, parsed.currentWord);
+				return this.completeClassName(document.uri, parsed.classes, parsed.currentWord);
 			}
 
-			const schemas = await collectElementAttributeSchemas(this.schemaCache);
+			const schemas = await collectElementAttributeSchemas(this.schemaCache, document.uri);
 			if (schemas.length === 0) {
 				return null;
 			}
@@ -344,7 +317,7 @@ export class ElementAttributeCompletionProvider implements vscode.CompletionItem
 
 			switch (parsed.cursorContext) {
 				case "attributeKey":
-					return this.completeAttributeKey(applicable, parsed.attributes, parsed.classes);
+					return this.completeAttributeKey(document.uri, applicable, parsed.attributes, parsed.classes);
 
 				case "attributeValue":
 					return this.completeAttributeValue(applicable, parsed.currentAttributeKey, document.uri);
@@ -359,6 +332,7 @@ export class ElementAttributeCompletionProvider implements vscode.CompletionItem
 	}
 
 	private async completeAttributeKey(
+		documentUri: vscode.Uri,
 		attributes: ApplicableDeclarations,
 		existingAttributes: Record<string, string>,
 		existingClasses: string[],
@@ -367,7 +341,7 @@ export class ElementAttributeCompletionProvider implements vscode.CompletionItem
 
 		// Include .classname suggestions (class names prefixed with dot), sorted
 		// after attribute suggestions so attributes appear first.
-		const classDefs = await collectClassDefinitions(this.schemaCache);
+		const classDefs = await collectClassDefinitions(this.schemaCache, documentUri);
 		const presentClasses = new Set(existingClasses);
 
 		for (const [className, classDef] of Object.entries(classDefs)) {
@@ -392,10 +366,11 @@ export class ElementAttributeCompletionProvider implements vscode.CompletionItem
 	}
 
 	private async completeClassName(
+		documentUri: vscode.Uri,
 		existingClasses: string[],
 		currentWord: string | undefined,
 	): Promise<vscode.CompletionItem[]> {
-		const classDefs = await collectClassDefinitions(this.schemaCache);
+		const classDefs = await collectClassDefinitions(this.schemaCache, documentUri);
 		const presentClasses = new Set(existingClasses);
 		const items: vscode.CompletionItem[] = [];
 
@@ -639,7 +614,7 @@ export class ElementAttributeHoverProvider implements vscode.HoverProvider {
 					return null;
 				}
 
-				const classDefs = await collectClassDefinitions(this.schemaCache);
+				const classDefs = await collectClassDefinitions(this.schemaCache, document.uri);
 				const classDef = classDefs[word];
 				if (!classDef) {
 					return null;
@@ -653,7 +628,7 @@ export class ElementAttributeHoverProvider implements vscode.HoverProvider {
 				}
 
 				// Check whether this class has attributes defined in the attribute schemas.
-				const schemas = await collectElementAttributeSchemas(this.schemaCache);
+				const schemas = await collectElementAttributeSchemas(this.schemaCache, document.uri);
 				const lowerWord = word.toLowerCase();
 				const attrNames = new Set<string>();
 				for (const { groups } of schemas) {
@@ -669,7 +644,7 @@ export class ElementAttributeHoverProvider implements vscode.HoverProvider {
 				return new vscode.Hover(new vscode.MarkdownString(parts.join("\n\n")));
 			}
 
-			const schemas = await collectElementAttributeSchemas(this.schemaCache);
+			const schemas = await collectElementAttributeSchemas(this.schemaCache, document.uri);
 			if (schemas.length === 0) {
 				return null;
 			}

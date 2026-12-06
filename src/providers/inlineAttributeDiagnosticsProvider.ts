@@ -454,9 +454,9 @@ export class InlineAttributeDiagnosticsProvider implements vscode.Disposable {
 		// Phase 2: schema-based validation (async).
 		try {
 			const [elementSchemas, shortcodeSchemas, cellSchemas] = await Promise.all([
-				collectElementAttributeSchemas(this.schemaCache),
-				collectShortcodeSchemas(this.schemaCache),
-				collectCellOptionSchemas(this.schemaCache),
+				collectElementAttributeSchemas(this.schemaCache, document.uri),
+				collectShortcodeSchemas(this.schemaCache, document.uri),
+				collectCellOptionSchemas(this.schemaCache, document.uri),
 			]);
 
 			// A newer validation was started while we awaited; discard this result.

@@ -88,6 +88,7 @@
 - fix: Skip an escaped shortcode such as `{{{< var name >}}}` in the checks of a document. Quarto shows it as text, so it no longer gets a missing attribute or a type error.
 - fix: Scan a document for attributes, shortcodes and code spans in one pass. A document with many unclosed braces, shortcode openings or code blocks no longer stalls the editor on each edit.
 - fix: Check the attributes, shortcodes and cell options of open documents again when an extension schema changes, as after an install, an update or a removal. Before, their findings stayed as they were until the next edit.
+- fix: Read the shortcode, attribute and cell option schemas of a document from the project that owns it, as YAML completion does. Before, a document in one project got completion and errors from an extension that only another project installs.
 
 ### Documentation
 

@@ -1,8 +1,7 @@
 import type { ExtensionSchema, SchemaCache } from "@quarto-wizard/schema";
-import { formatExtensionId, getErrorMessage } from "@quarto-wizard/core";
-import { getInstalledExtensionsCached } from "../utils/installedExtensionsCache";
-import { ensureProjectRoots } from "../utils/projectRootsRegistry";
-import { logMessage } from "../utils/log";
+import type * as vscode from "vscode";
+import { formatExtensionId } from "@quarto-wizard/core";
+import { getDocumentExtensions } from "../utils/installedExtensionsCache";
 import { cellLanguageKey } from "../utils/cellOptions";
 import { type ApplicableDeclarations, type ExtensionDeclarations, combineDeclarations } from "./attributeDeclarations";
 
@@ -68,28 +67,17 @@ export function mergeCellSchemas(entries: readonly CellSchemaEntry[]): CellOptio
 }
 
 /**
- * Collect cell option schemas from all installed extensions in the workspace.
+ * Collect the cell option schemas of the extensions installed in the project that owns a document.
  */
-export async function collectCellOptionSchemas(schemaCache: SchemaCache): Promise<CellOptionSchemas> {
-	const roots = await ensureProjectRoots();
-	const perRoot = await Promise.all(
-		roots.map(async (root) => {
-			try {
-				return await getInstalledExtensionsCached(root.fsPath);
-			} catch (error) {
-				logMessage(`Failed to discover cell option schemas in ${root.fsPath}: ${getErrorMessage(error)}.`, "warn");
-				return [];
-			}
-		}),
-	);
-
+export async function collectCellOptionSchemas(
+	schemaCache: SchemaCache,
+	documentUri: vscode.Uri,
+): Promise<CellOptionSchemas> {
 	const entries: CellSchemaEntry[] = [];
-	for (const extensions of perRoot) {
-		for (const ext of extensions) {
-			const schema: ExtensionSchema | null = schemaCache.get(ext.directory);
-			if (schema?.cells) {
-				entries.push({ source: ext.manifest.title || ext.id.name, schema, id: formatExtensionId(ext.id) });
-			}
+	for (const ext of await getDocumentExtensions(documentUri, "cell option schemas")) {
+		const schema: ExtensionSchema | null = schemaCache.get(ext.directory);
+		if (schema?.cells) {
+			entries.push({ source: ext.manifest.title || ext.id.name, schema, id: formatExtensionId(ext.id) });
 		}
 	}
 

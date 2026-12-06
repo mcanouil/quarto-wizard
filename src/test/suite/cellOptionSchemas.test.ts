@@ -1,10 +1,19 @@
 import * as assert from "assert";
+import * as path from "node:path";
+import * as vscode from "vscode";
 import type { ExtensionSchema, FieldDescriptor } from "@quarto-wizard/schema";
 import { collectCellOptionSchemas, mergeCellSchemas } from "../../providers/cellOptionSchemas";
 import { cellLanguageKey } from "../../utils/cellOptions";
 import { SchemaCache } from "@quarto-wizard/schema";
-import { releaseProviderProject, useProviderProject } from "./providerFixtures";
+import { PROVIDER_FIXTURES, releaseProviderProject, useProviderProject } from "./providerFixtures";
 import { resolveDeclarations } from "../../providers/attributeDeclarations";
+import { collectShortcodeSchemas } from "../../providers/shortcodeCompletionProvider";
+import {
+	collectClassDefinitions,
+	collectElementAttributeSchemas,
+} from "../../providers/elementAttributeCompletionProvider";
+import { setProjectRoots } from "../../utils/projectRootsRegistry";
+import { makeRoot } from "./projectFixtures";
 
 function cells(language: string, options: Record<string, FieldDescriptor>): ExtensionSchema {
 	return { cells: { [language]: { options } } };
@@ -151,11 +160,52 @@ suite("cellOptionSchemas Test Suite", () => {
 		});
 
 		test("returns one declaration per option of the installed extension", async () => {
-			const schemas = await collectCellOptionSchemas(new SchemaCache());
+			const schemas = await collectCellOptionSchemas(
+				new SchemaCache(),
+				vscode.Uri.file(path.join(PROVIDER_FIXTURES, "cells.qmd")),
+			);
 			assert.ok(schemas.typst, JSON.stringify(Object.keys(schemas)));
 			for (const declarations of Object.values(schemas.typst.byName)) {
 				assert.strictEqual(declarations.length, 1);
 			}
 		});
+	});
+});
+
+suite("Schemas of the project that owns a document", () => {
+	const inProvider = () => vscode.Uri.file(path.join(PROVIDER_FIXTURES, "cells.qmd"));
+	const inOther = () => vscode.Uri.file(path.join(PROVIDER_FIXTURES, "..", "schema-diagnostics", "doc.qmd"));
+
+	setup(() => {
+		const folder = vscode.workspace.workspaceFolders?.[0];
+		assert.ok(folder, "The test workspace folder is missing.");
+		useProviderProject();
+		setProjectRoots([makeRoot(folder, "providers"), makeRoot(folder, "schema-diagnostics")]);
+	});
+
+	teardown(() => {
+		releaseProviderProject();
+	});
+
+	test("reads the cell options of the owning project only", async () => {
+		assert.ok((await collectCellOptionSchemas(new SchemaCache(), inProvider())).typst);
+		assert.deepStrictEqual(Object.keys(await collectCellOptionSchemas(new SchemaCache(), inOther())), []);
+	});
+
+	test("reads the shortcodes of the owning project only", async () => {
+		assert.ok((await collectShortcodeSchemas(new SchemaCache(), inProvider())).has("demo"));
+		assert.strictEqual((await collectShortcodeSchemas(new SchemaCache(), inOther())).size, 0);
+	});
+
+	test("reads the element attributes and classes of the owning project only", async () => {
+		assert.ok((await collectElementAttributeSchemas(new SchemaCache(), inProvider())).length > 0);
+		assert.deepStrictEqual(await collectElementAttributeSchemas(new SchemaCache(), inOther()), []);
+		assert.ok("demo-box" in (await collectClassDefinitions(new SchemaCache(), inProvider())));
+		assert.deepStrictEqual(await collectClassDefinitions(new SchemaCache(), inOther()), {});
+	});
+
+	test("reads nothing for a document outside every project", async () => {
+		const outside = vscode.Uri.file(path.join(PROVIDER_FIXTURES, "..", "..", "outside.qmd"));
+		assert.strictEqual((await collectShortcodeSchemas(new SchemaCache(), outside)).size, 0);
 	});
 });
