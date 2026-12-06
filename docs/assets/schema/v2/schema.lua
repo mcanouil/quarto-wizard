@@ -460,7 +460,12 @@ end
 
 --- Lua replacements for JS shorthand classes, outside a character class.
 local ESCAPE_OUTSIDE = {
-  d = '%d', D = '%D', w = '[%w_]', W = '[^%w_]', s = '%s', S = '%S',
+  d = '%d', w = '[%w_]', s = '%s',
+}
+
+--- The members excluded by each negated JS shorthand class.
+local NEGATED_OUTSIDE = {
+  D = '%d', W = '%w_', S = '%s',
 }
 
 --- Lua replacements for JS shorthand classes, inside a character class.
@@ -468,6 +473,25 @@ local ESCAPE_OUTSIDE = {
 local ESCAPE_INSIDE = {
   d = '%d', D = '%D', w = '%w_', s = '%s', S = '%S',
 }
+
+--- One UTF-8 character of two or more bytes.
+--- Lua patterns match bytes, so a JS atom that matches any such character,
+--- such as `.` or `[^a]`, needs this as a second branch.
+local MULTIBYTE_CHARACTER = '[\194-\244][\128-\191]+'
+
+--- Length of the UTF-8 sequence that starts with a byte.
+--- @param byte number First byte
+--- @return number Sequence length
+local function _utf8_length(byte)
+  if byte >= 0xF0 then
+    return 4
+  elseif byte >= 0xE0 then
+    return 3
+  elseif byte >= 0xC0 then
+    return 2
+  end
+  return 1
+end
 
 --- Escapes with a real Lua equivalent. Anything else alphanumeric is refused,
 --- because compiling it to the bare letter would accept the wrong values.
@@ -522,11 +546,17 @@ local function _compile_pattern(regex)
   end
 
   --- Parse a bracketed character class starting at the current position.
+  --- Returns the class as one Lua item. A negated class also matches every
+  --- character of two or more bytes, so it is returned as an atom with a
+  --- second form that excludes the bytes of those characters.
   local function parse_class()
     local out = { '[' }
+    local negated = false
+    local negated_shorthand = false
     position = position + 1
     if regex:sub(position, position) == '^' then
       out[#out + 1] = '^'
+      negated = true
       position = position + 1
     end
     if regex:sub(position, position) == ']' then
@@ -544,8 +574,16 @@ local function _compile_pattern(regex)
       after_shorthand = false
       if char == ']' then
         position = position + 1
-        out[#out + 1] = ']'
-        return table.concat(out)
+        if negated_shorthand and not negated then
+          return nil, 'unsupported "\\D" or "\\S" inside a character class'
+        end
+        local body = table.concat(out)
+        if negated and not negated_shorthand then
+          return { item = body .. ']', ascii = body .. '\128-\255]' }
+        end
+        return { item = body .. ']' }
+      elseif char:byte() >= 0x80 or (char == '\\' and next_char ~= '' and next_char:byte() >= 0x80) then
+        return nil, 'unsupported non-ASCII character inside a character class'
       elseif literal_hyphen then
         out[#out + 1] = '%-'
         position = position + 1
@@ -559,6 +597,7 @@ local function _compile_pattern(regex)
         local mapped = ESCAPE_INSIDE[next_char]
         if mapped then
           after_shorthand = true
+          negated_shorthand = negated_shorthand or next_char == 'D' or next_char == 'S'
           out[#out + 1] = mapped
         elseif next_char:match('[1-9]') then
           return nil, 'unsupported backreference "\\' .. next_char .. '"'
@@ -660,19 +699,43 @@ local function _compile_pattern(regex)
   end
 
   --- Apply the quantifier that follows an atom, if any.
-  --- An atom is either one Lua pattern item, `{ item = '%d' }`, which takes a
-  --- Lua quantifier, or a set of branches, `{ branches = {...} }`, which Lua
-  --- cannot quantify. Branches repeat a bounded number of times only.
+  --- An atom takes one of these forms:
+  --- `{ item = '%d' }` is one Lua item that matches one ASCII character and
+  --- takes a Lua quantifier.
+  --- `{ item = '[^a]', ascii = '[^a\128-\255]' }` also matches every character
+  --- of two or more bytes. One character is `ascii` or `MULTIBYTE_CHARACTER`.
+  --- A run of them is `item` repeated, because a run of whole characters is
+  --- a run of member bytes.
+  --- `{ branches = {...}, run = '[\195\169]' }` is a group or a non-ASCII
+  --- literal, which repeats a bounded number of times only. A two-byte
+  --- literal also has `run`, the set of its two bytes, for an unbounded
+  --- repeat: a run of those bytes that starts on a character is that
+  --- character repeated, then perhaps a lead byte that backtracking drops.
+  --- `fixed = true` marks an atom that takes no quantifier.
   local function quantify(atom)
     local min, max, reason = parse_quantifier()
     if reason then
       return nil, reason
     end
     if min == nil then
+      if atom.ascii then
+        return { atom.ascii, MULTIBYTE_CHARACTER }
+      end
       return atom.item and { atom.item } or atom.branches
     end
     if atom.fixed then
       return nil, 'quantifier with nothing to repeat'
+    end
+    if atom.ascii then
+      local single = { atom.ascii, MULTIBYTE_CHARACTER }
+      if max ~= nil then
+        return repeat_branches(single, min, max)
+      end
+      local head, head_reason = repeat_branches(single, min, min)
+      if not head then
+        return nil, head_reason
+      end
+      return cross(head, { atom.item .. '*' })
     end
     if atom.item then
       local item = atom.item
@@ -685,9 +748,31 @@ local function _compile_pattern(regex)
       return { string.rep(item, min) .. string.rep(item .. '?', max - min) }
     end
     if max == nil then
-      return nil, 'unsupported unbounded quantifier applied to a group'
+      if atom.run then
+        local head, head_reason = repeat_branches(atom.branches, min, min)
+        if not head then
+          return nil, head_reason
+        end
+        return cross(head, { atom.run .. '*' })
+      end
+      return nil, 'unsupported unbounded quantifier applied to ' .. (atom.label or 'a group')
     end
     return repeat_branches(atom.branches, min, max)
+  end
+
+  --- Parse one literal character, which may take several bytes.
+  local function parse_literal()
+    local size = _utf8_length(regex:byte(position))
+    local char = regex:sub(position, position + size - 1)
+    position = position + size
+    if size == 1 then
+      return quantify({ item = _escape_literal(char) })
+    end
+    return quantify({
+      branches = { char },
+      run = size == 2 and ('[' .. char .. ']') or nil,
+      label = 'a non-ASCII character of three or more bytes',
+    })
   end
 
   --- Parse a single atom and return the branches it contributes.
@@ -726,7 +811,7 @@ local function _compile_pattern(regex)
       if not class then
         return nil, reason
       end
-      return quantify({ item = class })
+      return quantify(class)
     end
 
     if char == '\\' then
@@ -741,6 +826,14 @@ local function _compile_pattern(regex)
       if next_char == 'b' then
         -- A word boundary is the start or the end of a run of word characters.
         return quantify({ branches = { '%f[%w_]', '%f[^%w_]' }, fixed = true })
+      end
+      if NEGATED_OUTSIDE[next_char] then
+        local members = NEGATED_OUTSIDE[next_char]
+        return quantify({ item = '[^' .. members .. ']', ascii = '[^' .. members .. '\128-\255]' })
+      end
+      if next_char:byte() >= 0x80 then
+        position = position - 1
+        return parse_literal()
       end
       local mapped = ESCAPE_OUTSIDE[next_char]
       local atom
@@ -782,11 +875,11 @@ local function _compile_pattern(regex)
       return nil, 'quantifier "' .. char .. '" with nothing to repeat'
     end
 
-    position = position + 1
     if char == '.' then
-      return quantify({ item = '.' })
+      position = position + 1
+      return quantify({ item = '[^\n\r]', ascii = '[^\n\r\128-\255]' })
     end
-    return quantify({ item = _escape_literal(char) })
+    return parse_literal()
   end
 
   --- Parse one alternative: a run of atoms up to `|`, `)` or the end.

@@ -15,6 +15,8 @@ This is not the changelog of the `@quarto-wizard/schema` npm package, whose vers
 - fix: Read a hyphen beside a shorthand class in a character class as a literal, so `^[\w-.]+$` matches `a-b.c` as it does in JavaScript.
 - fix: Accept counted quantifiers such as `{6}`, `?` and counted quantifiers on a group, lazy quantifiers, named groups and the word boundary `\b` in `pattern` and `propertyNames`.
   `^#[0-9a-fA-F]{6}$` no longer gives a "cannot compile" error at render.
+- fix: Match `.`, a negated class and `\D`, `\W` and `\S` against one character rather than one byte, so `^.$` accepts `é`, and let a quantifier repeat a whole non-ASCII character.
+  `.` no longer matches a line break, as in JavaScript.
 
 ## 2.6.0
 
