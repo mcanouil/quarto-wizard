@@ -85,6 +85,13 @@ suite("YAML Diagnostic Ranges Test Suite", () => {
 		]);
 	});
 
+	test("Should compare a const object by its content", () => {
+		assert.deepStrictEqual(validateSingleValue("box", { a: 1 }, { type: "object", const: { a: 1 } }), []);
+		assert.deepStrictEqual(validateSingleValue("box", { a: 2 }, { type: "object", const: { a: 1 } }), [
+			'value must be {"a":1}.',
+		]);
+	});
+
 	test("Should keep the text of a field that takes a string and a number", () => {
 		assert.deepStrictEqual(validateSingleValue("label", "0b101", { type: ["number", "string"] }), []);
 	});

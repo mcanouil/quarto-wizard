@@ -217,6 +217,38 @@ export function deprecationMessage(key: string, deprecated: boolean | string | D
 	return `"${key}" is deprecated.`;
 }
 
+/**
+ * Compare two values as `enum`, `const` and `uniqueItems` do: a scalar by
+ * strict equality, an array item by item, and an object key by key.
+ *
+ * @param a - First value.
+ * @param b - Second value.
+ * @returns True when the two values hold the same data.
+ */
+export function valuesEqual(a: unknown, b: unknown): boolean {
+	if (a === b) {
+		return true;
+	}
+	if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) {
+		return false;
+	}
+	if (Array.isArray(a) || Array.isArray(b)) {
+		return (
+			Array.isArray(a) &&
+			Array.isArray(b) &&
+			a.length === b.length &&
+			a.every((item, index) => valuesEqual(item, b[index]))
+		);
+	}
+	const left = a as Record<string, unknown>;
+	const right = b as Record<string, unknown>;
+	const keys = Object.keys(left);
+	return (
+		keys.length === Object.keys(right).length &&
+		keys.every((key) => Object.hasOwn(right, key) && valuesEqual(left[key], right[key]))
+	);
+}
+
 function error(code: FieldFindingCode, message: string): FieldFinding {
 	return { code, severity: "error", message };
 }
@@ -228,7 +260,7 @@ function checkEnum(value: unknown, descriptor: FieldDescriptor, findings: FieldF
 	const allowed = descriptor.enum.map((literal) => coerceFieldValue(literal, descriptor.type));
 	const match = allowed.some(
 		(literal) =>
-			literal === value ||
+			valuesEqual(literal, value) ||
 			(descriptor.enumCaseInsensitive === true &&
 				typeof literal === "string" &&
 				typeof value === "string" &&

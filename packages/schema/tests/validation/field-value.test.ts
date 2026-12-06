@@ -3,6 +3,7 @@ import {
 	coerceFieldValue,
 	deprecationMessage,
 	validateFieldValue,
+	valuesEqual,
 	type FieldFinding,
 } from "../../src/validation/field-value.js";
 import type { FieldDescriptor } from "../../src/types/schema.js";
@@ -282,5 +283,26 @@ describe("coerceFieldValue", () => {
 		]) {
 			expect(coerceFieldValue(text, "number"), JSON.stringify(text)).toBe(text);
 		}
+	});
+});
+
+describe("structural equality", () => {
+	it("enum: matches an array or an object by its content", () => {
+		expect(validateFieldValue("x", [1], { type: "array", enum: [[1]] })).toEqual([]);
+		expect(validateFieldValue("x", { a: 1, b: [2] }, { type: "object", enum: [{ b: [2], a: 1 }] })).toEqual([]);
+		expect(codes(validateFieldValue("x", [2], { type: "array", enum: [[1]] }))).toEqual(["schema-enum"]);
+		expect(codes(validateFieldValue("x", { a: 1 }, { type: "object", enum: [{ a: 1, b: 2 }] }))).toEqual([
+			"schema-enum",
+		]);
+		expect(codes(validateFieldValue("x", [1], { type: "array", enum: [{ 0: 1 }] }))).toEqual(["schema-enum"]);
+	});
+
+	it("valuesEqual compares scalars strictly and collections by content", () => {
+		expect(valuesEqual(1, 1)).toBe(true);
+		expect(valuesEqual("1", 1)).toBe(false);
+		expect(valuesEqual([1, [2]], [1, [2]])).toBe(true);
+		expect(valuesEqual([1, 2], [2, 1])).toBe(false);
+		expect(valuesEqual({ a: null }, {})).toBe(false);
+		expect(valuesEqual(null, {})).toBe(false);
 	});
 });

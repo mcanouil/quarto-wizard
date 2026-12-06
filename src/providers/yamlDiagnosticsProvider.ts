@@ -1,5 +1,11 @@
 import * as vscode from "vscode";
-import { formatType, validateFieldValue, deprecationMessage, coerceFieldValue } from "@quarto-wizard/schema";
+import {
+	formatType,
+	validateFieldValue,
+	deprecationMessage,
+	coerceFieldValue,
+	valuesEqual,
+} from "@quarto-wizard/schema";
 import type { SchemaCache, FieldDescriptor } from "@quarto-wizard/schema";
 import { getErrorMessage, pluralise } from "@quarto-wizard/core";
 import { getDocumentYaml } from "../utils/documentScan";
@@ -63,7 +69,7 @@ export function validateSingleValue(key: string, rawValue: unknown, descriptor: 
 	}
 
 	// Const check.
-	if (descriptor.const !== undefined && value !== descriptor.const) {
+	if (descriptor.const !== undefined && !valuesEqual(value, descriptor.const)) {
 		errors.push(`value must be ${JSON.stringify(descriptor.const)}.`);
 	}
 
