@@ -1,4 +1,4 @@
-import { pluralise, type ExtensionFailure, type UpdateCheckResult } from "@quarto-wizard/core";
+import { pluralise, type ExtensionFailure, type RepositoryFailure, type UpdateCheckResult } from "@quarto-wizard/core";
 import { logMessage } from "./log";
 
 type CheckFailures = Pick<UpdateCheckResult, "repositoryFailures" | "extensionFailures">;
@@ -18,13 +18,24 @@ export function uncheckedText(check: CheckFailures): string {
 	return parts.join(" and ");
 }
 
+function failureLine(name: string, message: string): string {
+	return `Failed to check updates for ${name}: ${message.replace(/\.$/, "")}.`;
+}
+
+/**
+ * Writes the warning for a repository that an update check could not reach.
+ */
+export function repositoryFailureLine(failure: RepositoryFailure): string {
+	return failureLine(failure.repository, failure.message);
+}
+
 /**
  * Writes the warning for an extension that an update check could not reach.
  * The project is named only when the message does not already name the folder.
  */
 export function extensionFailureLine(failure: ExtensionFailure): string {
 	const where = failure.directory ? "" : ` in ${failure.projectDir}`;
-	return `Failed to check updates for ${failure.extension}${where}: ${failure.message.replace(/\.$/, "")}.`;
+	return failureLine(`${failure.extension}${where}`, failure.message);
 }
 
 /**
@@ -32,7 +43,7 @@ export function extensionFailureLine(failure: ExtensionFailure): string {
  */
 export function logUncheckedFailures(check: CheckFailures): void {
 	for (const failure of check.repositoryFailures) {
-		logMessage(`Failed to check updates for ${failure.repository}: ${failure.message}.`, "warn");
+		logMessage(repositoryFailureLine(failure), "warn");
 	}
 	for (const failure of check.extensionFailures) {
 		logMessage(extensionFailureLine(failure), "warn");

@@ -1,5 +1,5 @@
 import * as assert from "assert";
-import { extensionFailureLine, uncheckedText } from "../../utils/updateFailures";
+import { extensionFailureLine, repositoryFailureLine, uncheckedText } from "../../utils/updateFailures";
 
 suite("Update Failures Test Suite", () => {
 	test("names nothing when the check reached everything", () => {
@@ -33,5 +33,15 @@ suite("Update Failures Test Suite", () => {
 			message: `The manifest in ${directory} cannot be read.`,
 		});
 		assert.strictEqual(line, `Failed to check updates for acme/broken: The manifest in ${directory} cannot be read.`);
+	});
+
+	test("ends a repository warning with one full stop", () => {
+		assert.strictEqual(
+			repositoryFailureLine({
+				repository: "quarto-ext/fontawesome",
+				message: "Access denied to quarto-ext/fontawesome.",
+			}),
+			"Failed to check updates for quarto-ext/fontawesome: Access denied to quarto-ext/fontawesome.",
+		);
 	});
 });
