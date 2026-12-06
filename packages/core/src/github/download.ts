@@ -15,14 +15,10 @@ import type { AuthConfig } from "../types/auth.js";
 import type { VersionSpec } from "../types/extension.js";
 import { USER_AGENT } from "../constants.js";
 import { getAuthHeaders } from "../types/auth.js";
-import { CancellationError, NetworkError, connectionError } from "../errors.js";
+import { CancellationError, NetworkError, connectionError, isAbortError } from "../errors.js";
 import { detectSamlSsoError } from "../samlSso.js";
 import { formatSize, validateUrlProtocol } from "../archive/security.js";
 import { resolveVersion, type ResolveVersionOptions } from "./resolve.js";
-
-function isAbortError(error: unknown): boolean {
-	return error instanceof Error && error.name === "AbortError";
-}
 
 /**
  * Progress callback for downloads.

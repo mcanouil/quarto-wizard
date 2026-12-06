@@ -288,6 +288,13 @@ export function throwIfCancelled(signal?: AbortSignal): void {
 }
 
 /**
+ * Check if an error is the rejection of an aborted request.
+ */
+export function isAbortError(error: unknown): boolean {
+	return error instanceof Error && error.name === "AbortError";
+}
+
+/**
  * Convert a rejection of the global fetch, or of a read of its response body, into a NetworkError.
  *
  * The global fetch rejects a connection fault with `TypeError: fetch failed`, and a body that is

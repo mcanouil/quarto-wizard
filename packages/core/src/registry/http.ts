@@ -7,7 +7,7 @@
  * @module registry
  */
 
-import { CancellationError, NetworkError, RateLimitError, connectionError } from "../errors.js";
+import { CancellationError, NetworkError, RateLimitError, connectionError, isAbortError } from "../errors.js";
 import { USER_AGENT } from "../constants.js";
 import { detectSamlSsoError } from "../samlSso.js";
 
@@ -63,7 +63,7 @@ async function fetchWithTimeout(
 		});
 		return response;
 	} catch (error) {
-		if (error instanceof Error && error.name === "AbortError") {
+		if (isAbortError(error)) {
 			// Distinguish user cancellation from timeout
 			if (externalSignal?.aborted) {
 				throw new CancellationError();
@@ -133,7 +133,7 @@ function isRetryableError(error: unknown): boolean {
 		}
 		return true;
 	}
-	return error instanceof Error && error.name === "AbortError";
+	return isAbortError(error);
 }
 
 /**
