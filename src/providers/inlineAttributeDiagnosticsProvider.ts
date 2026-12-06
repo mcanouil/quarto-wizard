@@ -376,10 +376,22 @@ export class InlineAttributeDiagnosticsProvider implements vscode.Disposable {
 		);
 
 		// Re-validate open documents when the schemas of a project may have changed.
-		this.disposables.push(onDidInvalidateWorkspaceSchemaIndex(() => this.revalidateOpenDocuments()));
+		this.disposables.push(onDidInvalidateWorkspaceSchemaIndex(() => this.scheduleOpenDocuments()));
 
 		// Validate all open relevant documents on activation.
 		this.revalidateOpenDocuments();
+	}
+
+	/**
+	 * Validate every open relevant document after the debounce delay, so the
+	 * schema changes of one save, which several watchers report, cost one pass.
+	 */
+	private scheduleOpenDocuments(): void {
+		for (const document of vscode.workspace.textDocuments) {
+			if (this.isRelevantDocument(document)) {
+				this.debouncedValidate.call(document.uri.toString(), document);
+			}
+		}
 	}
 
 	private revalidateOpenDocuments(): void {

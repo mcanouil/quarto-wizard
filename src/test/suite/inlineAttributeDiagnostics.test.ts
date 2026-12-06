@@ -1937,4 +1937,28 @@ suite("Inline Attribute Diagnostics Provider schema changes", () => {
 		invalidateWorkspaceSchemaIndex();
 		await until(() => sets.some(fromSchema));
 	});
+
+	test("Validates a document once for changes that come together", async () => {
+		// Two watchers cover a schema file, so one save invalidates the schemas twice.
+		fs.writeFileSync(file, "{{< schema-change size=large >}}\n");
+		await vscode.workspace.openTextDocument(vscode.Uri.file(file));
+		const sets = createRecordedProvider(new DelayedSchemaCache());
+		await until(() => sets.length > 0);
+		await new Promise((resolve) => setTimeout(resolve, 300));
+
+		const recorded = provider as unknown as { validateDocument: (document: vscode.TextDocument) => Promise<void> };
+		const validate = recorded.validateDocument.bind(provider);
+		let validations = 0;
+		recorded.validateDocument = (document) => {
+			if (document.uri.fsPath === file) {
+				validations++;
+			}
+			return validate(document);
+		};
+		invalidateWorkspaceSchemaIndex();
+		invalidateWorkspaceSchemaIndex();
+		await until(() => validations > 0);
+		await new Promise((resolve) => setTimeout(resolve, 700));
+		assert.strictEqual(validations, 1);
+	});
 });
