@@ -20,7 +20,6 @@ import { readFileSync, writeFileSync, unlinkSync, existsSync, readdirSync, mkdir
 import { basename, join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execSync } from "node:child_process";
-import { OptionDefaults } from "typedoc";
 
 // =============================================================================
 // Configuration
@@ -45,7 +44,6 @@ const config = {
 	paths: Object.fromEntries(Object.entries(rawConfig.paths).map(([key, value]) => [key, resolve(rootDir, value)])),
 };
 
-const typedocBlockTags = [...OptionDefaults.blockTags, "@title", "@description", "@envvar", "@note"];
 config.paths.rootDir = rootDir;
 
 const { packages, languageFilenames, envVarSources, commandGroups, configGroups, paths } = config;
@@ -585,8 +583,9 @@ ${packageSections}
 
 /**
  * Main API documentation processing function.
+ * @param {string[]} typedocBlockTags - Block tags that TypeDoc accepts.
  */
-function processApiDocs() {
+function processApiDocs(typedocBlockTags) {
 	mkdirSync(docsApiDir, { recursive: true });
 
 	const packagesWithModules = [];
@@ -1237,7 +1236,9 @@ if (process.argv.includes("--check-commands")) {
 	console.log("Every contributed command is in a command group.");
 	process.exit(0);
 }
-processApiDocs();
+// Loaded here so that the command check runs without the dependencies installed.
+const { OptionDefaults } = await import("typedoc");
+processApiDocs([...OptionDefaults.blockTags, "@title", "@description", "@envvar", "@note"]);
 processReferenceDocs(pkg);
 updateVariablesYml(pkg);
 generateChangelog();

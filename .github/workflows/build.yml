@@ -112,6 +112,27 @@ jobs:
             echo "lua=false" >> "${GITHUB_OUTPUT}"
           fi
 
+  # Not gated on the changes job: it reads package.json and the docs scripts,
+  # and it needs no dependencies, so it costs less than a filter for it.
+  commands:
+    name: Check command groups
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.x
+
+      - name: Check command groups
+        shell: bash
+        run: npm run check:commands
+
   build:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -148,11 +169,6 @@ jobs:
       - name: Install dependencies
         shell: bash
         run: npm ci
-
-      - name: Check command groups
-        if: runner.os == 'Linux' && matrix.node-version == '26.x'
-        shell: bash
-        run: npm run check:commands
 
       - name: Lint schema package
         shell: bash
@@ -360,6 +376,7 @@ jobs:
     if: always()
     needs:
       - changes
+      - commands
       - build
       - lua
     # This job downloads a few small artifacts and writes a table.
@@ -399,7 +416,7 @@ jobs:
           # A skipped job is not a failure: a pull request that changes no
           # build input has nothing to run and must still report a verdict.
           failed_names=""
-          for job in "changes:${{ needs.changes.result }}" "build:${{ needs.build.result }}" "lua:${{ needs.lua.result }}"; do
+          for job in "changes:${{ needs.changes.result }}" "commands:${{ needs.commands.result }}" "build:${{ needs.build.result }}" "lua:${{ needs.lua.result }}"; do
             case "${job#*:}" in
               "success" | "skipped") ;;
               *) failed_names="${failed_names} ${job}" ;;
@@ -449,6 +466,7 @@ jobs:
             echo "- **Successful**: ${successful_cells} ✅"
             echo "- **Build Matrix**: ${{ needs.build.result }}"
             echo "- **Lua reference validator**: ${{ needs.lua.result }}"
+            echo "- **Command groups**: ${{ needs.commands.result }}"
             echo ""
 
             if [[ -z "${failed_names}" ]]; then
