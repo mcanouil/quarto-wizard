@@ -690,6 +690,20 @@ suite("YAML Position Utils Test Suite", () => {
 			assert.strictEqual(getYamlFrontMatterRange(""), undefined);
 		});
 
+		test("should accept a line of three dots as the closing delimiter", () => {
+			const text = "---\ntitle: Test\n...\nbody\n\n---\n";
+			const range = getYamlFrontMatterRange(text);
+			assert.ok(range);
+			assert.strictEqual(text.slice(range!.start, range!.end), "---\ntitle: Test\n...");
+		});
+
+		test("should accept a CRLF line of three dots as the closing delimiter", () => {
+			const text = "---\r\ntitle: Test\r\n...\r\nbody\r\n";
+			const range = getYamlFrontMatterRange(text);
+			assert.ok(range);
+			assert.strictEqual(text.slice(range!.start, range!.end), "---\r\ntitle: Test\r\n...\r");
+		});
+
 		test("should handle CRLF line endings", () => {
 			const text = "---\r\ntitle: Test\r\n---\r\nbody\r\n";
 			const range = getYamlFrontMatterRange(text);

@@ -5,6 +5,7 @@ import { getErrorMessage } from "@quarto-wizard/core";
 import { buildExcludeGlob, isInside, MAX_SCAN_RESULTS } from "./quartoProjectDiscovery";
 import { logMessage } from "./log";
 import { readSourceText } from "./readSourceText";
+import { parseFrontMatter } from "./yamlPosition";
 
 /**
  * Per-project-root index of YAML files included via Quarto's `metadata-files:`
@@ -72,23 +73,6 @@ function parseYamlText(text: string): unknown {
 	} catch {
 		return undefined;
 	}
-}
-
-/**
- * Extract the YAML front-matter from a `.qmd` document text.  Returns null
- * when no front-matter block is present.
- */
-function extractFrontMatter(text: string): string | null {
-	const lines = text.split("\n");
-	if (lines.length === 0 || lines[0].trim() !== "---") {
-		return null;
-	}
-	for (let i = 1; i < lines.length; i++) {
-		if (lines[i].trim() === "---") {
-			return lines.slice(1, i).join("\n");
-		}
-	}
-	return null;
 }
 
 function isQuartoOrMetadataYaml(fsPath: string): boolean {
@@ -170,11 +154,7 @@ async function parseAndUpdateSource(projectRoot: string, sourceFsPath: string): 
 
 	let parsed: unknown;
 	if (isQmdFile(sourceFsPath)) {
-		const front = extractFrontMatter(text);
-		if (!front) {
-			return updateContributions(projectRoot, sourceFsPath, []);
-		}
-		parsed = parseYamlText(front);
+		parsed = parseFrontMatter(text);
 	} else {
 		parsed = parseYamlText(text);
 	}

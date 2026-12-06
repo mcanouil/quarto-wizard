@@ -606,8 +606,8 @@ function opensFrontMatter(secondLine: string): boolean {
 /**
  * Find the YAML front-matter range in a Quarto document.
  *
- * The front matter must open with `---` on line 0 and close with another
- * `---` on a subsequent line.  The returned
+ * The front matter must open with `---` on line 0 and close with `---` or
+ * `...` on a subsequent line, as Pandoc and Quarto accept both.  The returned
  * range starts at offset 0 and ends at the last character of the closing
  * delimiter line (the trailing newline is excluded), so that any `{...}`
  * content within is fully enclosed.
@@ -647,7 +647,8 @@ export function getYamlFrontMatterRange(text: string): TextRange | undefined {
 	while (lineStart <= text.length) {
 		const nextNewline = text.indexOf("\n", lineStart);
 		const lineEnd = nextNewline === -1 ? text.length : nextNewline;
-		if (text.slice(lineStart, lineEnd).trim() === "---") {
+		const line = text.slice(lineStart, lineEnd).trim();
+		if (line === "---" || line === "...") {
 			return { start: 0, end: lineEnd };
 		}
 		if (nextNewline === -1) {
@@ -665,7 +666,7 @@ export function getYamlFrontMatterRange(text: string): TextRange | undefined {
  * Built on `getYamlFrontMatterRange` so that the metadata a reader sees and the
  * blocks a scanner finds agree on where the front matter ends.  A rule of its
  * own here would close on any line starting `---`, while the scanner needs a
- * line that trims to exactly `---`, and the two would disagree on the same
+ * line that trims to exactly `---` or `...`, and the two would disagree on the same
  * document.
  *
  * @param text - The full document text.
