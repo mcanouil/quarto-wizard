@@ -466,6 +466,10 @@ shortcodes:
 		expect(() => parseSchemaContent("")).toThrow(SchemaError);
 	});
 
+	it("reads content with comments only as empty content", () => {
+		expect(() => parseSchemaContent("# no options yet\n")).toThrow("Schema file is empty or invalid");
+	});
+
 	it("throws SchemaError on invalid YAML", () => {
 		expect(() => parseSchemaContent("title: [invalid")).toThrow(SchemaError);
 	});

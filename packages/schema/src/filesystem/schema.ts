@@ -89,9 +89,7 @@ export function parseSchemaContent(
 	format: "yaml" | "json" = "yaml",
 ): ExtensionSchema {
 	try {
-		// js-yaml v5 throws on empty input; treat it as an empty document instead.
-		const empty = format === "yaml" && content.trim() === "";
-		const raw = (empty ? null : format === "json" ? JSON.parse(content) : yaml.load(content)) as RawSchema;
+		const raw = (format === "json" ? JSON.parse(content) : loadSingleDocument(content, sourcePath)) as RawSchema;
 
 		if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
 			throw new SchemaError("Schema file is empty or invalid", { schemaPath: sourcePath });
@@ -118,6 +116,18 @@ export function parseSchemaContent(
 			cause: error,
 		});
 	}
+}
+
+/**
+ * Load the one YAML document of a schema file. Content with no document, such
+ * as comments only, gives null, which js-yaml v5 `load` refuses with an error.
+ */
+function loadSingleDocument(content: string, sourcePath: string | undefined): unknown {
+	const documents = yaml.loadAll(content);
+	if (documents.length > 1) {
+		throw new SchemaError("Schema file holds more than one YAML document", { schemaPath: sourcePath });
+	}
+	return documents[0] ?? null;
 }
 
 /**
