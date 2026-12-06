@@ -187,8 +187,6 @@ jobs:
         shell: bash
         run: npm run webpack
 
-      # After "Compile extension", which builds the core `dist` that the CLI
-      # tests import.
       - name: Lint cli package
         shell: bash
         working-directory: packages/cli
