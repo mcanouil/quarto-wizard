@@ -6,7 +6,6 @@ import {
 	formatExtensionId,
 	install,
 	isBareName,
-	isSameExtensionId,
 	parseExtensionId,
 	parseInstallSource,
 	resolveInstallSource,
@@ -261,18 +260,6 @@ export function createInstallCommand(overrides: Partial<InstallDeps> = {}): Comm
 			if (flags.all) {
 				return found;
 			}
-			if (wantedIds.length > 0) {
-				const missing = wantedIds.filter((id) => !found.some((each) => isSameExtensionId(each.id, id)));
-				if (missing.length > 0) {
-					throw new CliError(
-						`The source has no ${missing.map(formatExtensionId).join(", ")}. It holds ${found.map((each) => formatExtensionId(each.id)).join(", ")}.`,
-						ExitCode.Error,
-						undefined,
-						"EXTENSION_NOT_FOUND",
-					);
-				}
-				return found.filter((each) => wantedIds.some((id) => isSameExtensionId(each.id, id)));
-			}
 			const picked = await decider.select(
 				"Which extensions do you want to install?",
 				found.map((each) => ({ name: formatExtensionId(each.id), value: each })),
@@ -302,6 +289,7 @@ export function createInstallCommand(overrides: Partial<InstallDeps> = {}): Comm
 					}
 				},
 				selectExtension,
+				extensionIds: !flags.all && wantedIds.length > 0 ? wantedIds : undefined,
 				confirmOverwrite,
 				confirmLocalEdits: confirmLocalEdits({ decider, interactive, output }, "Installation cancelled."),
 				validateQuartoVersion,

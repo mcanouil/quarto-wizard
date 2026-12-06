@@ -173,6 +173,14 @@ export interface InstallOptions extends RegistryOptions {
 	 */
 	expectedExtensionId?: ExtensionId;
 	/**
+	 * Identifiers of the extensions to install from the source.
+	 * The discovered extensions that match one of them (ignoring case, a null owner matches any owner) are installed,
+	 * however many the source holds.
+	 * Installation fails with the code `EXTENSION_NOT_FOUND` before anything is written when one of them matches none.
+	 * When set, `selectExtension` is not called. `expectedExtensionId` takes precedence.
+	 */
+	extensionIds?: readonly ExtensionId[];
+	/**
 	 * Callback for confirming overwrite when extension already exists.
 	 * Called before an installed copy is replaced. If not provided, overwrites silently.
 	 * Return true to overwrite, false to cancel.
@@ -537,11 +545,11 @@ export async function install(source: InstallSource, options: InstallOptions): P
 			throw new ExtensionError(`${formatExtensionId(expected)} is no longer in ${location}`);
 		}
 
-		// An expected extension is already the selection, so the user is not asked to choose.
-		const selectedExtensions = await selectExtensionsFromSource(
-			offered,
-			expected ? undefined : options.selectExtension,
-		);
+		// An expected extension or a list of identifiers is already the selection, so the user is not asked to choose.
+		const wanted = expected ? undefined : options.extensionIds;
+		const selectedExtensions = wanted
+			? pickExtensions(offered, wanted)
+			: await selectExtensionsFromSource(offered, expected ? undefined : options.selectExtension);
 		if (!selectedExtensions) {
 			// User cancelled extension selection
 			return {
@@ -765,6 +773,25 @@ export async function selectExtensionsFromSource(
 		return selected;
 	}
 	return allExtensions.length === 1 ? allExtensions : [allExtensions[0]];
+}
+
+/**
+ * Keep the discovered extensions that match one of the wanted identifiers.
+ *
+ * @param found - All discovered extensions of the source
+ * @param wanted - Identifiers to keep; a null owner matches any owner
+ * @returns The matching extensions, in the order of the source
+ * @throws ExtensionError with the code `EXTENSION_NOT_FOUND` when an identifier matches no extension
+ */
+function pickExtensions(found: DiscoveredExtension[], wanted: readonly ExtensionId[]): DiscoveredExtension[] {
+	const missing = wanted.filter((id) => !found.some((each) => isSameExtensionId(each.id, id)));
+	if (missing.length > 0) {
+		throw new ExtensionError(
+			`The source has no ${missing.map(formatExtensionId).join(", ")}. It holds ${found.map((each) => formatExtensionId(each.id)).join(", ")}.`,
+			{ code: "EXTENSION_NOT_FOUND" },
+		);
+	}
+	return found.filter((each) => wanted.some((id) => isSameExtensionId(each.id, id)));
 }
 
 /**

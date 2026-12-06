@@ -136,6 +136,19 @@ describe("install from a local source", () => {
 		expect(fs.existsSync(installed("acme/one"))).toBe(true);
 	});
 
+	it("--extension that a single-extension source lacks fails before anything is written", async () => {
+		for (const args of [[], ["--json"]]) {
+			const fake = pipe();
+			const code = await run(["install", "../sources/demo", "--extension", "other/thing", ...args], fake.io, command());
+			expect(code).toBe(ExitCode.Error);
+			expect(fake.stderr()).toContain(args.length > 0 ? "EXTENSION_NOT_FOUND" : "other/thing");
+			expect(fake.stdout()).toBe("");
+			expect(fs.existsSync(path.join(project, "_extensions"))).toBe(false);
+		}
+		expect(await run(["install", "../sources/demo", "--extension", "demo"], pipe().io, command())).toBe(0);
+		expect(fs.existsSync(installed("acme/demo"))).toBe(true);
+	});
+
 	it("--force reinstalls an edited copy at the same version", async () => {
 		await run(["install", "../sources/demo"], pipe().io, command());
 		fs.writeFileSync(path.join(installed("acme/demo"), "demo.lua"), "-- edited\n");
