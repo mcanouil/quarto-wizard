@@ -100,7 +100,10 @@
 		"diff": "^8.0.3",
 		"serialize-javascript": "^7.0.7",
 		"glob": "^15.0.0",
-		"minimatch": "^11.0.10"
+		"minimatch": "^11.0.10",
+		"typedoc": {
+			"minimatch": "^10.2.5"
+		}
 	},
 	"dependencies": {
 		"@quarto-wizard/core": "*",
