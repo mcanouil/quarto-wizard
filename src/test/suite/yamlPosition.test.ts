@@ -609,6 +609,35 @@ suite("YAML Position Utils Test Suite", () => {
 			const ranges = getInlineCodeSpanRanges(text, []);
 			assert.strictEqual(ranges.length, 3);
 		});
+
+		test("should not pair an unmatched backtick with a run after a blank line", () => {
+			const text = "Press the ` key.\n\nSee [a]{.b}.\n\nUse `code` here.";
+			const ranges = getInlineCodeSpanRanges(text, []);
+			assert.deepStrictEqual(
+				ranges.map((range) => text.slice(range.start, range.end)),
+				["`code`"],
+			);
+		});
+
+		test("should not pair across a whitespace-only line", () => {
+			const text = "a ` b\n \t\r\nc ` d";
+			assert.deepStrictEqual(getInlineCodeSpanRanges(text, []), []);
+		});
+
+		test("should pair across a single line break inside a paragraph", () => {
+			const text = "a `b\nc` d";
+			const ranges = getInlineCodeSpanRanges(text, []);
+			assert.deepStrictEqual(
+				ranges.map((range) => text.slice(range.start, range.end)),
+				["`b\nc`"],
+			);
+		});
+
+		test("should not pair across a fenced code block", () => {
+			const text = "a ` b\n```\nx\n```\nc ` d";
+			const fenced = getCodeBlockRanges(text);
+			assert.deepStrictEqual(getInlineCodeSpanRanges(text, fenced), []);
+		});
 	});
 
 	suite("getYamlFrontMatterRange", () => {

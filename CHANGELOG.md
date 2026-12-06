@@ -83,6 +83,7 @@
 - fix: Install and update the default branch of an extension from the archive GitHub serves for it, so the real default branch is installed and its commit recorded, even when the GitHub API is not available. Quarto Wizard no longer guesses `main`.
 - fix: Update tar to version 8, which fixes the advisories on archive extraction.
 - fix: Show an error when a template use fails, and when an install or a template use opened from a link fails. Before, both ended without a message.
+- fix: End an inline code span at its paragraph, as Pandoc does. A lone backtick, as in "Press the ` key", no longer turns the next paragraphs into code, so their attributes are checked again.
 
 ### Documentation
 

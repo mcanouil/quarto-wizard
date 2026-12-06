@@ -517,15 +517,14 @@ export function getInlineCodeSpanRanges(text: string, fencedRanges: readonly Tex
 		}
 		const runLen = i - openStart;
 
-		// Search forward for a closing run of the same length.  When no
-		// matching run is found, `i` already points past the opening run
-		// and the outer loop resumes scanning from there.
+		// Search forward for a closing run of the same length.  A code span
+		// cannot outlive its paragraph, so the search stops at a blank line or
+		// at a fenced block.  When no matching run is found, `i` already
+		// points past the opening run and the outer loop resumes from there.
 		let j = i;
 		while (j < len) {
-			const innerFenced = findContainingRange(fencedRanges, j);
-			if (innerFenced) {
-				j = innerFenced.end;
-				continue;
+			if (findContainingRange(fencedRanges, j) || startsBlankLine(text, j)) {
+				break;
 			}
 			if (text[j] !== "`") {
 				j++;
@@ -544,6 +543,21 @@ export function getInlineCodeSpanRanges(text: string, fencedRanges: readonly Tex
 	}
 
 	return ranges;
+}
+
+/**
+ * Whether the character at `offset` is a line feed that ends the line before a
+ * blank line, so a paragraph ends there.
+ */
+function startsBlankLine(text: string, offset: number): boolean {
+	if (text[offset] !== "\n") {
+		return false;
+	}
+	let k = offset + 1;
+	while (k < text.length && (text[k] === " " || text[k] === "\t" || text[k] === "\r")) {
+		k++;
+	}
+	return k < text.length && text[k] === "\n";
 }
 
 /**
