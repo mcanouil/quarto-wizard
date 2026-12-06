@@ -130,13 +130,23 @@ describe("getAuthHeaders", () => {
 		expect(headers["Authorization"]).toBeUndefined();
 	});
 
-	it("includes custom HTTP headers", () => {
+	it("leaves out custom HTTP headers unless asked", () => {
+		const auth = {
+			githubToken: "test-token",
+			httpHeaders: [{ name: "PRIVATE-TOKEN", value: "secret" }],
+		};
+
+		expect(getAuthHeaders(auth, false)).toEqual({});
+		expect(getAuthHeaders(auth, true)).toEqual({ Authorization: "Bearer test-token" });
+	});
+
+	it("includes custom HTTP headers when asked", () => {
 		const auth = {
 			githubToken: undefined,
 			httpHeaders: [{ name: "X-Custom", value: "value" }],
 		};
 
-		const headers = getAuthHeaders(auth, false);
+		const headers = getAuthHeaders(auth, false, true);
 
 		expect(headers["X-Custom"]).toBe("value");
 	});
@@ -144,13 +154,15 @@ describe("getAuthHeaders", () => {
 	it("combines GitHub token and custom headers", () => {
 		const auth = {
 			githubToken: "test-token",
-			httpHeaders: [{ name: "X-Custom", value: "value" }],
+			httpHeaders: [
+				{ name: "X-Custom", value: "value" },
+				{ name: "authorization", value: "Basic other" },
+			],
 		};
 
-		const headers = getAuthHeaders(auth, true);
+		const headers = getAuthHeaders(auth, true, true);
 
-		expect(headers["Authorization"]).toBe("Bearer test-token");
-		expect(headers["X-Custom"]).toBe("value");
+		expect(headers).toEqual({ Authorization: "Bearer test-token", "X-Custom": "value" });
 	});
 });
 

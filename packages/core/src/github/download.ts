@@ -133,9 +133,19 @@ export async function downloadArchive(
 		downloadDir?: string;
 		onProgress?: DownloadProgressCallback;
 		signal?: AbortSignal;
+		/** Send the custom `auth.httpHeaders` to the origin of `url`, as for a URL source. */
+		sendHttpHeaders?: boolean;
 	} = {},
 ): Promise<string> {
-	const { auth, timeout = 60000, extension = ".zip", downloadDir, onProgress, signal } = options;
+	const {
+		auth,
+		timeout = 60000,
+		extension = ".zip",
+		downloadDir,
+		onProgress,
+		signal,
+		sendHttpHeaders = false,
+	} = options;
 
 	if (signal?.aborted) {
 		throw new CancellationError();
@@ -153,10 +163,7 @@ export async function downloadArchive(
 		githubLikeHost = false;
 	}
 
-	const headers: Record<string, string> = {
-		"User-Agent": USER_AGENT,
-		...getAuthHeaders(auth, githubLikeHost),
-	};
+	const originHeaders = getAuthHeaders(auth, githubLikeHost, sendHttpHeaders);
 
 	// The timeout is an idle timeout: it starts again each time data arrives,
 	// so a large archive on a slow link is not cut off while it still flows.
@@ -175,7 +182,7 @@ export async function downloadArchive(
 	let openedStream: fs.WriteStream | undefined;
 
 	try {
-		const response = await fetchFollowingRedirects(url, headers, controller.signal);
+		const response = await fetchFollowingRedirects(url, originHeaders, controller.signal);
 
 		if (!response.ok) {
 			const samlError = detectSamlSsoError(response, `Failed to download: HTTP ${response.status}`);
@@ -308,10 +315,11 @@ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
  * Fetch a URL and follow its redirects one by one, so that each target is checked.
  *
  * Each redirect target must use https.
- * Once a redirect leaves the origin of the first URL, the Authorization header is dropped, as the global fetch does.
+ * The headers that carry credentials go only to the origin of the first URL.
+ * Once a redirect leaves that origin, they are dropped for the rest of the chain.
  *
  * @param url - URL to fetch
- * @param headers - Headers for the first URL
+ * @param originHeaders - Headers for the origin of `url` only
  * @param signal - Signal that aborts the request
  * @returns The first response that is not a redirect
  * @throws SecurityError when a redirect leads to a URL that is not https
@@ -319,15 +327,15 @@ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
  */
 async function fetchFollowingRedirects(
 	url: string,
-	headers: Record<string, string>,
+	originHeaders: Record<string, string>,
 	signal: AbortSignal,
 ): Promise<Response> {
 	const origin = new URL(url).origin;
 	let currentUrl = url;
-	let requestHeaders = headers;
+	let credentials = originHeaders;
 	for (let redirects = 0; ; redirects++) {
 		const response = await fetch(currentUrl, {
-			headers: requestHeaders,
+			headers: { "User-Agent": USER_AGENT, ...credentials },
 			redirect: "manual",
 			signal,
 		}).catch((error: unknown) => {
@@ -351,9 +359,7 @@ async function fetchFollowingRedirects(
 		const nextUrl = new URL(location, currentUrl).href;
 		validateUrlProtocol(nextUrl);
 		if (new URL(nextUrl).origin !== origin) {
-			requestHeaders = Object.fromEntries(
-				Object.entries(requestHeaders).filter(([name]) => name.toLowerCase() !== "authorization"),
-			);
+			credentials = {};
 		}
 		currentUrl = nextUrl;
 	}
@@ -381,6 +387,7 @@ export async function downloadFromUrl(
 	return downloadArchive(url, {
 		...options,
 		extension,
+		sendHttpHeaders: true,
 	});
 }
 

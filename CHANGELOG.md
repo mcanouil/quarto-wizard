@@ -87,6 +87,7 @@
 - fix: Stop a download only when no data arrives for 60 seconds. Before, any download that took longer than 60 seconds failed, so a large extension could not be installed over a slow connection.
 - fix: Say that the GitHub rate limit was reached when the archive download of an install hits it. Before, the download failed with HTTP 403 and asked to check the connection.
 - fix: Save a downloaded archive so that only its owner can read it, and refuse a download that redirects to a URL that is not https.
+- fix: Send the custom `httpHeaders` of `@quarto-wizard/core` only to the host of a URL source, and drop them on a redirect to another host. Before, they went to GitHub, the registry and every redirect target.
 
 ### Documentation
 

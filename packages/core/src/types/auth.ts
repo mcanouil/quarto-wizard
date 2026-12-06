@@ -42,7 +42,7 @@ export interface HttpHeader {
 export interface AuthConfig {
 	/** GitHub personal access token for GitHub API and private repos. */
 	githubToken?: string;
-	/** Custom HTTP headers for URL downloads. */
+	/** Custom HTTP headers, sent only to the host of a URL source. */
 	httpHeaders: HttpHeader[];
 }
 
@@ -126,18 +126,26 @@ export function resolveEnvToken(env: NodeJS.ProcessEnv = process.env): { token: 
 /**
  * Get authorization headers for a request.
  *
+ * The custom `httpHeaders` are left out unless `includeHttpHeaders` is set,
+ * so that they reach only the host of a URL source.
+ *
  * @param auth - Authentication configuration
  * @param isGitHub - Whether this is a GitHub API request
+ * @param includeHttpHeaders - Whether to add the custom `httpHeaders`
  * @returns Headers object for fetch
  */
-export function getAuthHeaders(auth: AuthConfig | undefined, isGitHub: boolean): Record<string, string> {
+export function getAuthHeaders(
+	auth: AuthConfig | undefined,
+	isGitHub: boolean,
+	includeHttpHeaders = false,
+): Record<string, string> {
 	const headers: Record<string, string> = {};
 
 	if (isGitHub && auth?.githubToken) {
 		headers["Authorization"] = `Bearer ${auth.githubToken}`;
 	}
 
-	if (auth?.httpHeaders) {
+	if (includeHttpHeaders && auth?.httpHeaders) {
 		for (const header of auth.httpHeaders) {
 			// Prevent user-supplied headers from overriding the Authorization
 			// header, which is set from the GitHub token above.

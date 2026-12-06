@@ -3,7 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NetworkError, RateLimitError, SecurityError } from "../src/errors.js";
-import { downloadArchive } from "../src/github/download.js";
+import { downloadArchive, downloadFromUrl } from "../src/github/download.js";
 
 const fetchMock = vi.fn<typeof fetch>();
 vi.stubGlobal("fetch", fetchMock);
@@ -220,5 +220,50 @@ describe("downloadArchive redirects and file", () => {
 		const archivePath = await downloadArchive("https://example.com/ext.zip", { downloadDir });
 
 		expect(fs.statSync(archivePath).mode & 0o777).toBe(0o600);
+	});
+});
+
+describe("downloadArchive custom headers", () => {
+	const auth = { githubToken: "gh-token", httpHeaders: [{ name: "PRIVATE-TOKEN", value: "secret" }] };
+	let downloadDir: string;
+
+	beforeEach(() => {
+		vi.resetAllMocks();
+		downloadDir = fs.mkdtempSync(path.join(os.tmpdir(), "qw-download-headers-"));
+	});
+
+	afterEach(() => {
+		fs.rmSync(downloadDir, { recursive: true, force: true });
+	});
+
+	function sentHeaders(call: number): Record<string, string> {
+		return fetchMock.mock.calls[call]?.[1]?.headers as Record<string, string>;
+	}
+
+	it("does not send custom headers with a GitHub archive download", async () => {
+		fetchMock.mockResolvedValueOnce(new Response(ZIP_BYTES, { status: 200 }));
+
+		await downloadArchive("https://api.github.com/repos/o/r/zipball/v1", { auth, downloadDir });
+
+		expect(sentHeaders(0)).not.toHaveProperty("PRIVATE-TOKEN");
+		expect(sentHeaders(0)).toHaveProperty("Authorization", "Bearer gh-token");
+	});
+
+	it("sends custom headers to the host of a URL source only", async () => {
+		fetchMock
+			.mockResolvedValueOnce(
+				new Response(null, { status: 302, headers: { location: "https://gitlab.example.com/ext/archive.zip" } }),
+			)
+			.mockResolvedValueOnce(
+				new Response(null, { status: 302, headers: { location: "https://cdn.example.org/archive.zip" } }),
+			)
+			.mockResolvedValueOnce(new Response(ZIP_BYTES, { status: 200 }));
+
+		await downloadFromUrl("https://gitlab.example.com/ext.zip", { auth, downloadDir });
+
+		expect(sentHeaders(0)).toHaveProperty("PRIVATE-TOKEN", "secret");
+		expect(sentHeaders(1)).toHaveProperty("PRIVATE-TOKEN", "secret");
+		expect(sentHeaders(2)).not.toHaveProperty("PRIVATE-TOKEN");
+		expect(sentHeaders(2)).toHaveProperty("User-Agent");
 	});
 });
