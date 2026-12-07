@@ -262,17 +262,6 @@ function projectLines(run: ProjectRun, dryRun: boolean, verbose: boolean): strin
 	return lines;
 }
 
-function mergeChecks(checks: UpdateCheckResult[]): UpdateCheckResult {
-	return {
-		checkedOn: checks.some((check) => check.checkedOn === "registry") ? "registry" : "github",
-		updates: checks.flatMap((check) => check.updates),
-		repositoryFailures: checks.flatMap((check) => check.repositoryFailures),
-		extensionFailures: checks.flatMap((check) => check.extensionFailures),
-		checkFailure: checks.find((check) => check.checkFailure)?.checkFailure,
-		fallbackReason: checks.find((check) => check.fallbackReason)?.fallbackReason,
-	};
-}
-
 /**
  * The run of a project whose `.quarto-wizard.yml` cannot be used.
  * Nothing is checked or applied, because the default policy would install what the project meant to hold back.
@@ -395,7 +384,7 @@ export function createUpdateCommand(overrides: Partial<UpdateDeps> = {}): Comman
 			await deps.fetchRegistry({ ...registry, forceRefresh: true, allowStale: false });
 		}
 
-		const runs: ProjectRun[] = [];
+		const projects = [];
 		for (const [index, dir] of projectDirs.entries()) {
 			const relative = toRelativePosixPath(cwd, dir);
 			const label = relative === "" || relative.startsWith("..") ? "." : relative;
@@ -404,30 +393,45 @@ export function createUpdateCommand(overrides: Partial<UpdateDeps> = {}): Comman
 			if (matchesSource !== null && matched.length === 0) {
 				continue;
 			}
+			projects.push({ label, dir, config: configs[index], matched });
+		}
 
+		const checkDirs = projects.filter(({ config }) => !config.policyInvalid).map(({ dir }) => dir);
+		let sharedCheck: UpdateCheckResult | null = null;
+		let checkError: string | null = null;
+		if (checkDirs.length > 0) {
 			if (flags.recursive) {
-				output.progress(`Checking ${label} (${index + 1}/${projectDirs.length})`);
+				output.progress(`Checking ${pluralise(checkDirs.length, "project")}`);
 			}
-			const config = configs[index];
-			if (config.policyInvalid) {
-				runs.push(policyInvalidRun(label, dir, config));
-				continue;
-			}
-			const targets = matchesSource === null ? [undefined] : matched.map((extension) => extension.id);
-			const checks: UpdateCheckResult[] = [];
-			let checkError: string | null = null;
 			try {
-				for (const extension of targets) {
-					checks.push(await deps.checkForUpdates({ ...checkOptions, projectDirs: [dir], extension }));
-				}
+				sharedCheck = await deps.checkForUpdates({
+					...checkOptions,
+					projectDirs: checkDirs,
+					...(matchesSource !== null && { filter: matchesSource }),
+				});
 			} catch (error) {
 				if (isCancellationError(error) || io.interrupt.signal.aborted) {
 					throw error;
 				}
 				checkError = errorMessage(error);
 			}
+		}
 
-			const check = mergeChecks(checks);
+		const runs: ProjectRun[] = [];
+		for (const { label, dir, config, matched } of projects) {
+			if (config.policyInvalid) {
+				runs.push(policyInvalidRun(label, dir, config));
+				continue;
+			}
+			const check: UpdateCheckResult = {
+				checkedOn: sharedCheck?.checkedOn ?? "github",
+				updates: sharedCheck?.updates.filter((update) => update.projectDir === dir) ?? [],
+				repositoryFailures:
+					sharedCheck?.repositoryFailures.filter((failure) => failure.projectDirs.includes(dir)) ?? [],
+				extensionFailures: sharedCheck?.extensionFailures.filter((failure) => failure.projectDir === dir) ?? [],
+				checkFailure: sharedCheck?.checkFailure,
+				fallbackReason: sharedCheck?.fallbackReason,
+			};
 			const policy = applyUpdatePolicy(check.updates, config.update);
 			runs.push({
 				label,

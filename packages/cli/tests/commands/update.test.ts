@@ -72,7 +72,7 @@ function terminal(cwd = project) {
 	return fakeIO({ env: env(), cwd, stdinIsTTY: true, stderrIsTTY: true });
 }
 
-type Extra = Partial<UpdateCheckResult> | ((dir: string) => Partial<UpdateCheckResult>);
+type Extra = Partial<UpdateCheckResult> | ((dirs: string[]) => Partial<UpdateCheckResult>);
 
 function toUpdate(extension: InstalledExtension, dir: string, latest: string): UpdateInfo {
 	const base = extension.manifest.source!.split("@")[0];
@@ -92,18 +92,23 @@ function toUpdate(extension: InstalledExtension, dir: string, latest: string): U
 /** A core check that offers `latest[id]` for each installed extension with a source. */
 function fakeCheck(latest: Record<string, string>, extra: Extra = {}) {
 	return vi.fn(async (options: UpdateCheckOptions): Promise<UpdateCheckResult> => {
-		const dir = options.projectDirs[0];
-		const installed = await discoverInstalledExtensions(dir);
-		const updates = installed
-			.filter((extension) => extension.manifest.source && latest[formatExtensionId(extension.id)])
-			.filter((extension) => !options.extension || isSameExtensionId(extension.id, options.extension))
-			.map((extension) => toUpdate(extension, dir, latest[formatExtensionId(extension.id)]));
+		const updates: UpdateInfo[] = [];
+		for (const dir of options.projectDirs) {
+			const installed = await discoverInstalledExtensions(dir);
+			updates.push(
+				...installed
+					.filter((extension) => extension.manifest.source && latest[formatExtensionId(extension.id)])
+					.filter((extension) => !options.filter || options.filter(extension))
+					.filter((extension) => !options.extension || isSameExtensionId(extension.id, options.extension))
+					.map((extension) => toUpdate(extension, dir, latest[formatExtensionId(extension.id)])),
+			);
+		}
 		return {
 			checkedOn: "github",
 			updates,
 			repositoryFailures: [],
 			extensionFailures: [],
-			...(typeof extra === "function" ? extra(dir) : extra),
+			...(typeof extra === "function" ? extra(options.projectDirs) : extra),
 		};
 	});
 }
@@ -192,6 +197,17 @@ describe("update: which projects", () => {
 		const check = fakeCheck({ "acme/top": "1.1.0", "acme/other": "1.1.0" });
 		expect(await run(["update"], pipe().io, command({ checkForUpdates: check, applyUpdates: fakeApply() }))).toBe(0);
 		expect(check.mock.calls.map((call) => call[0].projectDirs)).toEqual([[project]]);
+	});
+
+	it("-r makes one check for every project", async () => {
+		const dirs = ["a", "b", "c"].map((name) => path.join(root, name));
+		for (const dir of dirs) {
+			writeExtension(dir, "acme/one", "1.0.0", "acme/quarto-one@v1.0.0");
+		}
+		const check = fakeCheck({});
+		expect(await run(["update", "-r", "--yes"], pipe(root).io, command({ checkForUpdates: check }))).toBe(0);
+		expect(check).toHaveBeenCalledTimes(1);
+		expect(check.mock.calls[0][0].projectDirs).toEqual(dirs);
 	});
 
 	it("-r walks the tree and prunes node_modules and _site", async () => {
@@ -385,12 +401,50 @@ describe("update: exit codes", () => {
 		const b = path.join(root, "b");
 		writeExtension(a, "acme/one", "1.0.0", "acme/quarto-one@v1.0.0");
 		writeExtension(b, "acme/two", "1.0.0", "acme/quarto-two@v1.0.0");
-		const check = fakeCheck({ "acme/one": "1.1.0" }, (dir) =>
-			dir === b ? { checkFailure: { kind: "network", message: "offline" } } : {},
+		const check = fakeCheck(
+			{ "acme/one": "1.1.0" },
+			{ repositoryFailures: [{ repository: "acme/quarto-two", message: "not found", projectDirs: [b] }] },
 		);
 		expect(await run(["update", "-r", "--dry-run"], pipe(root).io, command({ checkForUpdates: check }))).toBe(
 			ExitCode.PartialFailure,
 		);
+	});
+
+	it("a check failure applies to every project of the run", async () => {
+		const a = path.join(root, "a");
+		const b = path.join(root, "b");
+		writeExtension(a, "acme/one", "1.0.0", "acme/quarto-one@v1.0.0");
+		writeExtension(b, "acme/two", "1.0.0", "acme/quarto-two@v1.0.0");
+		const check = fakeCheck(
+			{ "acme/one": "1.1.0", "acme/two": "1.1.0" },
+			{ checkFailure: { kind: "rate-limited", message: "limit" } },
+		);
+		const apply = fakeApply();
+		const fake = pipe(root);
+		const deps = { checkForUpdates: check, applyUpdates: apply };
+		expect(await run(["update", "-r", "--yes", "--json"], fake.io, command(deps))).toBe(ExitCode.Error);
+		expect(apply).not.toHaveBeenCalled();
+		const kinds = json(fake.stdout()).projects.map(
+			(each: { checkFailure: { kind: string } }) => each.checkFailure.kind,
+		);
+		expect(kinds).toEqual(["rate-limited", "rate-limited"]);
+	});
+
+	it("unchecked repositories are listed on each of their projects", async () => {
+		const dirs = ["a", "b", "c"].map((name) => path.join(root, name));
+		for (const dir of dirs) {
+			writeExtension(dir, "acme/one", "1.0.0", "acme/quarto-one@v1.0.0");
+		}
+		const check = fakeCheck(
+			{},
+			{
+				repositoryFailures: [{ repository: "acme/quarto-one", message: "not found", projectDirs: [dirs[0], dirs[1]] }],
+			},
+		);
+		const fake = pipe(root);
+		await run(["update", "-r", "--dry-run", "--json"], fake.io, command({ checkForUpdates: check }));
+		const counts = json(fake.stdout()).projects.map((each: { unchecked: unknown[] }) => each.unchecked.length);
+		expect(counts).toEqual([1, 1, 0]);
 	});
 
 	it("a single project whose check failed exits 1 and is not applied", async () => {
@@ -479,7 +533,7 @@ describe("update: exit codes", () => {
 		writeExtension(project, "acme/two", "1.0.0", "acme/quarto-two@v1.0.0");
 		const check = fakeCheck(
 			{ "acme/one": "1.1.0" },
-			{ repositoryFailures: [{ repository: "acme/quarto-two", message: "not found" }] },
+			{ repositoryFailures: [{ repository: "acme/quarto-two", message: "not found", projectDirs: [project] }] },
 		);
 		const plain = pipe();
 		expect(await run(["update"], plain.io, command({ checkForUpdates: check, applyUpdates: fakeApply() }))).toBe(
@@ -495,7 +549,7 @@ describe("update: exit codes", () => {
 		const check = fakeCheck(
 			{},
 			{
-				repositoryFailures: [{ repository: "acme/quarto-two", message: "not found" }],
+				repositoryFailures: [{ repository: "acme/quarto-two", message: "not found", projectDirs: [project] }],
 				extensionFailures: [
 					{ extension: "demo", projectDir: project, message: "ambiguous" },
 					{
@@ -626,8 +680,10 @@ describe("update: policy", () => {
 		writeExtension(a, "acme/one", "1.0.0", "acme/quarto-one@v1.0.0");
 		writeExtension(b, "acme/one", "1.0.0", "acme/quarto-one@v1.0.0");
 		fs.writeFileSync(path.join(a, ".quarto-wizard.yml"), "update: [unclosed\n");
-		const deps = { checkForUpdates: fakeCheck({ "acme/one": "1.1.0" }), applyUpdates: fakeApply() };
+		const check = fakeCheck({ "acme/one": "1.1.0" });
+		const deps = { checkForUpdates: check, applyUpdates: fakeApply() };
 		expect(await run(["update", "-r", "--yes"], pipe(root).io, command(deps))).toBe(ExitCode.PartialFailure);
+		expect(check.mock.calls.map((call) => call[0].projectDirs)).toEqual([[b]]);
 		expect(manifestVersion(a, "acme/one")).toBe("1.0.0");
 		expect(manifestVersion(b, "acme/one")).toBe("1.1.0");
 	});
@@ -642,10 +698,25 @@ describe("update: sources", () => {
 		expect(
 			await run(["update", "--source", "quarto-iconify@v2.0.0"], pipe().io, command({ checkForUpdates: check })),
 		).toBe(0);
-		expect(check.mock.calls.map((call) => formatExtensionId(call[0].extension!)).sort()).toEqual([
-			"mcanouil/iconify",
-			"other/iconify",
-		]);
+		expect(check).toHaveBeenCalledTimes(1);
+		const kept = (await discoverInstalledExtensions(project))
+			.filter(check.mock.calls[0][0].filter!)
+			.map((extension) => formatExtensionId(extension.id))
+			.sort();
+		expect(kept).toEqual(["mcanouil/iconify", "other/iconify"]);
+	});
+
+	it("--source checks only the projects with a match", async () => {
+		const a = path.join(root, "a");
+		const b = path.join(root, "b");
+		writeExtension(a, "acme/one", "1.0.0", "acme/quarto-one@v1.0.0");
+		writeExtension(b, "acme/two", "1.0.0", "acme/quarto-two@v1.0.0");
+		const check = fakeCheck({});
+		const fake = pipe(root);
+		const args = ["update", "-r", "--yes", "--source", "acme/quarto-two", "--json"];
+		expect(await run(args, fake.io, command({ checkForUpdates: check }))).toBe(0);
+		expect(check.mock.calls.map((call) => call[0].projectDirs)).toEqual([[b]]);
+		expect(json(fake.stdout()).projects.map((each: { dir: string }) => each.dir)).toEqual([b]);
 	});
 
 	it("a --source that matches no installed extension is an error", async () => {

@@ -132,6 +132,7 @@
 - fix: Hide the Typst preview code lens and command in an untrusted workspace, and say why the preview cannot run each time you ask for it. Before, a second click did nothing visible. (#595)
 - fix: Write the `path` of each extension in the JSON of `qw install` and `qw remove`, and the project label of `qw update -r`, with forward slashes on every platform. Before, Windows wrote backslashes. (#596)
 - fix: Read `~\` as the home folder on Windows, and `~` alone as the home folder on every platform, in a local install source. Before, `qw install ~\my-extension` failed as an invalid GitHub name. (#596)
+- perf: Check every project of `update -r` in one pass, so each repository is looked up once and the check stops asking GitHub after a rate limit or a rejected token.
 
 ### Documentation
 
