@@ -486,8 +486,37 @@ function checksInRegistry(candidate: UpdateCandidate): boolean {
 	return !candidate.subdirectory && candidate.branch === undefined;
 }
 
+/** Largest number of GitHub requests that one check sends at the same time. */
+const GITHUB_CONCURRENCY = 8;
+
+/**
+ * Lookups of one check, each run once per key.
+ * Each request waits for a free slot of the check.
+ * After GitHub refuses a request for a rate limit or a rejected token,
+ * every request that has not started yet rejects with that refusal and is not sent.
+ */
 function createGitHubLookups(options: GitHubOptions): GitHubLookups {
 	const pending = new Map<string, Promise<unknown>>();
+	// One limiter per check. Only the requests take a slot, so a lookup that waits on another never holds one.
+	const limit = createLimiter(GITHUB_CONCURRENCY);
+	let refusal: unknown;
+
+	function request<T>(run: () => Promise<T>): Promise<T> {
+		return limit(async () => {
+			if (refusal !== undefined) {
+				throw refusal;
+			}
+			try {
+				return await run();
+			} catch (error) {
+				const kind = checkFailureKind(error);
+				if (refusal === undefined && (kind === "rate-limited" || kind === "unauthorised")) {
+					refusal = error;
+				}
+				throw error;
+			}
+		});
+	}
 
 	function once<T>(key: string, run: () => Promise<T>): Promise<T> {
 		let promise = pending.get(key) as Promise<T> | undefined;
@@ -502,16 +531,20 @@ function createGitHubLookups(options: GitHubOptions): GitHubLookups {
 		latestTag(candidate) {
 			const currentVersion = candidate.extension.manifest.version;
 			const key = `${candidate.fullName.toLowerCase()}#tag#${followsPrereleases(candidate)}`;
-			return once(key, () => resolveLatestTag(candidate.owner, candidate.repo, { ...options, currentVersion }));
+			return once(key, () =>
+				request(() => resolveLatestTag(candidate.owner, candidate.repo, { ...options, currentVersion })),
+			);
 		},
 		latestCommit(candidate) {
 			const { subdirectory, branch } = candidate;
 			const key = `${candidate.fullName.toLowerCase()}#commit@${branch ?? ""}:${subdirectory ?? ""}`;
 			// The head of the default branch comes from its archive redirect, without the GitHub API.
 			return once(key, () =>
-				branch === undefined && !subdirectory
-					? fetchDefaultBranchHead(candidate.owner, candidate.repo, options)
-					: fetchLatestCommit(candidate.owner, candidate.repo, { ...options, path: subdirectory, ref: branch }),
+				request(() =>
+					branch === undefined && !subdirectory
+						? fetchDefaultBranchHead(candidate.owner, candidate.repo, options)
+						: fetchLatestCommit(candidate.owner, candidate.repo, { ...options, path: subdirectory, ref: branch }),
+				),
 			);
 		},
 		subdirectoryVersion(candidate, ref) {
@@ -521,7 +554,7 @@ function createGitHubLookups(options: GitHubOptions): GitHubLookups {
 				// Two extensions of one subdirectory share the paths of the subdirectory itself, so each file is asked once.
 				return readSubdirectoryVersion(candidate.subdirectory as string, candidate.extension.id, (filePath) =>
 					once(`${repository}#raw@${ref}:${filePath}`, () =>
-						fetchRawFile(candidate.owner, candidate.repo, ref, filePath, options),
+						request(() => fetchRawFile(candidate.owner, candidate.repo, ref, filePath, options)),
 					),
 				);
 			});
@@ -530,7 +563,9 @@ function createGitHubLookups(options: GitHubOptions): GitHubLookups {
 			const repository = candidate.fullName.toLowerCase();
 			return once(`${repository}#compare#${latestCommit}...${installedCommit}`, async () => {
 				try {
-					const status = await compareCommits(candidate.owner, candidate.repo, latestCommit, installedCommit, options);
+					const status = await request(() =>
+						compareCommits(candidate.owner, candidate.repo, latestCommit, installedCommit, options),
+					);
 					return status === "behind" || status === "diverged";
 				} catch (error) {
 					// A failure that makes the whole check unreliable, such as a rate limit, is reported.

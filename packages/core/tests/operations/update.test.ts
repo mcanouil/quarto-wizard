@@ -770,6 +770,122 @@ describe("checkForUpdates", () => {
 		});
 	});
 
+	describe("request limit", () => {
+		/** Number of GitHub requests that a check sends at the same time, as in update.ts. */
+		const GITHUB_CONCURRENCY = 8;
+		const COUNT = GITHUB_CONCURRENCY + 2;
+		const names = Array.from({ length: COUNT }, (_, index) => `ext${index}`);
+
+		/** Resolves on the next turn of the event loop, after every pending microtask. */
+		function nextTick(): Promise<void> {
+			return new Promise((resolve) => setTimeout(resolve, 0));
+		}
+
+		/**
+		 * Installs one extension per name, each from its own repository.
+		 * The first `fetchReleases` call rejects with `error`, the others resolve
+		 * with a newer release after a tick, and the names they resolved are returned.
+		 */
+		function setupRepositories(error: Error): Set<string> {
+			for (const name of names) {
+				setupExtension("quarto-ext", name, "1.0.0", `quarto-ext/${name}@v1.0.0`);
+			}
+			const resolved = new Set<string>();
+			let calls = 0;
+			vi.mocked(fetchReleases).mockImplementation(async (_owner, repo) => {
+				calls++;
+				if (calls === 1) {
+					throw error;
+				}
+				await nextTick();
+				resolved.add(repo);
+				return [release("v2.0.0")];
+			});
+			vi.mocked(fetchRegistry).mockResolvedValue(
+				Object.fromEntries(
+					names.map((name) => [
+						`quarto-ext/${name}`,
+						registryEntry(`quarto-ext/${name}`, { latestVersion: "3.0.0", latestTag: "v3.0.0" }),
+					]),
+				) as never,
+			);
+			return resolved;
+		}
+
+		it("resolves a repository used in two projects once", async () => {
+			const other = fs.mkdtempSync(path.join(os.tmpdir(), "qw-update-other-"));
+			try {
+				setupExtension("quarto-ext", "one", "1.0.0", "quarto-ext/one@v1.0.0");
+				setupExtension("quarto-ext", "one", "1.0.0", "quarto-ext/one@v1.0.0", undefined, other);
+				vi.mocked(fetchReleases).mockResolvedValue([release("v2.0.0")]);
+
+				const result = await checkForUpdates({ projectDirs: [tempDir, other], auth: TOKEN });
+
+				expect(fetchReleases).toHaveBeenCalledTimes(1);
+				expect(result.updates.map((u) => u.projectDir)).toEqual([tempDir, other]);
+			} finally {
+				fs.rmSync(other, { recursive: true, force: true });
+			}
+		});
+
+		for (const [title, error, message] of [
+			["sends no queued request after a rate limit", rateLimit(), "HTTP 403: rate limit exceeded"],
+			[
+				"stops after a rejected token too",
+				new AuthenticationError("Bad credentials.", {
+					cause: new NetworkError("HTTP 401: Unauthorized", { statusCode: 401 }),
+				}),
+				"Bad credentials.",
+			],
+		] as const) {
+			it(title, async () => {
+				const resolved = setupRepositories(error);
+
+				const result = await checkForUpdates({ projectDirs: [tempDir] });
+
+				expect(vi.mocked(fetchReleases).mock.calls.length).toBeLessThanOrEqual(GITHUB_CONCURRENCY);
+				expect(result.fallbackReason?.message).toBe(message);
+				expect(result.repositoryFailures).toEqual([]);
+				const checkedOn = Object.fromEntries(result.updates.map((u) => [u.extension.id.name, u.checkedOn]));
+				expect(checkedOn).toEqual(
+					Object.fromEntries(names.map((name) => [name, resolved.has(name) ? "github" : "registry"])),
+				);
+				expect(names.filter((name) => checkedOn[name] === "registry").length).toBeGreaterThanOrEqual(
+					COUNT - GITHUB_CONCURRENCY + 1,
+				);
+			});
+		}
+
+		it("keeps checking after a network error on one repository", async () => {
+			setupRepositories(new NetworkError("fetch failed"));
+			vi.mocked(fetchRegistry).mockResolvedValue({} as never);
+
+			const result = await checkForUpdates({ projectDirs: [tempDir] });
+
+			expect(fetchReleases).toHaveBeenCalledTimes(COUNT);
+			expect(result.checkFailure?.kind).toBe("network");
+			expect(result.updates).toHaveLength(COUNT - 1);
+			expect(result.updates.every((u) => u.checkedOn === "github" && u.latestRef === "v2.0.0")).toBe(true);
+		});
+
+		it("finishes subdirectory checks when they outnumber the slots", async () => {
+			for (const name of names) {
+				setupExtension("quarto-ext", name, "0.1.0", `quarto-ext/monorepo/${name}@v1.0.0`, "github");
+			}
+			vi.mocked(fetchTags).mockResolvedValue([tag("v2.0.0")]);
+			vi.mocked(fetchRawFile).mockImplementation(async (_owner, _repo, _ref, filePath) => {
+				await nextTick();
+				const match = /^ext(\d+)\/_extension\.yml$/.exec(filePath);
+				return match ? `title: Sub\nversion: 0.2.${match[1]}\n` : null;
+			});
+
+			const result = await checkForUpdates({ projectDirs: [tempDir], source: "github" });
+
+			const byName = Object.fromEntries(result.updates.map((u) => [u.extension.id.name, u.latestVersion]));
+			expect(byName).toEqual(Object.fromEntries(names.map((name, index) => [name, `0.2.${index}`])));
+		});
+	});
+
 	describe("GitHub check", () => {
 		it("checks only the extensions that the filter keeps", async () => {
 			setupExtension("quarto-ext", "one", "1.0.0", "quarto-ext/one@v1.0.0");
