@@ -35,6 +35,7 @@ import { isEmbeddedInInstalledParent } from "../filesystem/projects.js";
 import { compareCommits, fetchDefaultBranchHead, fetchLatestCommit, type GitHubOptions } from "../github/releases.js";
 import { fetchRawFile } from "../github/raw.js";
 import { normaliseVersion, resolveLatestTag, type LatestTag } from "../github/latest.js";
+import { createLimiter } from "../concurrency.js";
 import { install, type ValidateQuartoVersionCallback } from "./install.js";
 import { githubInstallSource, type InstallTarget } from "./source.js";
 import { installedVersionFloor, readSubdirectoryVersion, recordedRefVersion } from "./versions.js";
@@ -148,6 +149,12 @@ export interface UpdateCheckOptions extends RegistryOptions {
 	projectDirs: string[];
 	/** Specific extension to check (all if omitted). */
 	extension?: ExtensionId;
+	/**
+	 * Keeps only the installed extensions for which it returns true.
+	 * It runs in every project, after the embedded extensions are left out.
+	 * An unreadable manifest is reported whether or not the filter keeps it.
+	 */
+	filter?: (extension: InstalledExtension) => boolean;
 	/**
 	 * Where to look for the latest versions.
 	 *
@@ -273,12 +280,12 @@ interface GitHubLookups {
  * @returns Available updates and the failures met on the way
  */
 export async function checkForUpdates(options: UpdateCheckOptions): Promise<UpdateCheckResult> {
-	const { projectDirs, extension: targetExtension, source = "auto", auth, ...registryOptions } = options;
+	const { projectDirs, extension: targetExtension, filter, source = "auto", auth, ...registryOptions } = options;
 
 	if (registryOptions.signal?.aborted) {
 		throw new CancellationError();
 	}
-	const { candidates, extensionFailures } = await collectCandidates(projectDirs, targetExtension);
+	const { candidates, extensionFailures } = await collectCandidates(projectDirs, targetExtension, filter);
 	const repositoryFailures = new Map<string, RepositoryFailure>();
 	if (candidates.length === 0) {
 		return { checkedOn: "github", updates: [], repositoryFailures: [], extensionFailures };
@@ -366,6 +373,9 @@ interface CheckOutcome {
 	fellBack?: boolean;
 }
 
+/** Largest number of project directories that are read at the same time. */
+const DISCOVERY_CONCURRENCY = 16;
+
 /**
  * Discover the installed extensions that can be checked, in the order of the
  * project directories.
@@ -373,54 +383,59 @@ interface CheckOutcome {
 async function collectCandidates(
 	projectDirs: string[],
 	target?: ExtensionId,
+	filter?: (extension: InstalledExtension) => boolean,
 ): Promise<{ candidates: UpdateCandidate[]; extensionFailures: ExtensionFailure[] }> {
+	const limit = createLimiter(DISCOVERY_CONCURRENCY);
 	const failures = new Map<string, ExtensionFailure>();
 	const installedParents = new Map<string, boolean>();
 	const perDirectory = await Promise.all(
-		projectDirs.map(async (projectDir) => {
-			let extensions: InstalledExtension[];
-			if (target) {
-				try {
-					const ext = await findInstalledExtension(projectDir, target, { includeInvalid: true });
-					extensions = ext ? [ext] : [];
-				} catch (error) {
-					if (!(error instanceof ExtensionError)) {
-						throw error;
-					}
-					const extension = formatExtensionId(target);
-					failures.set(`target:${projectDir}:${extension.toLowerCase()}`, {
-						extension,
-						projectDir,
-						message: error.message,
-					});
-					extensions = [];
-				}
-			} else {
-				extensions = await discoverInstalledExtensions(projectDir, { includeInvalid: true });
-			}
-			// An embedded extension of an installed parent changes only when its parent is updated.
-			return extensions
-				.filter((ext) => !isEmbeddedInInstalledParent(ext.directory, installedParents))
-				.filter((ext) => {
-					if (!ext.invalid) {
-						return true;
-					}
-					// A folder without a manifest is not an extension, and Quarto ignores it.
-					// Without a readable manifest there is no source to check, and no update can be offered.
-					// Each folder is reported once, so two projects with the same id give two entries.
-					if (ext.invalid === "unparseable") {
-						failures.set(`invalid:${ext.directory}`, {
-							extension: formatExtensionId(ext.id),
+		projectDirs.map((projectDir) =>
+			limit(async () => {
+				let extensions: InstalledExtension[];
+				if (target) {
+					try {
+						const ext = await findInstalledExtension(projectDir, target, { includeInvalid: true });
+						extensions = ext ? [ext] : [];
+					} catch (error) {
+						if (!(error instanceof ExtensionError)) {
+							throw error;
+						}
+						const extension = formatExtensionId(target);
+						failures.set(`target:${projectDir}:${extension.toLowerCase()}`, {
+							extension,
 							projectDir,
-							directory: ext.directory,
-							message: `The manifest in ${ext.directory} cannot be read.`,
+							message: error.message,
 						});
+						extensions = [];
 					}
-					return false;
-				})
-				.map((ext) => toCandidate(ext, projectDir))
-				.filter((c): c is UpdateCandidate => c !== null);
-		}),
+				} else {
+					extensions = await discoverInstalledExtensions(projectDir, { includeInvalid: true });
+				}
+				// An embedded extension of an installed parent changes only when its parent is updated.
+				return extensions
+					.filter((ext) => !isEmbeddedInInstalledParent(ext.directory, installedParents))
+					.filter((ext) => {
+						if (!ext.invalid) {
+							return true;
+						}
+						// A folder without a manifest is not an extension, and Quarto ignores it.
+						// Without a readable manifest there is no source to check, and no update can be offered.
+						// Each folder is reported once, so two projects with the same id give two entries.
+						if (ext.invalid === "unparseable") {
+							failures.set(`invalid:${ext.directory}`, {
+								extension: formatExtensionId(ext.id),
+								projectDir,
+								directory: ext.directory,
+								message: `The manifest in ${ext.directory} cannot be read.`,
+							});
+						}
+						return false;
+					})
+					.filter((ext) => !filter || filter(ext))
+					.map((ext) => toCandidate(ext, projectDir))
+					.filter((c): c is UpdateCandidate => c !== null);
+			}),
+		),
 	);
 	return { candidates: perDirectory.flat(), extensionFailures: [...failures.values()] };
 }

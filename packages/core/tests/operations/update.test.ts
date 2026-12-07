@@ -771,6 +771,43 @@ describe("checkForUpdates", () => {
 	});
 
 	describe("GitHub check", () => {
+		it("checks only the extensions that the filter keeps", async () => {
+			setupExtension("quarto-ext", "one", "1.0.0", "quarto-ext/one@v1.0.0");
+			setupExtension("quarto-ext", "two", "1.0.0", "quarto-ext/two@v1.0.0");
+			vi.mocked(fetchReleases).mockResolvedValue([release("v2.0.0")]);
+
+			const result = await checkForUpdates({
+				projectDirs: [tempDir],
+				auth: TOKEN,
+				filter: (extension) => extension.id.name === "one",
+			});
+
+			expect(result.updates).toHaveLength(1);
+			expect(result.updates[0]?.extension.id.name).toBe("one");
+			expect(fetchReleases).toHaveBeenCalledTimes(1);
+			expect(fetchReleases).toHaveBeenCalledWith("quarto-ext", "one", expect.anything());
+		});
+
+		it("applies the filter in every project", async () => {
+			const other = fs.mkdtempSync(path.join(os.tmpdir(), "qw-update-other-"));
+			try {
+				setupExtension("quarto-ext", "one", "1.0.0", "quarto-ext/one@v1.0.0");
+				setupExtension("quarto-ext", "one", "1.0.0", "quarto-ext/one@v1.0.0", undefined, other);
+				vi.mocked(fetchReleases).mockResolvedValue([release("v2.0.0")]);
+
+				const result = await checkForUpdates({
+					projectDirs: [tempDir, other],
+					auth: TOKEN,
+					filter: () => false,
+				});
+
+				expect(result.updates).toHaveLength(0);
+				expect(fetchReleases).not.toHaveBeenCalled();
+			} finally {
+				fs.rmSync(other, { recursive: true, force: true });
+			}
+		});
+
 		it("uses GitHub when a token is set", async () => {
 			setupExtension("quarto-ext", "fontawesome", "1.0.0", "quarto-ext/fontawesome@v1.0.0");
 
