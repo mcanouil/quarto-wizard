@@ -884,6 +884,33 @@ describe("checkForUpdates", () => {
 			const byName = Object.fromEntries(result.updates.map((u) => [u.extension.id.name, u.latestVersion]));
 			expect(byName).toEqual(Object.fromEntries(names.map((name, index) => [name, `0.2.${index}`])));
 		});
+
+		it("reads a subdirectory manifest after another repository is refused", async () => {
+			setupExtension("quarto-ext", "sub", "0.3.0", "quarto-ext/monorepo/sub/dir@v1.0.0", "github");
+			setupExtension("quarto-ext", "refused", "1.0.0", "quarto-ext/refused@v1.0.0");
+			vi.mocked(fetchReleases).mockImplementation(async (_owner, repo) => {
+				if (repo === "refused") {
+					throw rateLimit();
+				}
+				await nextTick();
+				return [];
+			});
+			vi.mocked(fetchTags).mockImplementation(async (_owner, repo) => {
+				await nextTick();
+				return repo === "monorepo" ? [tag("v2.0.0")] : [];
+			});
+			vi.mocked(fetchRawFile).mockImplementation(async (_owner, _repo, _ref, filePath) =>
+				filePath === "sub/dir/_extension.yml" ? "title: Sub\nversion: 0.4.0\n" : null,
+			);
+
+			const result = await checkForUpdates({ projectDirs: [tempDir], source: "github" });
+
+			expect(result.checkFailure?.kind).toBe("rate-limited");
+			expect(fetchRawFile).toHaveBeenCalled();
+			expect(result.updates.map((u) => [u.extension.id.name, u.latestVersion, u.latestRef])).toEqual([
+				["sub", "0.4.0", "v2.0.0"],
+			]);
+		});
 	});
 
 	describe("GitHub check", () => {

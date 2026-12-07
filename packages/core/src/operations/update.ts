@@ -494,6 +494,8 @@ const GITHUB_CONCURRENCY = 8;
  * Each request waits for a free slot of the check.
  * After GitHub refuses a request for a rate limit or a rejected token,
  * every request that has not started yet rejects with that refusal and is not sent.
+ * Raw file reads take a slot too, but a refusal never stops them and they never store one,
+ * because the API rate limit does not cover raw.githubusercontent.com.
  */
 function createGitHubLookups(options: GitHubOptions): GitHubLookups {
 	const pending = new Map<string, Promise<unknown>>();
@@ -554,7 +556,7 @@ function createGitHubLookups(options: GitHubOptions): GitHubLookups {
 				// Two extensions of one subdirectory share the paths of the subdirectory itself, so each file is asked once.
 				return readSubdirectoryVersion(candidate.subdirectory as string, candidate.extension.id, (filePath) =>
 					once(`${repository}#raw@${ref}:${filePath}`, () =>
-						request(() => fetchRawFile(candidate.owner, candidate.repo, ref, filePath, options)),
+						limit(() => fetchRawFile(candidate.owner, candidate.repo, ref, filePath, options)),
 					),
 				);
 			});
