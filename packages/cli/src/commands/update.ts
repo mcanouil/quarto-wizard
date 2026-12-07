@@ -384,7 +384,7 @@ export function createUpdateCommand(overrides: Partial<UpdateDeps> = {}): Comman
 			await deps.fetchRegistry({ ...registry, forceRefresh: true, allowStale: false });
 		}
 
-		const projects = [];
+		const projects: { label: string; dir: string; config: ProjectConfig; matched: InstalledExtension[] }[] = [];
 		for (const [index, dir] of projectDirs.entries()) {
 			const relative = toRelativePosixPath(cwd, dir);
 			const label = relative === "" || relative.startsWith("..") ? "." : relative;
@@ -397,7 +397,12 @@ export function createUpdateCommand(overrides: Partial<UpdateDeps> = {}): Comman
 		}
 
 		const checkDirs = projects.filter(({ config }) => !config.policyInvalid).map(({ dir }) => dir);
-		let sharedCheck: UpdateCheckResult | null = null;
+		let sharedCheck: UpdateCheckResult = {
+			checkedOn: "github",
+			updates: [],
+			repositoryFailures: [],
+			extensionFailures: [],
+		};
 		let checkError: string | null = null;
 		if (checkDirs.length > 0) {
 			if (flags.recursive) {
@@ -424,13 +429,10 @@ export function createUpdateCommand(overrides: Partial<UpdateDeps> = {}): Comman
 				continue;
 			}
 			const check: UpdateCheckResult = {
-				checkedOn: sharedCheck?.checkedOn ?? "github",
-				updates: sharedCheck?.updates.filter((update) => update.projectDir === dir) ?? [],
-				repositoryFailures:
-					sharedCheck?.repositoryFailures.filter((failure) => failure.projectDirs.includes(dir)) ?? [],
-				extensionFailures: sharedCheck?.extensionFailures.filter((failure) => failure.projectDir === dir) ?? [],
-				checkFailure: sharedCheck?.checkFailure,
-				fallbackReason: sharedCheck?.fallbackReason,
+				...sharedCheck,
+				updates: sharedCheck.updates.filter((update) => update.projectDir === dir),
+				repositoryFailures: sharedCheck.repositoryFailures.filter((failure) => failure.projectDirs.includes(dir)),
+				extensionFailures: sharedCheck.extensionFailures.filter((failure) => failure.projectDir === dir),
 			};
 			const policy = applyUpdatePolicy(check.updates, config.update);
 			runs.push({

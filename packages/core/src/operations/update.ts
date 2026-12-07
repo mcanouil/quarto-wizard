@@ -291,7 +291,7 @@ export async function checkForUpdates(options: UpdateCheckOptions): Promise<Upda
 		throw new CancellationError();
 	}
 	const { candidates, extensionFailures } = await collectCandidates(projectDirs, targetExtension, filter);
-	const repositoryFailures = new Map<string, RepositoryFailure>();
+	const repositoryFailures = new Map<string, { repository: string; message: string; dirs: Set<string> }>();
 	if (candidates.length === 0) {
 		return { checkedOn: "github", updates: [], repositoryFailures: [], extensionFailures };
 	}
@@ -304,10 +304,10 @@ export async function checkForUpdates(options: UpdateCheckOptions): Promise<Upda
 	const addRepositoryFailure = (candidate: UpdateCandidate, message: string): void => {
 		const key = candidate.fullName.toLowerCase();
 		const failure = repositoryFailures.get(key);
-		if (!failure) {
-			repositoryFailures.set(key, { repository: candidate.fullName, message, projectDirs: [candidate.projectDir] });
-		} else if (!failure.projectDirs.includes(candidate.projectDir)) {
-			failure.projectDirs.push(candidate.projectDir);
+		if (failure) {
+			failure.dirs.add(candidate.projectDir);
+		} else {
+			repositoryFailures.set(key, { repository: candidate.fullName, message, dirs: new Set([candidate.projectDir]) });
 		}
 	};
 	// Fetched once, on the first refusal that can fall back. An unavailable registry gives no fallback.
@@ -368,9 +368,10 @@ export async function checkForUpdates(options: UpdateCheckOptions): Promise<Upda
 			: firstRefusal.failure;
 	}
 	// Outcomes settle in any order, so the projects follow the order of the options.
-	result.repositoryFailures = [...repositoryFailures.values()].map((failure) => ({
-		...failure,
-		projectDirs: projectDirs.filter((dir) => failure.projectDirs.includes(dir)),
+	result.repositoryFailures = [...repositoryFailures.values()].map(({ repository, message, dirs }) => ({
+		repository,
+		message,
+		projectDirs: projectDirs.filter((dir) => dirs.has(dir)),
 	}));
 	return result;
 }
