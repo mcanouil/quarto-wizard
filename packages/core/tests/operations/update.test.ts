@@ -971,6 +971,43 @@ describe("checkForUpdates", () => {
 			}
 		});
 
+		it("does not report an unreadable manifest that the filter leaves out", async () => {
+			setupExtension("quarto-ext", "one", "1.0.0", "quarto-ext/one@v1.0.0");
+			const broken = path.join(tempDir, "_extensions", "acme", "broken");
+			fs.mkdirSync(broken, { recursive: true });
+			fs.writeFileSync(path.join(broken, "_extension.yml"), "title: [\n");
+
+			const result = await checkForUpdates({
+				projectDirs: [tempDir],
+				auth: TOKEN,
+				filter: (extension) => extension.id.name === "one",
+			});
+
+			expect(result.extensionFailures).toEqual([]);
+		});
+
+		it("names the projects that a check failure stopped", async () => {
+			const other = fs.mkdtempSync(path.join(os.tmpdir(), "qw-update-other-"));
+			try {
+				setupExtension("acme", "down", "1.0.0", "acme/down@v1.0.0");
+				setupExtension("acme", "up", "1.0.0", "acme/up@v1.0.0", undefined, other);
+				vi.mocked(fetchReleases).mockImplementation(async (_owner, repo) => {
+					if (repo === "down") {
+						throw new NetworkError("HTTP 500", { statusCode: 500 });
+					}
+					return [release("v2.0.0")];
+				});
+
+				const result = await checkForUpdates({ projectDirs: [tempDir, other], auth: TOKEN });
+
+				expect(result.checkFailure?.kind).toBe("network");
+				expect(result.checkFailure?.projectDirs).toEqual([tempDir]);
+				expect(result.updates.map((u) => u.projectDir)).toEqual([other]);
+			} finally {
+				fs.rmSync(other, { recursive: true, force: true });
+			}
+		});
+
 		it("uses GitHub when a token is set", async () => {
 			setupExtension("quarto-ext", "fontawesome", "1.0.0", "quarto-ext/fontawesome@v1.0.0");
 

@@ -126,6 +126,11 @@ export interface UpdateCheckFailure {
 	message: string;
 	/** When the rate limit resets, set only on a `"rate-limited"` failure that GitHub gave a reset time for. */
 	resetAt?: Date;
+	/**
+	 * Projects whose check the failure stopped, in the order of `UpdateCheckOptions.projectDirs`.
+	 * Set only on `UpdateCheckResult.checkFailure`; the other projects were checked in full.
+	 */
+	projectDirs?: string[];
 }
 
 /**
@@ -157,7 +162,7 @@ export interface UpdateCheckOptions extends RegistryOptions {
 	/**
 	 * Keeps only the installed extensions for which it returns true.
 	 * It runs in every project, after the embedded extensions are left out.
-	 * An unreadable manifest is reported whether or not the filter keeps it.
+	 * An unreadable manifest is reported only when the filter keeps it.
 	 */
 	filter?: (extension: InstalledExtension) => boolean;
 	/**
@@ -363,9 +368,12 @@ export async function checkForUpdates(options: UpdateCheckOptions): Promise<Upda
 		}
 	} else if (firstRefusal) {
 		const { message } = firstRefusal.failure;
-		result.checkFailure = registryError
-			? { ...firstRefusal.failure, message: `${message} (registry unavailable: ${registryError})` }
-			: firstRefusal.failure;
+		const refusedDirs = new Set(outcomes.flatMap(({ refusal }) => (refusal ? [refusal.candidate.projectDir] : [])));
+		result.checkFailure = {
+			...firstRefusal.failure,
+			...(registryError && { message: `${message} (registry unavailable: ${registryError})` }),
+			projectDirs: projectDirs.filter((dir) => refusedDirs.has(dir)),
+		};
 	}
 	// Outcomes settle in any order, so the projects follow the order of the options.
 	result.repositoryFailures = [...repositoryFailures.values()].map(({ repository, message, dirs }) => ({
@@ -427,6 +435,7 @@ async function collectCandidates(
 				// An embedded extension of an installed parent changes only when its parent is updated.
 				return extensions
 					.filter((ext) => !isEmbeddedInInstalledParent(ext.directory, installedParents))
+					.filter((ext) => !filter || filter(ext))
 					.filter((ext) => {
 						if (!ext.invalid) {
 							return true;
@@ -444,7 +453,6 @@ async function collectCandidates(
 						}
 						return false;
 					})
-					.filter((ext) => !filter || filter(ext))
 					.map((ext) => toCandidate(ext, projectDir))
 					.filter((c): c is UpdateCandidate => c !== null);
 			}),
@@ -499,7 +507,10 @@ function checksInRegistry(candidate: UpdateCandidate): boolean {
 	return !candidate.subdirectory && candidate.branch === undefined;
 }
 
-/** Largest number of GitHub requests that one check sends at the same time. */
+/**
+ * Largest number of GitHub lookups that one check runs at the same time.
+ * A latest-tag lookup asks for the releases and the tags together, so it sends up to two requests.
+ */
 const GITHUB_CONCURRENCY = 8;
 
 /**

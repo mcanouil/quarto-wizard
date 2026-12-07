@@ -262,6 +262,11 @@ function projectLines(run: ProjectRun, dryRun: boolean, verbose: boolean): strin
 	return lines;
 }
 
+/** Whether a check failure stopped the check of a project: a failure that names no project stopped them all. */
+function stoppedHere(failure: UpdateCheckFailure | undefined, dir: string): boolean {
+	return failure !== undefined && (failure.projectDirs === undefined || failure.projectDirs.includes(dir));
+}
+
 /**
  * The run of a project whose `.quarto-wizard.yml` cannot be used.
  * Nothing is checked or applied, because the default policy would install what the project meant to hold back.
@@ -433,6 +438,7 @@ export function createUpdateCommand(overrides: Partial<UpdateDeps> = {}): Comman
 				updates: sharedCheck.updates.filter((update) => update.projectDir === dir),
 				repositoryFailures: sharedCheck.repositoryFailures.filter((failure) => failure.projectDirs.includes(dir)),
 				extensionFailures: sharedCheck.extensionFailures.filter((failure) => failure.projectDir === dir),
+				checkFailure: stoppedHere(sharedCheck.checkFailure, dir) ? sharedCheck.checkFailure : undefined,
 			};
 			const policy = applyUpdatePolicy(check.updates, config.update);
 			runs.push({

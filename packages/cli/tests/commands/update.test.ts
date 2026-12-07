@@ -410,6 +410,23 @@ describe("update: exit codes", () => {
 		);
 	});
 
+	it("a check failure that names its projects leaves the other projects applied", async () => {
+		const a = path.join(root, "a");
+		const b = path.join(root, "b");
+		writeExtension(a, "acme/one", "1.0.0", "acme/quarto-one@v1.0.0");
+		writeExtension(b, "acme/two", "1.0.0", "acme/quarto-two@v1.0.0");
+		const check = fakeCheck(
+			{ "acme/one": "1.1.0" },
+			{ checkFailure: { kind: "network", message: "HTTP 500", projectDirs: [b] } },
+		);
+		const fake = pipe(root);
+		expect(
+			await run(["update", "-r", "--yes"], fake.io, command({ checkForUpdates: check, applyUpdates: fakeApply() })),
+		).toBe(ExitCode.PartialFailure);
+		expect(manifestVersion(a, "acme/one")).toBe("1.1.0");
+		expect(fake.stdout()).toContain("b: the update check failed (network): HTTP 500");
+	});
+
 	it("a check failure applies to every project of the run", async () => {
 		const a = path.join(root, "a");
 		const b = path.join(root, "b");
