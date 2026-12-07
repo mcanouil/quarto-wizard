@@ -211,7 +211,11 @@ describe("checkForUpdates", () => {
 
 			expect(result.checkedOn).toBe("registry");
 			expect(result.checkFailure).toBeUndefined();
-			expect(result.fallbackReason).toEqual({ kind: "rate-limited", message: "HTTP 403: rate limit exceeded" });
+			expect(result.fallbackReason).toEqual({
+				kind: "rate-limited",
+				message: "HTTP 403: rate limit exceeded",
+				projectDirs: [tempDir],
+			});
 			expect(fetchReleases).toHaveBeenCalled();
 			expect(result.updates).toHaveLength(1);
 			const [found] = result.updates;
@@ -590,7 +594,7 @@ describe("checkForUpdates", () => {
 			expect(result.checkedOn).toBe("registry");
 			expect(result.updates.map((u) => u.extension.id.name)).toEqual(["fontawesome"]);
 			expect(result.repositoryFailures).toEqual([
-				{ repository: "unknown/extension", message: "HTTP 403: rate limit exceeded" },
+				{ repository: "unknown/extension", message: "HTTP 403: rate limit exceeded", projectDirs: [tempDir] },
 			]);
 			expect(fetchRegistry).toHaveBeenCalledTimes(1);
 		});
@@ -756,6 +760,23 @@ describe("checkForUpdates", () => {
 			expect(result.fallbackReason).toBeUndefined();
 		});
 
+		it("names every project of a failed repository", async () => {
+			const other = fs.mkdtempSync(path.join(os.tmpdir(), "qw-update-other-"));
+			try {
+				setupExtension("gone", "away", "1.0.0", "gone/away@v1.0.0");
+				setupExtension("gone", "away", "1.0.0", "gone/away@v1.0.0", undefined, other);
+				vi.mocked(fetchReleases).mockRejectedValue(new RepositoryNotFoundError("Repository not found: gone/away"));
+
+				const result = await checkForUpdates({ projectDirs: [tempDir, other] });
+
+				expect(result.repositoryFailures).toEqual([
+					{ repository: "gone/away", message: "Repository not found: gone/away", projectDirs: [tempDir, other] },
+				]);
+			} finally {
+				fs.rmSync(other, { recursive: true, force: true });
+			}
+		});
+
 		it("does not fall back to the registry for a repository failure", async () => {
 			setupExtension("gone", "away", "1.0.0", "gone/away@v1.0.0");
 			vi.mocked(fetchReleases).mockRejectedValue(new RepositoryNotFoundError("Repository not found: gone/away"));
@@ -765,12 +786,276 @@ describe("checkForUpdates", () => {
 			expect(fetchRegistry).not.toHaveBeenCalled();
 			expect(result.checkedOn).toBe("github");
 			expect(result.repositoryFailures).toEqual([
-				{ repository: "gone/away", message: "Repository not found: gone/away" },
+				{ repository: "gone/away", message: "Repository not found: gone/away", projectDirs: [tempDir] },
+			]);
+		});
+	});
+
+	describe("request limit", () => {
+		/** Number of GitHub requests that a check sends at the same time, as in update.ts. */
+		const GITHUB_CONCURRENCY = 8;
+		const COUNT = GITHUB_CONCURRENCY + 2;
+		const names = Array.from({ length: COUNT }, (_, index) => `ext${index}`);
+
+		/** Resolves on the next turn of the event loop, after every pending microtask. */
+		function nextTick(): Promise<void> {
+			return new Promise((resolve) => setTimeout(resolve, 0));
+		}
+
+		/**
+		 * Installs one extension per name, each from its own repository.
+		 * The first `fetchReleases` call rejects with `error`, the others resolve
+		 * with a newer release after a tick, and the names they resolved are returned.
+		 */
+		function setupRepositories(error: Error): Set<string> {
+			for (const name of names) {
+				setupExtension("quarto-ext", name, "1.0.0", `quarto-ext/${name}@v1.0.0`);
+			}
+			const resolved = new Set<string>();
+			let calls = 0;
+			vi.mocked(fetchReleases).mockImplementation(async (_owner, repo) => {
+				calls++;
+				if (calls === 1) {
+					throw error;
+				}
+				await nextTick();
+				resolved.add(repo);
+				return [release("v2.0.0")];
+			});
+			vi.mocked(fetchRegistry).mockResolvedValue(
+				Object.fromEntries(
+					names.map((name) => [
+						`quarto-ext/${name}`,
+						registryEntry(`quarto-ext/${name}`, { latestVersion: "3.0.0", latestTag: "v3.0.0" }),
+					]),
+				) as never,
+			);
+			return resolved;
+		}
+
+		it("resolves a repository used in two projects once", async () => {
+			const other = fs.mkdtempSync(path.join(os.tmpdir(), "qw-update-other-"));
+			try {
+				setupExtension("quarto-ext", "one", "1.0.0", "quarto-ext/one@v1.0.0");
+				setupExtension("quarto-ext", "one", "1.0.0", "quarto-ext/one@v1.0.0", undefined, other);
+				vi.mocked(fetchReleases).mockResolvedValue([release("v2.0.0")]);
+
+				const result = await checkForUpdates({ projectDirs: [tempDir, other], auth: TOKEN });
+
+				expect(fetchReleases).toHaveBeenCalledTimes(1);
+				expect(result.updates.map((u) => u.projectDir)).toEqual([tempDir, other]);
+			} finally {
+				fs.rmSync(other, { recursive: true, force: true });
+			}
+		});
+
+		for (const [title, error, message] of [
+			["sends no queued request after a rate limit", rateLimit(), "HTTP 403: rate limit exceeded"],
+			[
+				"stops after a rejected token too",
+				new AuthenticationError("Bad credentials.", {
+					cause: new NetworkError("HTTP 401: Unauthorized", { statusCode: 401 }),
+				}),
+				"Bad credentials.",
+			],
+		] as const) {
+			it(title, async () => {
+				const resolved = setupRepositories(error);
+
+				const result = await checkForUpdates({ projectDirs: [tempDir] });
+
+				expect(vi.mocked(fetchReleases).mock.calls.length).toBeLessThanOrEqual(GITHUB_CONCURRENCY);
+				expect(result.fallbackReason?.message).toBe(message);
+				expect(result.repositoryFailures).toEqual([]);
+				const checkedOn = Object.fromEntries(result.updates.map((u) => [u.extension.id.name, u.checkedOn]));
+				expect(checkedOn).toEqual(
+					Object.fromEntries(names.map((name) => [name, resolved.has(name) ? "github" : "registry"])),
+				);
+				expect(names.filter((name) => checkedOn[name] === "registry").length).toBeGreaterThanOrEqual(
+					COUNT - GITHUB_CONCURRENCY + 1,
+				);
+			});
+		}
+
+		it("keeps checking after a network error on one repository", async () => {
+			setupRepositories(new NetworkError("fetch failed"));
+			vi.mocked(fetchRegistry).mockResolvedValue({} as never);
+
+			const result = await checkForUpdates({ projectDirs: [tempDir] });
+
+			expect(fetchReleases).toHaveBeenCalledTimes(COUNT);
+			expect(result.checkFailure?.kind).toBe("network");
+			expect(result.updates).toHaveLength(COUNT - 1);
+			expect(result.updates.every((u) => u.checkedOn === "github" && u.latestRef === "v2.0.0")).toBe(true);
+		});
+
+		it("finishes subdirectory checks when they outnumber the slots", async () => {
+			for (const name of names) {
+				setupExtension("quarto-ext", name, "0.1.0", `quarto-ext/monorepo/${name}@v1.0.0`, "github");
+			}
+			vi.mocked(fetchTags).mockResolvedValue([tag("v2.0.0")]);
+			vi.mocked(fetchRawFile).mockImplementation(async (_owner, _repo, _ref, filePath) => {
+				await nextTick();
+				const match = /^ext(\d+)\/_extension\.yml$/.exec(filePath);
+				return match ? `title: Sub\nversion: 0.2.${match[1]}\n` : null;
+			});
+
+			const result = await checkForUpdates({ projectDirs: [tempDir], source: "github" });
+
+			const byName = Object.fromEntries(result.updates.map((u) => [u.extension.id.name, u.latestVersion]));
+			expect(byName).toEqual(Object.fromEntries(names.map((name, index) => [name, `0.2.${index}`])));
+		});
+
+		it("reads a subdirectory manifest after another repository is refused", async () => {
+			setupExtension("quarto-ext", "sub", "0.3.0", "quarto-ext/monorepo/sub/dir@v1.0.0", "github");
+			setupExtension("quarto-ext", "refused", "1.0.0", "quarto-ext/refused@v1.0.0");
+			vi.mocked(fetchReleases).mockImplementation(async (_owner, repo) => {
+				if (repo === "refused") {
+					throw rateLimit();
+				}
+				await nextTick();
+				return [];
+			});
+			vi.mocked(fetchTags).mockImplementation(async (_owner, repo) => {
+				await nextTick();
+				return repo === "monorepo" ? [tag("v2.0.0")] : [];
+			});
+			vi.mocked(fetchRawFile).mockImplementation(async (_owner, _repo, _ref, filePath) =>
+				filePath === "sub/dir/_extension.yml" ? "title: Sub\nversion: 0.4.0\n" : null,
+			);
+
+			const result = await checkForUpdates({ projectDirs: [tempDir], source: "github" });
+
+			expect(result.checkFailure?.kind).toBe("rate-limited");
+			expect(fetchRawFile).toHaveBeenCalled();
+			expect(result.updates.map((u) => [u.extension.id.name, u.latestVersion, u.latestRef])).toEqual([
+				["sub", "0.4.0", "v2.0.0"],
 			]);
 		});
 	});
 
 	describe("GitHub check", () => {
+		it("checks only the extensions that the filter keeps", async () => {
+			setupExtension("quarto-ext", "one", "1.0.0", "quarto-ext/one@v1.0.0");
+			setupExtension("quarto-ext", "two", "1.0.0", "quarto-ext/two@v1.0.0");
+			vi.mocked(fetchReleases).mockResolvedValue([release("v2.0.0")]);
+
+			const result = await checkForUpdates({
+				projectDirs: [tempDir],
+				auth: TOKEN,
+				filter: (extension) => extension.id.name === "one",
+			});
+
+			expect(result.updates).toHaveLength(1);
+			expect(result.updates[0]?.extension.id.name).toBe("one");
+			expect(fetchReleases).toHaveBeenCalledTimes(1);
+			expect(fetchReleases).toHaveBeenCalledWith("quarto-ext", "one", expect.anything());
+		});
+
+		it("applies the filter in every project", async () => {
+			const other = fs.mkdtempSync(path.join(os.tmpdir(), "qw-update-other-"));
+			try {
+				setupExtension("quarto-ext", "one", "1.0.0", "quarto-ext/one@v1.0.0");
+				setupExtension("quarto-ext", "one", "1.0.0", "quarto-ext/one@v1.0.0", undefined, other);
+				vi.mocked(fetchReleases).mockResolvedValue([release("v2.0.0")]);
+
+				const result = await checkForUpdates({
+					projectDirs: [tempDir, other],
+					auth: TOKEN,
+					filter: () => false,
+				});
+
+				expect(result.updates).toHaveLength(0);
+				expect(fetchReleases).not.toHaveBeenCalled();
+			} finally {
+				fs.rmSync(other, { recursive: true, force: true });
+			}
+		});
+
+		it("does not report an unreadable manifest that the filter leaves out", async () => {
+			setupExtension("quarto-ext", "one", "1.0.0", "quarto-ext/one@v1.0.0");
+			const broken = path.join(tempDir, "_extensions", "acme", "broken");
+			fs.mkdirSync(broken, { recursive: true });
+			fs.writeFileSync(path.join(broken, "_extension.yml"), "title: [\n");
+
+			const result = await checkForUpdates({
+				projectDirs: [tempDir],
+				auth: TOKEN,
+				filter: (extension) => extension.id.name === "one",
+			});
+
+			expect(result.extensionFailures).toEqual([]);
+		});
+
+		it("names the projects that a check failure stopped", async () => {
+			const other = fs.mkdtempSync(path.join(os.tmpdir(), "qw-update-other-"));
+			try {
+				setupExtension("acme", "down", "1.0.0", "acme/down@v1.0.0");
+				setupExtension("acme", "up", "1.0.0", "acme/up@v1.0.0", undefined, other);
+				vi.mocked(fetchReleases).mockImplementation(async (_owner, repo) => {
+					if (repo === "down") {
+						throw new NetworkError("HTTP 500", { statusCode: 500 });
+					}
+					return [release("v2.0.0")];
+				});
+
+				const result = await checkForUpdates({ projectDirs: [tempDir, other], auth: TOKEN });
+
+				expect(result.checkFailure?.kind).toBe("network");
+				expect(result.checkFailure?.projectDirs).toEqual([tempDir]);
+				expect(result.updates.map((u) => u.projectDir)).toEqual([other]);
+			} finally {
+				fs.rmSync(other, { recursive: true, force: true });
+			}
+		});
+
+		it("reports a rate limit before a network failure of another project", async () => {
+			const other = fs.mkdtempSync(path.join(os.tmpdir(), "qw-update-other-"));
+			const resetAt = new Date("2026-01-01T00:00:00Z");
+			try {
+				setupExtension("acme", "down", "1.0.0", "acme/down@v1.0.0");
+				setupExtension("acme", "limited", "1.0.0", "acme/limited@v1.0.0", undefined, other);
+				vi.mocked(fetchReleases).mockImplementation(async (_owner, repo) => {
+					if (repo === "down") {
+						throw new NetworkError("HTTP 500", { statusCode: 500 });
+					}
+					throw new RateLimitError("HTTP 403: rate limit exceeded", { statusCode: 403, resetAt });
+				});
+
+				const result = await checkForUpdates({ projectDirs: [tempDir, other], auth: TOKEN });
+
+				expect(result.checkFailure?.kind).toBe("rate-limited");
+				expect(result.checkFailure?.resetAt).toEqual(resetAt);
+				expect(result.checkFailure?.projectDirs).toEqual([tempDir, other]);
+			} finally {
+				fs.rmSync(other, { recursive: true, force: true });
+			}
+		});
+
+		it("names the projects that fell back to the registry", async () => {
+			const other = fs.mkdtempSync(path.join(os.tmpdir(), "qw-update-other-"));
+			try {
+				setupExtension("acme", "down", "1.0.0", "acme/down@v1.0.0");
+				setupExtension("acme", "up", "1.0.0", "acme/up@v1.0.0", undefined, other);
+				vi.mocked(fetchReleases).mockImplementation(async (_owner, repo) => {
+					if (repo === "down") {
+						throw new NetworkError("HTTP 500", { statusCode: 500 });
+					}
+					return [release("v2.0.0")];
+				});
+				vi.mocked(fetchRegistry).mockResolvedValue({
+					"acme/down": registryEntry("acme/down", { latestVersion: "2.0.0", latestTag: "v2.0.0" }),
+				} as never);
+
+				const result = await checkForUpdates({ projectDirs: [tempDir, other], auth: TOKEN });
+
+				expect(result.checkedOn).toBe("registry");
+				expect(result.fallbackReason?.projectDirs).toEqual([tempDir]);
+			} finally {
+				fs.rmSync(other, { recursive: true, force: true });
+			}
+		});
+
 		it("uses GitHub when a token is set", async () => {
 			setupExtension("quarto-ext", "fontawesome", "1.0.0", "quarto-ext/fontawesome@v1.0.0");
 
@@ -1601,7 +1886,11 @@ describe("checkForUpdates", () => {
 
 			expect(result.checkFailure).toBeUndefined();
 			expect(result.repositoryFailures).toEqual([
-				{ repository: "quarto-ext/fontawesome", message: "Repository not found: quarto-ext/fontawesome" },
+				{
+					repository: "quarto-ext/fontawesome",
+					message: "Repository not found: quarto-ext/fontawesome",
+					projectDirs: [tempDir],
+				},
 			]);
 		});
 
@@ -1727,6 +2016,7 @@ describe("checkForUpdates", () => {
 				{
 					repository: "quarto-ext/fontawesome",
 					message: 'Branch "dev" or its repository not found: quarto-ext/fontawesome',
+					projectDirs: [tempDir],
 				},
 			]);
 			expect(result.updates.map((u) => u.extension.id.name)).toEqual(["lightbox"]);
@@ -2158,7 +2448,11 @@ describe("checkForUpdates", () => {
 
 			expect(result.checkFailure).toBeUndefined();
 			expect(result.repositoryFailures).toEqual([
-				{ repository: "quarto-ext/fontawesome", message: "Access denied to quarto-ext/fontawesome." },
+				{
+					repository: "quarto-ext/fontawesome",
+					message: "Access denied to quarto-ext/fontawesome.",
+					projectDirs: [tempDir],
+				},
 			]);
 			expect(result.updates.map((u) => u.extension.id.name)).toEqual(["lightbox"]);
 		});
@@ -2217,7 +2511,7 @@ describe("checkForUpdates", () => {
 
 			expect(result.checkFailure).toBeUndefined();
 			expect(result.repositoryFailures).toEqual([
-				{ repository: "gone/away", message: "Repository not found: gone/away" },
+				{ repository: "gone/away", message: "Repository not found: gone/away", projectDirs: roots },
 			]);
 			expect(result.updates.map((u) => u.extension.id.name)).toEqual(["fontawesome"]);
 		});

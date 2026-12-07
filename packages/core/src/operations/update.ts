@@ -35,6 +35,7 @@ import { isEmbeddedInInstalledParent } from "../filesystem/projects.js";
 import { compareCommits, fetchDefaultBranchHead, fetchLatestCommit, type GitHubOptions } from "../github/releases.js";
 import { fetchRawFile } from "../github/raw.js";
 import { normaliseVersion, resolveLatestTag, type LatestTag } from "../github/latest.js";
+import { createLimiter } from "../concurrency.js";
 import { install, type ValidateQuartoVersionCallback } from "./install.js";
 import { githubInstallSource, type InstallTarget } from "./source.js";
 import { installedVersionFloor, readSubdirectoryVersion, recordedRefVersion } from "./versions.js";
@@ -93,6 +94,11 @@ export interface RepositoryFailure {
 	repository: string;
 	/** Reason of the failure. */
 	message: string;
+	/**
+	 * Projects that hold an extension of the repository.
+	 * They follow the order of `UpdateCheckOptions.projectDirs`, without duplicates.
+	 */
+	projectDirs: string[];
 }
 
 /**
@@ -120,6 +126,13 @@ export interface UpdateCheckFailure {
 	message: string;
 	/** When the rate limit resets, set only on a `"rate-limited"` failure that GitHub gave a reset time for. */
 	resetAt?: Date;
+	/**
+	 * Projects that the failure concerns, in the order of `UpdateCheckOptions.projectDirs`.
+	 * On `UpdateCheckResult.checkFailure`, the projects whose check it stopped.
+	 * On `UpdateCheckResult.fallbackReason`, the projects that fell back to the registry.
+	 * The other projects were checked on GitHub in full.
+	 */
+	projectDirs?: string[];
 }
 
 /**
@@ -148,6 +161,12 @@ export interface UpdateCheckOptions extends RegistryOptions {
 	projectDirs: string[];
 	/** Specific extension to check (all if omitted). */
 	extension?: ExtensionId;
+	/**
+	 * Keeps only the installed extensions for which it returns true.
+	 * It runs in every project, after the embedded extensions are left out.
+	 * An unreadable manifest is reported only when the filter keeps it.
+	 */
+	filter?: (extension: InstalledExtension) => boolean;
 	/**
 	 * Where to look for the latest versions.
 	 *
@@ -273,13 +292,13 @@ interface GitHubLookups {
  * @returns Available updates and the failures met on the way
  */
 export async function checkForUpdates(options: UpdateCheckOptions): Promise<UpdateCheckResult> {
-	const { projectDirs, extension: targetExtension, source = "auto", auth, ...registryOptions } = options;
+	const { projectDirs, extension: targetExtension, filter, source = "auto", auth, ...registryOptions } = options;
 
 	if (registryOptions.signal?.aborted) {
 		throw new CancellationError();
 	}
-	const { candidates, extensionFailures } = await collectCandidates(projectDirs, targetExtension);
-	const repositoryFailures = new Map<string, RepositoryFailure>();
+	const { candidates, extensionFailures } = await collectCandidates(projectDirs, targetExtension, filter);
+	const repositoryFailures = new Map<string, { repository: string; message: string; dirs: Set<string> }>();
 	if (candidates.length === 0) {
 		return { checkedOn: "github", updates: [], repositoryFailures: [], extensionFailures };
 	}
@@ -291,8 +310,11 @@ export async function checkForUpdates(options: UpdateCheckOptions): Promise<Upda
 	});
 	const addRepositoryFailure = (candidate: UpdateCandidate, message: string): void => {
 		const key = candidate.fullName.toLowerCase();
-		if (!repositoryFailures.has(key)) {
-			repositoryFailures.set(key, { repository: candidate.fullName, message });
+		const failure = repositoryFailures.get(key);
+		if (failure) {
+			failure.dirs.add(candidate.projectDir);
+		} else {
+			repositoryFailures.set(key, { repository: candidate.fullName, message, dirs: new Set([candidate.projectDir]) });
 		}
 	};
 	// Fetched once, on the first refusal that can fall back. An unavailable registry gives no fallback.
@@ -338,9 +360,17 @@ export async function checkForUpdates(options: UpdateCheckOptions): Promise<Upda
 		repositoryFailures: [],
 		extensionFailures,
 	};
-	const firstRefusal = outcomes.find((outcome) => outcome.refusal)?.refusal;
+	const refusals = outcomes.flatMap(({ refusal }) => (refusal ? [refusal] : []));
+	const firstRefusal = refusals.find(({ failure }) => failure.kind !== "network") ?? refusals[0];
 	if (result.checkedOn === "registry") {
-		result.fallbackReason = outcomes.find((outcome) => outcome.fellBack)?.refusal?.failure;
+		const fallbackFailure = outcomes.find((outcome) => outcome.fellBack)?.refusal?.failure;
+		const fellBackDirs = new Set(
+			outcomes.flatMap(({ refusal, fellBack }) => (refusal && fellBack ? [refusal.candidate.projectDir] : [])),
+		);
+		result.fallbackReason = fallbackFailure && {
+			...fallbackFailure,
+			projectDirs: projectDirs.filter((dir) => fellBackDirs.has(dir)),
+		};
 		for (const { refusal, fellBack } of outcomes) {
 			if (refusal && !fellBack) {
 				addRepositoryFailure(refusal.candidate, refusal.failure.message);
@@ -348,11 +378,19 @@ export async function checkForUpdates(options: UpdateCheckOptions): Promise<Upda
 		}
 	} else if (firstRefusal) {
 		const { message } = firstRefusal.failure;
-		result.checkFailure = registryError
-			? { ...firstRefusal.failure, message: `${message} (registry unavailable: ${registryError})` }
-			: firstRefusal.failure;
+		const refusedDirs = new Set(outcomes.flatMap(({ refusal }) => (refusal ? [refusal.candidate.projectDir] : [])));
+		result.checkFailure = {
+			...firstRefusal.failure,
+			...(registryError && { message: `${message} (registry unavailable: ${registryError})` }),
+			projectDirs: projectDirs.filter((dir) => refusedDirs.has(dir)),
+		};
 	}
-	result.repositoryFailures = [...repositoryFailures.values()];
+	// Outcomes settle in any order, so the projects follow the order of the options.
+	result.repositoryFailures = [...repositoryFailures.values()].map(({ repository, message, dirs }) => ({
+		repository,
+		message,
+		projectDirs: projectDirs.filter((dir) => dirs.has(dir)),
+	}));
 	return result;
 }
 
@@ -366,6 +404,9 @@ interface CheckOutcome {
 	fellBack?: boolean;
 }
 
+/** Largest number of project directories that are read at the same time. */
+const DISCOVERY_CONCURRENCY = 16;
+
 /**
  * Discover the installed extensions that can be checked, in the order of the
  * project directories.
@@ -373,54 +414,59 @@ interface CheckOutcome {
 async function collectCandidates(
 	projectDirs: string[],
 	target?: ExtensionId,
+	filter?: (extension: InstalledExtension) => boolean,
 ): Promise<{ candidates: UpdateCandidate[]; extensionFailures: ExtensionFailure[] }> {
+	const limit = createLimiter(DISCOVERY_CONCURRENCY);
 	const failures = new Map<string, ExtensionFailure>();
 	const installedParents = new Map<string, boolean>();
 	const perDirectory = await Promise.all(
-		projectDirs.map(async (projectDir) => {
-			let extensions: InstalledExtension[];
-			if (target) {
-				try {
-					const ext = await findInstalledExtension(projectDir, target, { includeInvalid: true });
-					extensions = ext ? [ext] : [];
-				} catch (error) {
-					if (!(error instanceof ExtensionError)) {
-						throw error;
-					}
-					const extension = formatExtensionId(target);
-					failures.set(`target:${projectDir}:${extension.toLowerCase()}`, {
-						extension,
-						projectDir,
-						message: error.message,
-					});
-					extensions = [];
-				}
-			} else {
-				extensions = await discoverInstalledExtensions(projectDir, { includeInvalid: true });
-			}
-			// An embedded extension of an installed parent changes only when its parent is updated.
-			return extensions
-				.filter((ext) => !isEmbeddedInInstalledParent(ext.directory, installedParents))
-				.filter((ext) => {
-					if (!ext.invalid) {
-						return true;
-					}
-					// A folder without a manifest is not an extension, and Quarto ignores it.
-					// Without a readable manifest there is no source to check, and no update can be offered.
-					// Each folder is reported once, so two projects with the same id give two entries.
-					if (ext.invalid === "unparseable") {
-						failures.set(`invalid:${ext.directory}`, {
-							extension: formatExtensionId(ext.id),
+		projectDirs.map((projectDir) =>
+			limit(async () => {
+				let extensions: InstalledExtension[];
+				if (target) {
+					try {
+						const ext = await findInstalledExtension(projectDir, target, { includeInvalid: true });
+						extensions = ext ? [ext] : [];
+					} catch (error) {
+						if (!(error instanceof ExtensionError)) {
+							throw error;
+						}
+						const extension = formatExtensionId(target);
+						failures.set(`target:${projectDir}:${extension.toLowerCase()}`, {
+							extension,
 							projectDir,
-							directory: ext.directory,
-							message: `The manifest in ${ext.directory} cannot be read.`,
+							message: error.message,
 						});
+						extensions = [];
 					}
-					return false;
-				})
-				.map((ext) => toCandidate(ext, projectDir))
-				.filter((c): c is UpdateCandidate => c !== null);
-		}),
+				} else {
+					extensions = await discoverInstalledExtensions(projectDir, { includeInvalid: true });
+				}
+				// An embedded extension of an installed parent changes only when its parent is updated.
+				return extensions
+					.filter((ext) => !isEmbeddedInInstalledParent(ext.directory, installedParents))
+					.filter((ext) => !filter || filter(ext))
+					.filter((ext) => {
+						if (!ext.invalid) {
+							return true;
+						}
+						// A folder without a manifest is not an extension, and Quarto ignores it.
+						// Without a readable manifest there is no source to check, and no update can be offered.
+						// Each folder is reported once, so two projects with the same id give two entries.
+						if (ext.invalid === "unparseable") {
+							failures.set(`invalid:${ext.directory}`, {
+								extension: formatExtensionId(ext.id),
+								projectDir,
+								directory: ext.directory,
+								message: `The manifest in ${ext.directory} cannot be read.`,
+							});
+						}
+						return false;
+					})
+					.map((ext) => toCandidate(ext, projectDir))
+					.filter((c): c is UpdateCandidate => c !== null);
+			}),
+		),
 	);
 	return { candidates: perDirectory.flat(), extensionFailures: [...failures.values()] };
 }
@@ -471,8 +517,42 @@ function checksInRegistry(candidate: UpdateCandidate): boolean {
 	return !candidate.subdirectory && candidate.branch === undefined;
 }
 
+/**
+ * Largest number of GitHub lookups that one check runs at the same time.
+ * A latest-tag lookup asks for the releases and the tags together, so it sends up to two requests.
+ */
+const GITHUB_CONCURRENCY = 8;
+
+/**
+ * Lookups of one check, each run once per key.
+ * Each request waits for a free slot of the check.
+ * After GitHub refuses a request for a rate limit or a rejected token,
+ * every request that has not started yet rejects with that refusal and is not sent.
+ * Raw file reads take a slot too, but a refusal never stops them and they never store one,
+ * because the API rate limit does not cover raw.githubusercontent.com.
+ */
 function createGitHubLookups(options: GitHubOptions): GitHubLookups {
 	const pending = new Map<string, Promise<unknown>>();
+	// One limiter per check. Only the requests take a slot, so a lookup that waits on another never holds one.
+	const limit = createLimiter(GITHUB_CONCURRENCY);
+	let refusal: unknown;
+
+	function request<T>(run: () => Promise<T>): Promise<T> {
+		return limit(async () => {
+			if (refusal !== undefined) {
+				throw refusal;
+			}
+			try {
+				return await run();
+			} catch (error) {
+				const kind = checkFailureKind(error);
+				if (refusal === undefined && (kind === "rate-limited" || kind === "unauthorised")) {
+					refusal = error;
+				}
+				throw error;
+			}
+		});
+	}
 
 	function once<T>(key: string, run: () => Promise<T>): Promise<T> {
 		let promise = pending.get(key) as Promise<T> | undefined;
@@ -487,16 +567,20 @@ function createGitHubLookups(options: GitHubOptions): GitHubLookups {
 		latestTag(candidate) {
 			const currentVersion = candidate.extension.manifest.version;
 			const key = `${candidate.fullName.toLowerCase()}#tag#${followsPrereleases(candidate)}`;
-			return once(key, () => resolveLatestTag(candidate.owner, candidate.repo, { ...options, currentVersion }));
+			return once(key, () =>
+				request(() => resolveLatestTag(candidate.owner, candidate.repo, { ...options, currentVersion })),
+			);
 		},
 		latestCommit(candidate) {
 			const { subdirectory, branch } = candidate;
 			const key = `${candidate.fullName.toLowerCase()}#commit@${branch ?? ""}:${subdirectory ?? ""}`;
 			// The head of the default branch comes from its archive redirect, without the GitHub API.
 			return once(key, () =>
-				branch === undefined && !subdirectory
-					? fetchDefaultBranchHead(candidate.owner, candidate.repo, options)
-					: fetchLatestCommit(candidate.owner, candidate.repo, { ...options, path: subdirectory, ref: branch }),
+				request(() =>
+					branch === undefined && !subdirectory
+						? fetchDefaultBranchHead(candidate.owner, candidate.repo, options)
+						: fetchLatestCommit(candidate.owner, candidate.repo, { ...options, path: subdirectory, ref: branch }),
+				),
 			);
 		},
 		subdirectoryVersion(candidate, ref) {
@@ -506,7 +590,7 @@ function createGitHubLookups(options: GitHubOptions): GitHubLookups {
 				// Two extensions of one subdirectory share the paths of the subdirectory itself, so each file is asked once.
 				return readSubdirectoryVersion(candidate.subdirectory as string, candidate.extension.id, (filePath) =>
 					once(`${repository}#raw@${ref}:${filePath}`, () =>
-						fetchRawFile(candidate.owner, candidate.repo, ref, filePath, options),
+						limit(() => fetchRawFile(candidate.owner, candidate.repo, ref, filePath, options)),
 					),
 				);
 			});
@@ -515,7 +599,9 @@ function createGitHubLookups(options: GitHubOptions): GitHubLookups {
 			const repository = candidate.fullName.toLowerCase();
 			return once(`${repository}#compare#${latestCommit}...${installedCommit}`, async () => {
 				try {
-					const status = await compareCommits(candidate.owner, candidate.repo, latestCommit, installedCommit, options);
+					const status = await request(() =>
+						compareCommits(candidate.owner, candidate.repo, latestCommit, installedCommit, options),
+					);
 					return status === "behind" || status === "diverged";
 				} catch (error) {
 					// A failure that makes the whole check unreliable, such as a rate limit, is reported.
