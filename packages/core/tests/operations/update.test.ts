@@ -1009,6 +1009,29 @@ describe("checkForUpdates", () => {
 			}
 		});
 
+		it("reports a rate limit before a network failure of another project", async () => {
+			const other = fs.mkdtempSync(path.join(os.tmpdir(), "qw-update-other-"));
+			const resetAt = new Date("2026-01-01T00:00:00Z");
+			try {
+				setupExtension("acme", "down", "1.0.0", "acme/down@v1.0.0");
+				setupExtension("acme", "limited", "1.0.0", "acme/limited@v1.0.0", undefined, other);
+				vi.mocked(fetchReleases).mockImplementation(async (_owner, repo) => {
+					if (repo === "down") {
+						throw new NetworkError("HTTP 500", { statusCode: 500 });
+					}
+					throw new RateLimitError("HTTP 403: rate limit exceeded", { statusCode: 403, resetAt });
+				});
+
+				const result = await checkForUpdates({ projectDirs: [tempDir, other], auth: TOKEN });
+
+				expect(result.checkFailure?.kind).toBe("rate-limited");
+				expect(result.checkFailure?.resetAt).toEqual(resetAt);
+				expect(result.checkFailure?.projectDirs).toEqual([tempDir, other]);
+			} finally {
+				fs.rmSync(other, { recursive: true, force: true });
+			}
+		});
+
 		it("names the projects that fell back to the registry", async () => {
 			const other = fs.mkdtempSync(path.join(os.tmpdir(), "qw-update-other-"));
 			try {

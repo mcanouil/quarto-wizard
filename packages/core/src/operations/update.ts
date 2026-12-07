@@ -360,7 +360,8 @@ export async function checkForUpdates(options: UpdateCheckOptions): Promise<Upda
 		repositoryFailures: [],
 		extensionFailures,
 	};
-	const firstRefusal = outcomes.find((outcome) => outcome.refusal)?.refusal;
+	const refusals = outcomes.flatMap(({ refusal }) => (refusal ? [refusal] : []));
+	const firstRefusal = refusals.find(({ failure }) => failure.kind !== "network") ?? refusals[0];
 	if (result.checkedOn === "registry") {
 		const fallbackFailure = outcomes.find((outcome) => outcome.fellBack)?.refusal?.failure;
 		const fellBackDirs = new Set(
