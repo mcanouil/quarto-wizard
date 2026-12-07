@@ -94,6 +94,11 @@ export interface RepositoryFailure {
 	repository: string;
 	/** Reason of the failure. */
 	message: string;
+	/**
+	 * Projects that hold an extension of the repository.
+	 * They follow the order of `UpdateCheckOptions.projectDirs`, without duplicates.
+	 */
+	projectDirs: string[];
 }
 
 /**
@@ -298,8 +303,11 @@ export async function checkForUpdates(options: UpdateCheckOptions): Promise<Upda
 	});
 	const addRepositoryFailure = (candidate: UpdateCandidate, message: string): void => {
 		const key = candidate.fullName.toLowerCase();
-		if (!repositoryFailures.has(key)) {
-			repositoryFailures.set(key, { repository: candidate.fullName, message });
+		const failure = repositoryFailures.get(key);
+		if (!failure) {
+			repositoryFailures.set(key, { repository: candidate.fullName, message, projectDirs: [candidate.projectDir] });
+		} else if (!failure.projectDirs.includes(candidate.projectDir)) {
+			failure.projectDirs.push(candidate.projectDir);
 		}
 	};
 	// Fetched once, on the first refusal that can fall back. An unavailable registry gives no fallback.
@@ -359,7 +367,11 @@ export async function checkForUpdates(options: UpdateCheckOptions): Promise<Upda
 			? { ...firstRefusal.failure, message: `${message} (registry unavailable: ${registryError})` }
 			: firstRefusal.failure;
 	}
-	result.repositoryFailures = [...repositoryFailures.values()];
+	// Outcomes settle in any order, so the projects follow the order of the options.
+	result.repositoryFailures = [...repositoryFailures.values()].map((failure) => ({
+		...failure,
+		projectDirs: projectDirs.filter((dir) => failure.projectDirs.includes(dir)),
+	}));
 	return result;
 }
 

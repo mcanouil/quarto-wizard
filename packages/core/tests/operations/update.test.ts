@@ -211,7 +211,10 @@ describe("checkForUpdates", () => {
 
 			expect(result.checkedOn).toBe("registry");
 			expect(result.checkFailure).toBeUndefined();
-			expect(result.fallbackReason).toEqual({ kind: "rate-limited", message: "HTTP 403: rate limit exceeded" });
+			expect(result.fallbackReason).toEqual({
+				kind: "rate-limited",
+				message: "HTTP 403: rate limit exceeded",
+			});
 			expect(fetchReleases).toHaveBeenCalled();
 			expect(result.updates).toHaveLength(1);
 			const [found] = result.updates;
@@ -590,7 +593,7 @@ describe("checkForUpdates", () => {
 			expect(result.checkedOn).toBe("registry");
 			expect(result.updates.map((u) => u.extension.id.name)).toEqual(["fontawesome"]);
 			expect(result.repositoryFailures).toEqual([
-				{ repository: "unknown/extension", message: "HTTP 403: rate limit exceeded" },
+				{ repository: "unknown/extension", message: "HTTP 403: rate limit exceeded", projectDirs: [tempDir] },
 			]);
 			expect(fetchRegistry).toHaveBeenCalledTimes(1);
 		});
@@ -756,6 +759,23 @@ describe("checkForUpdates", () => {
 			expect(result.fallbackReason).toBeUndefined();
 		});
 
+		it("names every project of a failed repository", async () => {
+			const other = fs.mkdtempSync(path.join(os.tmpdir(), "qw-update-other-"));
+			try {
+				setupExtension("gone", "away", "1.0.0", "gone/away@v1.0.0");
+				setupExtension("gone", "away", "1.0.0", "gone/away@v1.0.0", undefined, other);
+				vi.mocked(fetchReleases).mockRejectedValue(new RepositoryNotFoundError("Repository not found: gone/away"));
+
+				const result = await checkForUpdates({ projectDirs: [tempDir, other] });
+
+				expect(result.repositoryFailures).toEqual([
+					{ repository: "gone/away", message: "Repository not found: gone/away", projectDirs: [tempDir, other] },
+				]);
+			} finally {
+				fs.rmSync(other, { recursive: true, force: true });
+			}
+		});
+
 		it("does not fall back to the registry for a repository failure", async () => {
 			setupExtension("gone", "away", "1.0.0", "gone/away@v1.0.0");
 			vi.mocked(fetchReleases).mockRejectedValue(new RepositoryNotFoundError("Repository not found: gone/away"));
@@ -765,7 +785,7 @@ describe("checkForUpdates", () => {
 			expect(fetchRegistry).not.toHaveBeenCalled();
 			expect(result.checkedOn).toBe("github");
 			expect(result.repositoryFailures).toEqual([
-				{ repository: "gone/away", message: "Repository not found: gone/away" },
+				{ repository: "gone/away", message: "Repository not found: gone/away", projectDirs: [tempDir] },
 			]);
 		});
 	});
@@ -1781,7 +1801,11 @@ describe("checkForUpdates", () => {
 
 			expect(result.checkFailure).toBeUndefined();
 			expect(result.repositoryFailures).toEqual([
-				{ repository: "quarto-ext/fontawesome", message: "Repository not found: quarto-ext/fontawesome" },
+				{
+					repository: "quarto-ext/fontawesome",
+					message: "Repository not found: quarto-ext/fontawesome",
+					projectDirs: [tempDir],
+				},
 			]);
 		});
 
@@ -1907,6 +1931,7 @@ describe("checkForUpdates", () => {
 				{
 					repository: "quarto-ext/fontawesome",
 					message: 'Branch "dev" or its repository not found: quarto-ext/fontawesome',
+					projectDirs: [tempDir],
 				},
 			]);
 			expect(result.updates.map((u) => u.extension.id.name)).toEqual(["lightbox"]);
@@ -2338,7 +2363,11 @@ describe("checkForUpdates", () => {
 
 			expect(result.checkFailure).toBeUndefined();
 			expect(result.repositoryFailures).toEqual([
-				{ repository: "quarto-ext/fontawesome", message: "Access denied to quarto-ext/fontawesome." },
+				{
+					repository: "quarto-ext/fontawesome",
+					message: "Access denied to quarto-ext/fontawesome.",
+					projectDirs: [tempDir],
+				},
 			]);
 			expect(result.updates.map((u) => u.extension.id.name)).toEqual(["lightbox"]);
 		});
@@ -2397,7 +2426,7 @@ describe("checkForUpdates", () => {
 
 			expect(result.checkFailure).toBeUndefined();
 			expect(result.repositoryFailures).toEqual([
-				{ repository: "gone/away", message: "Repository not found: gone/away" },
+				{ repository: "gone/away", message: "Repository not found: gone/away", projectDirs: roots },
 			]);
 			expect(result.updates.map((u) => u.extension.id.name)).toEqual(["fontawesome"]);
 		});

@@ -8,7 +8,7 @@ suite("Update Failures Test Suite", () => {
 
 	test("names repositories and extensions together", () => {
 		const text = uncheckedText({
-			repositoryFailures: [{ repository: "acme/one", message: "not found" }],
+			repositoryFailures: [{ repository: "acme/one", message: "not found", projectDirs: ["/p"] }],
 			extensionFailures: [
 				{ extension: "acme/two", projectDir: "/p", message: "unreadable" },
 				{ extension: "demo", projectDir: "/p", message: "ambiguous" },
@@ -40,6 +40,7 @@ suite("Update Failures Test Suite", () => {
 			repositoryFailureLine({
 				repository: "quarto-ext/fontawesome",
 				message: "Access denied to quarto-ext/fontawesome.",
+				projectDirs: ["/p"],
 			}),
 			"Failed to check updates for quarto-ext/fontawesome: Access denied to quarto-ext/fontawesome.",
 		);
