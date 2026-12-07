@@ -262,8 +262,8 @@ function projectLines(run: ProjectRun, dryRun: boolean, verbose: boolean): strin
 	return lines;
 }
 
-/** Whether a check failure stopped the check of a project: a failure that names no project stopped them all. */
-function stoppedHere(failure: UpdateCheckFailure | undefined, dir: string): boolean {
+/** Whether a failure of the shared check concerns a project: a failure that names no project concerns them all. */
+function concerns(failure: UpdateCheckFailure | undefined, dir: string): boolean {
 	return failure !== undefined && (failure.projectDirs === undefined || failure.projectDirs.includes(dir));
 }
 
@@ -434,11 +434,12 @@ export function createUpdateCommand(overrides: Partial<UpdateDeps> = {}): Comman
 				continue;
 			}
 			const check: UpdateCheckResult = {
-				...sharedCheck,
 				updates: sharedCheck.updates.filter((update) => update.projectDir === dir),
 				repositoryFailures: sharedCheck.repositoryFailures.filter((failure) => failure.projectDirs.includes(dir)),
 				extensionFailures: sharedCheck.extensionFailures.filter((failure) => failure.projectDir === dir),
-				checkFailure: stoppedHere(sharedCheck.checkFailure, dir) ? sharedCheck.checkFailure : undefined,
+				checkedOn: concerns(sharedCheck.fallbackReason, dir) ? "registry" : "github",
+				checkFailure: concerns(sharedCheck.checkFailure, dir) ? sharedCheck.checkFailure : undefined,
+				fallbackReason: concerns(sharedCheck.fallbackReason, dir) ? sharedCheck.fallbackReason : undefined,
 			};
 			const policy = applyUpdatePolicy(check.updates, config.update);
 			runs.push({

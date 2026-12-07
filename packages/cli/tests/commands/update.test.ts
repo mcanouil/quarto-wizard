@@ -427,6 +427,23 @@ describe("update: exit codes", () => {
 		expect(fake.stdout()).toContain("b: the update check failed (network): HTTP 500");
 	});
 
+	it("only the projects that fell back report the registry", async () => {
+		const a = path.join(root, "a");
+		const b = path.join(root, "b");
+		writeExtension(a, "acme/one", "1.0.0", "acme/quarto-one@v1.0.0");
+		writeExtension(b, "acme/two", "1.0.0", "acme/quarto-two@v1.0.0");
+		const check = fakeCheck(
+			{},
+			{ checkedOn: "registry", fallbackReason: { kind: "rate-limited", message: "limit", projectDirs: [b] } },
+		);
+		const fake = pipe(root);
+		expect(await run(["update", "-r", "--dry-run", "--json"], fake.io, command({ checkForUpdates: check }))).toBe(0);
+		const projects = json(fake.stdout()).projects;
+		expect(projects.map((project: { checkedOn: string }) => project.checkedOn)).toEqual(["github", "registry"]);
+		expect(projects[0].fallbackReason).toBeNull();
+		expect(projects[1].fallbackReason).toMatchObject({ kind: "rate-limited", message: "limit" });
+	});
+
 	it("a check failure applies to every project of the run", async () => {
 		const a = path.join(root, "a");
 		const b = path.join(root, "b");

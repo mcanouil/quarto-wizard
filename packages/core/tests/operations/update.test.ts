@@ -214,6 +214,7 @@ describe("checkForUpdates", () => {
 			expect(result.fallbackReason).toEqual({
 				kind: "rate-limited",
 				message: "HTTP 403: rate limit exceeded",
+				projectDirs: [tempDir],
 			});
 			expect(fetchReleases).toHaveBeenCalled();
 			expect(result.updates).toHaveLength(1);
@@ -1003,6 +1004,30 @@ describe("checkForUpdates", () => {
 				expect(result.checkFailure?.kind).toBe("network");
 				expect(result.checkFailure?.projectDirs).toEqual([tempDir]);
 				expect(result.updates.map((u) => u.projectDir)).toEqual([other]);
+			} finally {
+				fs.rmSync(other, { recursive: true, force: true });
+			}
+		});
+
+		it("names the projects that fell back to the registry", async () => {
+			const other = fs.mkdtempSync(path.join(os.tmpdir(), "qw-update-other-"));
+			try {
+				setupExtension("acme", "down", "1.0.0", "acme/down@v1.0.0");
+				setupExtension("acme", "up", "1.0.0", "acme/up@v1.0.0", undefined, other);
+				vi.mocked(fetchReleases).mockImplementation(async (_owner, repo) => {
+					if (repo === "down") {
+						throw new NetworkError("HTTP 500", { statusCode: 500 });
+					}
+					return [release("v2.0.0")];
+				});
+				vi.mocked(fetchRegistry).mockResolvedValue({
+					"acme/down": registryEntry("acme/down", { latestVersion: "2.0.0", latestTag: "v2.0.0" }),
+				} as never);
+
+				const result = await checkForUpdates({ projectDirs: [tempDir, other], auth: TOKEN });
+
+				expect(result.checkedOn).toBe("registry");
+				expect(result.fallbackReason?.projectDirs).toEqual([tempDir]);
 			} finally {
 				fs.rmSync(other, { recursive: true, force: true });
 			}

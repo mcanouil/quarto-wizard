@@ -127,8 +127,10 @@ export interface UpdateCheckFailure {
 	/** When the rate limit resets, set only on a `"rate-limited"` failure that GitHub gave a reset time for. */
 	resetAt?: Date;
 	/**
-	 * Projects whose check the failure stopped, in the order of `UpdateCheckOptions.projectDirs`.
-	 * Set only on `UpdateCheckResult.checkFailure`; the other projects were checked in full.
+	 * Projects that the failure concerns, in the order of `UpdateCheckOptions.projectDirs`.
+	 * On `UpdateCheckResult.checkFailure`, the projects whose check it stopped.
+	 * On `UpdateCheckResult.fallbackReason`, the projects that fell back to the registry.
+	 * The other projects were checked on GitHub in full.
 	 */
 	projectDirs?: string[];
 }
@@ -360,7 +362,14 @@ export async function checkForUpdates(options: UpdateCheckOptions): Promise<Upda
 	};
 	const firstRefusal = outcomes.find((outcome) => outcome.refusal)?.refusal;
 	if (result.checkedOn === "registry") {
-		result.fallbackReason = outcomes.find((outcome) => outcome.fellBack)?.refusal?.failure;
+		const fallbackFailure = outcomes.find((outcome) => outcome.fellBack)?.refusal?.failure;
+		const fellBackDirs = new Set(
+			outcomes.flatMap(({ refusal, fellBack }) => (refusal && fellBack ? [refusal.candidate.projectDir] : [])),
+		);
+		result.fallbackReason = fallbackFailure && {
+			...fallbackFailure,
+			projectDirs: projectDirs.filter((dir) => fellBackDirs.has(dir)),
+		};
 		for (const { refusal, fellBack } of outcomes) {
 			if (refusal && !fellBack) {
 				addRepositoryFailure(refusal.candidate, refusal.failure.message);
