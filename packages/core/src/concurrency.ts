@@ -7,7 +7,7 @@
  */
 export function createLimiter(limit: number): <T>(task: () => Promise<T>) => Promise<T> {
 	let active = 0;
-	const waiting: Array<() => void> = [];
+	const waiting: (() => void)[] = [];
 
 	const release = (): void => {
 		const next = waiting.shift();
