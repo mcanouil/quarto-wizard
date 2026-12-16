@@ -1142,13 +1142,13 @@ end
 --- A quote opens only where a scalar starts: at the start of the text, after
 --- `: ` or `- `, after `[`, `{` or `,` inside a flow collection, or after
 --- the `:` that follows a quoted key inside a flow collection, as in
---- `{"k":"v"}` or `{"k" :"v"}`. So the apostrophe of a plain `it's` is a plain character,
---- as YAML 1.2 says.
+--- `{"k":"v"}` or `{"k" :"v"}`. So the apostrophe of a plain `it's` is a
+--- plain character, as YAML 1.2 says.
 --- Inside single quotes `''` is an escaped quote; inside double quotes `\`
 --- escapes the next character.
 --- @param text string Text to walk
 --- @param state table State carried in, as from `_new_scan_state`
---- @param visit function|nil Called as `visit(index, char, depth, spaced, adjacent)` on each character outside quotes, where `spaced` tells whether whitespace or the end of the text follows, and `adjacent` whether only whitespace separates the character from the closing quote of a scalar; a true result stops the walk at that character
+--- @param visit function|nil Called as `visit(index, char, depth, spaced, separator)` on each character outside quotes, where `spaced` tells whether whitespace or the end of the text follows, and `separator` whether the character is a `:` that ends a mapping key; a true result stops the walk at that character
 --- @return table state State after the walk
 --- @return number|nil stop Index where `visit` stopped the walk
 local function _scan(text, state, visit)
@@ -1172,11 +1172,12 @@ local function _scan(text, state, visit)
     else
       local following = text:sub(index + 1, index + 1)
       local spaced = following == '' or following:match('%s') ~= nil
-      local adjacent = after_quote
-      if not char:match('%s') then
+      local blank = char:match('%s') ~= nil
+      local separator = char == ':' and (spaced or (depth > 0 and after_quote))
+      if not blank then
         after_quote = false
       end
-      if visit and visit(index, char, depth, spaced, adjacent) then
+      if visit and visit(index, char, depth, spaced, separator) then
         stop = index
         break
       end
@@ -1191,9 +1192,9 @@ local function _scan(text, state, visit)
         start = false
       elseif char == ',' and depth > 0 then
         start = true
-      elseif char == ':' and (spaced or (depth > 0 and adjacent)) then
+      elseif separator then
         start = true
-      elseif not char:match('%s') then
+      elseif not blank then
         start = start and char == '-' and spaced
       end
     end
@@ -1399,16 +1400,18 @@ end
 
 --- Split a flow mapping item into its key and its value text.
 --- The separator is the first `:` of the item that is followed by whitespace
---- or the end of the item, or that directly follows a quoted key, as in
---- `{"k":1}`. A colon inside a quoted key or a plain `k:1` does not split.
+--- or the end of the item, or that follows a quoted key, as in `{"k":1}` or
+--- `{"k" :1}`. A colon inside a quoted key or a plain `k:1` does not split.
 --- An item with no separator is a key with a null value.
 --- @param item string Raw item text
 --- @return string key Trimmed key text
 --- @return string rest Value text, empty for a null value
+local function _is_item_separator(_, _, depth, _, separator)
+  return separator and depth == 1
+end
+
 local function _split_flow_item(item)
-  local _, stop = _scan(item, _new_scan_state(1), function(_, char, depth, spaced, adjacent)
-    return char == ':' and depth == 1 and (spaced or adjacent)
-  end)
+  local _, stop = _scan(item, _new_scan_state(1), _is_item_separator)
   if stop then
     return _trim(item:sub(1, stop - 1)), item:sub(stop + 1)
   end
