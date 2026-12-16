@@ -1174,12 +1174,12 @@ local function _scan(text, state, visit)
       local spaced = following == '' or following:match('%s') ~= nil
       local blank = char:match('%s') ~= nil
       local separator = char == ':' and (spaced or (depth > 0 and after_quote))
-      if not blank then
-        after_quote = false
-      end
       if visit and visit(index, char, depth, spaced, separator) then
         stop = index
         break
+      end
+      if not blank then
+        after_quote = false
       end
       if start and (char == '"' or char == "'") then
         quote = char
@@ -1492,8 +1492,8 @@ end
 --- @return string|nil key
 --- @return string|nil rest
 local function _split_key(text, state)
-  local _, stop = _scan(text, state or _new_scan_state(), function(_, _, _, _, separator)
-    return separator
+  local _, stop = _scan(text, state or _new_scan_state(), function(_, char, _, spaced)
+    return char == ':' and spaced
   end)
   if stop then
     return text:sub(1, stop - 1), _trim(text:sub(stop + 2))
