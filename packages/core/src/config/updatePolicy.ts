@@ -6,6 +6,7 @@
  */
 
 import * as semver from "semver";
+import type { InstalledExtension } from "../filesystem/discovery.js";
 import type { UpdateInfo } from "../operations/update.js";
 import { formatExtensionId } from "../types/extension.js";
 import {
@@ -89,8 +90,15 @@ interface UpdateNames {
 	repositoryName: string | null;
 }
 
-function sourceLocator(update: UpdateInfo): GitHubLocator | null {
-	const { manifest } = update.extension;
+/**
+ * The GitHub repository an installed extension came from, in lower case.
+ * A `@version` suffix is dropped.
+ *
+ * @param extension - The installed extension.
+ * @returns The locator, or `null` when the extension has no source or its source is not GitHub or the registry.
+ */
+export function installedSourceLocator(extension: InstalledExtension): GitHubLocator | null {
+	const { manifest } = extension;
 	const sourceType = getEffectiveSourceType(manifest);
 	if (!manifest.source || (sourceType !== "github" && sourceType !== "registry")) {
 		return null;
@@ -99,7 +107,7 @@ function sourceLocator(update: UpdateInfo): GitHubLocator | null {
 }
 
 function updateNames(update: UpdateInfo): UpdateNames {
-	const locator = sourceLocator(update);
+	const locator = installedSourceLocator(update.extension);
 	return {
 		id: formatExtensionId(update.extension.id).toLowerCase(),
 		repository: locator && `${locator.owner}/${locator.repo}`,

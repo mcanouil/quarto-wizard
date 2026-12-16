@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
 	DEFAULT_UPDATE_POLICY,
 	applyUpdatePolicy,
+	installedSourceLocator,
 	shouldApplyUpdate,
 	type InstalledExtension,
 	type UpdateInfo,
@@ -162,5 +163,29 @@ describe("applyUpdatePolicy", () => {
 			{ update: excluded, reason: "excluded" },
 			{ update: other, reason: "not-included" },
 		]);
+	});
+});
+
+describe("installedSourceLocator", () => {
+	function installed(source?: string): InstalledExtension {
+		return {
+			id: { owner: "acme", name: "iconify" },
+			manifest: { title: "iconify", version: "1.0.0", source },
+		} as InstalledExtension;
+	}
+
+	it("lower-cases the repository and drops the version suffix", () => {
+		expect(installedSourceLocator(installed("Acme/Quarto-Iconify@v1.0.0"))).toMatchObject({
+			owner: "acme",
+			repo: "quarto-iconify",
+		});
+	});
+
+	it("returns null without a source", () => {
+		expect(installedSourceLocator(installed())).toBeNull();
+	});
+
+	it("returns null for a local path source", () => {
+		expect(installedSourceLocator(installed("/home/user/extensions/iconify"))).toBeNull();
 	});
 });

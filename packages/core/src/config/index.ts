@@ -15,4 +15,4 @@ export {
 	loadProjectConfig,
 } from "./projectConfig.js";
 
-export { type SkippedUpdate, shouldApplyUpdate, applyUpdatePolicy } from "./updatePolicy.js";
+export { type SkippedUpdate, shouldApplyUpdate, applyUpdatePolicy, installedSourceLocator } from "./updatePolicy.js";
