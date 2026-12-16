@@ -1,13 +1,11 @@
 import {
-	discoverProjectDirs,
-	type DiscoveredProject,
+	findEmbeddingParent,
 	findInstalledExtension,
 	findProjectRoot,
 	formatExtensionId,
 	pluralise,
 	remove,
 	toRelativePosixPath,
-	type ExtensionId,
 	type InstalledExtension,
 } from "@quarto-wizard/core";
 import { cancelled, CliError, errorMessage, InputNeededError, parseIdArgument } from "../errors";
@@ -24,16 +22,6 @@ interface FailedItem {
 	error: string;
 }
 
-/** The installed extension that embeds `id`, or null when no installed extension embeds it. */
-async function findEmbeddingParent(parents: DiscoveredProject[], id: ExtensionId): Promise<ExtensionId | null> {
-	for (const parent of parents) {
-		if (await findInstalledExtension(parent.directory, id)) {
-			return parent.embeddedIn!.id;
-		}
-	}
-	return null;
-}
-
 export const removeCommand: CommandHandler = async ({ io, cwd, args, options, output, decider, interactive }) => {
 	const inputs = (args[0] as string[])
 		.map((input) => input.trim())
@@ -42,7 +30,6 @@ export const removeCommand: CommandHandler = async ({ io, cwd, args, options, ou
 	const projectDir = findProjectRoot(cwd);
 	io.interrupt.arm();
 
-	let embeddingProjects: DiscoveredProject[] | undefined;
 	const failed: FailedItem[] = [];
 	const targets: InstalledExtension[] = [];
 	for (const { input, id } of inputs) {
@@ -54,14 +41,11 @@ export const removeCommand: CommandHandler = async ({ io, cwd, args, options, ou
 				}
 				continue;
 			}
-			embeddingProjects ??= discoverProjectDirs(projectDir, { maxDepth: 0 }).filter(
-				(project) => project.embeddedIn?.source,
-			);
-			const parent = await findEmbeddingParent(embeddingProjects, id);
+			const parent = await findEmbeddingParent(projectDir, id);
 			failed.push({
 				id: input,
 				error: parent
-					? `${input} is embedded in ${formatExtensionId(parent)}, so only removing or updating ${formatExtensionId(parent)} changes it.`
+					? `${input} is embedded in ${formatExtensionId(parent.id)}, so only removing or updating ${formatExtensionId(parent.id)} changes it.`
 					: `Extension not found: ${input}. Run "list" to see the installed extensions.`,
 			});
 		} catch (error) {
