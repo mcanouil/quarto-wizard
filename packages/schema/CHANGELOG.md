@@ -28,7 +28,7 @@ This is not the changelog of the `@quarto-wizard/schema` npm package, whose vers
 - fix: Open a quoted string only at the start of a YAML value, so `it's` and `say "hi"` read as Pandoc reads them.
   `a: [it's, b]` is no longer refused, a comment after `it's` is no longer kept in the value, and a quoted flow item that runs over two lines keeps its `#`. (#607)
 - fix: Read a flow mapping key as Pandoc reads it, so a quoted key such as `{"a: b": c}` keeps its colon and `{a:1}` is the key `a:1` rather than `a` set to `1`.
-  An item with no colon, such as `{a}`, is a key with no value instead of an error.
+  An item with no colon, such as `{a}`, is a key with no value instead of an error. (#608)
 
 ## 2.6.0
 
