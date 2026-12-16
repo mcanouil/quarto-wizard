@@ -1133,12 +1133,13 @@ end
 --- Build a scanner state with no open quote.
 --- @param depth number|nil Open flow brackets, 0 by default
 --- @param start boolean|nil Whether a scalar may start, true by default
---- @return table state {depth, quote, start}
+--- @return table state {depth, quote, start, after_quote}
 local function _new_scan_state(depth, start)
-  return { depth = depth or 0, quote = nil, start = start ~= false }
+  return { depth = depth or 0, quote = nil, start = start ~= false, after_quote = false }
 end
 
---- Walk text as YAML, carrying the flow depth and the open quote.
+--- Walk text as YAML, carrying the flow depth, the open quote, and whether
+--- only whitespace has followed the last closing quote.
 --- A quote opens only where a scalar starts: at the start of the text, after
 --- `: ` or `- `, after `[`, `{` or `,` inside a flow collection, or after
 --- the `:` that follows a quoted key inside a flow collection, as in
@@ -1152,9 +1153,8 @@ end
 --- @return table state State after the walk
 --- @return number|nil stop Index where `visit` stopped the walk
 local function _scan(text, state, visit)
-  local depth, quote, start = state.depth, state.quote, state.start
+  local depth, quote, start, after_quote = state.depth, state.quote, state.start, state.after_quote
   local stop = nil
-  local after_quote = false
   local index = 1
   while index <= #text do
     local char = text:sub(index, index)
@@ -1200,7 +1200,7 @@ local function _scan(text, state, visit)
     end
     index = index + 1
   end
-  return { depth = depth, quote = quote, start = start }, stop
+  return { depth = depth, quote = quote, start = start, after_quote = after_quote }, stop
 end
 
 --- Remove a trailing `#` comment, respecting quoted spans.
@@ -1398,6 +1398,11 @@ local function _unquote_key(key, line_number)
   return key, nil
 end
 
+--- Tell whether a flow mapping item ends its key at this character.
+local function _is_item_separator(_, _, depth, _, separator)
+  return separator and depth == 1
+end
+
 --- Split a flow mapping item into its key and its value text.
 --- The separator is the first `:` of the item that is followed by whitespace
 --- or the end of the item, or that follows a quoted key, as in `{"k":1}` or
@@ -1406,10 +1411,6 @@ end
 --- @param item string Raw item text
 --- @return string key Trimmed key text
 --- @return string rest Value text, empty for a null value
-local function _is_item_separator(_, _, depth, _, separator)
-  return separator and depth == 1
-end
-
 local function _split_flow_item(item)
   local _, stop = _scan(item, _new_scan_state(1), _is_item_separator)
   if stop then
