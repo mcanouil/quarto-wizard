@@ -11,6 +11,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { minimatch } from "minimatch";
+import { ExtensionError } from "../errors.js";
 import type { ExtensionId } from "../types/extension.js";
 import {
 	EXTENSIONS_DIR,
@@ -172,6 +173,24 @@ export function isEmbeddedInInstalledParent(extensionDir: string, memo = new Map
 		directory = path.dirname(directory);
 	}
 	return false;
+}
+
+/**
+ * Refuse a folder that is an installed extension with a source, or that is inside one.
+ *
+ * The next update of that extension replaces its whole folder, so files written there are lost.
+ * A folder in an extension without a source (developed locally) is allowed.
+ *
+ * @param directory - Folder that an operation would write into
+ * @throws ExtensionError with the code `INSIDE_INSTALLED_EXTENSION`
+ */
+export function assertNotInInstalledExtension(directory: string): void {
+	if (isEmbeddedInInstalledParent(path.join(directory, EXTENSIONS_DIR))) {
+		throw new ExtensionError(
+			`${directory} is inside an installed extension, and the next update of that extension replaces its files. Run the command in the project that holds the extension, or update the extension instead.`,
+			{ code: "INSIDE_INSTALLED_EXTENSION" },
+		);
+	}
 }
 
 /**

@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
-import { discoverProjectDirs, findEmbeddingParent } from "../src/filesystem/projects.js";
+import { assertNotInInstalledExtension, discoverProjectDirs, findEmbeddingParent } from "../src/filesystem/projects.js";
+import { ExtensionError } from "../src/errors.js";
 
 describe("projects.ts", () => {
 	let tempDir: string;
@@ -152,5 +153,84 @@ describe("projects.ts", () => {
 
 			expect(await findEmbeddingParent(tempDir, child)).toBeNull();
 		});
+	});
+});
+
+describe("assertNotInInstalledExtension", () => {
+	let tempDir: string;
+
+	beforeEach(() => {
+		tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "projects-guard-test-"));
+	});
+
+	afterEach(() => {
+		fs.rmSync(tempDir, { recursive: true, force: true });
+	});
+
+	/** Build `acme/parent` in `rootDir/_extensions`, with its source in the manifest, in an install record, or nowhere. */
+	function installedParent(rootDir: string, { source }: { source: "manifest" | "record" | "none" }): string {
+		const parentDir = path.join(rootDir, "_extensions", "acme", "parent");
+		fs.mkdirSync(parentDir, { recursive: true });
+		const manifestSource = source === "manifest" ? "source: acme/parent@v1.0.0\n" : "";
+		fs.writeFileSync(path.join(parentDir, "_extension.yml"), `title: Parent\nversion: 1.0.0\n${manifestSource}`);
+		if (source === "record") {
+			fs.writeFileSync(
+				path.join(parentDir, ".quarto-source.yml"),
+				"version: 1\nsource: acme/parent@v1.0.0\nkind: github\nref: v1.0.0\nfiles: {}\n",
+			);
+		}
+		return parentDir;
+	}
+
+	function thrownBy(directory: string): unknown {
+		try {
+			assertNotInInstalledExtension(directory);
+		} catch (error) {
+			return error;
+		}
+		return undefined;
+	}
+
+	it.each(["manifest", "record"] as const)("refuses the folder of an installed parent with a %s source", (source) => {
+		const parentDir = installedParent(tempDir, { source });
+
+		const error = thrownBy(parentDir);
+
+		expect(error).toBeInstanceOf(ExtensionError);
+		expect((error as ExtensionError).code).toBe("INSIDE_INSTALLED_EXTENSION");
+		expect((error as ExtensionError).message).toContain(parentDir);
+	});
+
+	it("refuses a folder deep below an installed parent", () => {
+		const parentDir = installedParent(tempDir, { source: "manifest" });
+
+		expect(thrownBy(path.join(parentDir, "examples", "demo"))).toBeInstanceOf(ExtensionError);
+	});
+
+	it("refuses a relative folder", () => {
+		const parentDir = installedParent(tempDir, { source: "manifest" });
+
+		expect(thrownBy(path.relative(process.cwd(), parentDir))).toBeInstanceOf(ExtensionError);
+	});
+
+	it("allows the folder of a parent without a source", () => {
+		const parentDir = installedParent(tempDir, { source: "none" });
+
+		expect(thrownBy(parentDir)).toBeUndefined();
+	});
+
+	it("allows a project that holds an installed parent", () => {
+		installedParent(tempDir, { source: "manifest" });
+
+		expect(thrownBy(tempDir)).toBeUndefined();
+	});
+
+	it("refuses a local extension inside an installed grandparent", () => {
+		const parentDir = installedParent(tempDir, { source: "manifest" });
+		const localDir = path.join(parentDir, "_extensions", "acme", "local");
+		fs.mkdirSync(localDir, { recursive: true });
+		fs.writeFileSync(path.join(localDir, "_extension.yml"), "title: Local\nversion: 1.0.0\n");
+
+		expect(thrownBy(localDir)).toBeInstanceOf(ExtensionError);
 	});
 });

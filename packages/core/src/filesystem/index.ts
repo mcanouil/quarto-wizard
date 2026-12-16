@@ -63,6 +63,7 @@ export {
 	type EmbeddingParent,
 	type DiscoveredProject,
 	type ProjectDiscoveryOptions,
+	assertNotInInstalledExtension,
 	discoverProjectDirs,
 	findEmbeddingParent,
 	findProjectRoot,
