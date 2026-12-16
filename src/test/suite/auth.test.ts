@@ -78,9 +78,13 @@ suite("Auth Utils Test Suite", () => {
 			return undefined as unknown as vscode.AuthenticationSession;
 		};
 
-		// Mock commands.executeCommand
+		// Mock commands.executeCommand. The tree view sets its context keys with
+		// `setContext` after an update check that can finish during a test, so
+		// those calls are not recorded.
 		(vscode.commands as { executeCommand: unknown }).executeCommand = async (command: string): Promise<void> => {
-			executedCommands.push(command);
+			if (command !== "setContext") {
+				executedCommands.push(command);
+			}
 		};
 
 		// Mock env.openExternal
