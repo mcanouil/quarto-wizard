@@ -1061,10 +1061,10 @@ suite("Inline Attribute Diagnostics", () => {
 		for (const [label, resolve] of resolvers) {
 			suite(label, () => {
 				test("a missing replacement takes the value", () => {
-					const replacement = findInlineReplacement(fields.old, { old: "abc" }, resolve);
-					assert.deepStrictEqual(replacement, { key: "new", descriptor: fields.new });
-					const codes = validateInlineValue("old", "abc", fields.old, replacement).map((finding) => finding.code);
-					assert.deepStrictEqual(codes, ["schema-deprecated", "schema-type-mismatch"]);
+					assert.deepStrictEqual(findInlineReplacement(fields.old, { old: "abc" }, resolve), {
+						key: "new",
+						descriptor: fields.new,
+					});
 				});
 
 				test("a replacement written under its name counts as present", () => {
@@ -1072,10 +1072,7 @@ suite("Inline Attribute Diagnostics", () => {
 				});
 
 				test("a replacement written as an alias counts as present", () => {
-					const replacement = findInlineReplacement(fields.old, { old: "abc", n: "3" }, resolve);
-					assert.strictEqual(replacement, undefined);
-					const codes = validateInlineValue("old", "abc", fields.old, replacement).map((finding) => finding.code);
-					assert.deepStrictEqual(codes, ["schema-deprecated"]);
+					assert.strictEqual(findInlineReplacement(fields.old, { old: "abc", n: "3" }, resolve), undefined);
 				});
 
 				test("an undeclared replacement gives none", () => {
@@ -1295,10 +1292,22 @@ suite("Inline Attribute Diagnostics", () => {
 				(await runAll(written)).filter((code) => code === "schema-required-missing");
 			const write = (...pairs: string[]) => pairs.join(separator);
 			const assign = (name: string) => (surface === "a cell" ? `${name}: 1` : `${name}="1"`);
+			const assignAbc = (name: string) => (surface === "a cell" ? `${name}: abc` : `${name}="abc"`);
+
+			test(`${surface} checks a deprecated value against a missing replacement`, async () => {
+				const found = await runAll(assignAbc("old"));
+				assert.ok(found.includes("schema-deprecated"), String(found));
+				assert.ok(found.includes("schema-type-mismatch"), String(found));
+			});
+
+			test(`${surface} leaves a deprecated value alone when an alias writes the replacement`, async () => {
+				const found = await runAll(write(assignAbc("old"), assign("w")));
+				assert.ok(found.includes("schema-deprecated"), String(found));
+				assert.ok(!found.includes("schema-type-mismatch"), String(found));
+			});
 
 			test(`${surface} validates the underscore spelling against the declared option`, async () => {
-				const assignAbc = surface === "a cell" ? "fig_width: abc" : 'fig_width="abc"';
-				assert.deepStrictEqual(await runAll(assignAbc), ["schema-type-mismatch"]);
+				assert.deepStrictEqual(await runAll(assignAbc("fig_width")), ["schema-type-mismatch"]);
 			});
 
 			test(`${surface} counts the underscore spelling of a required option`, async () => {
