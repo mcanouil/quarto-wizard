@@ -263,31 +263,31 @@ describe("use with targetSubdir", () => {
 		expect(fs.existsSync(path.join(projectDir, "_extensions", "owner"))).toBe(false);
 	});
 
-	it.each([
-		["single-phase", {}],
-		[
-			"two-phase",
-			{
-				selectFilesFirst: true,
-				selectFiles: async (files: string[]) => ({ selectedFiles: files, overwriteExisting: true }),
-			},
-		],
-	] as const)(
-		"should decide on a targetSubdir in the extension it installs before writing anything (%s)",
-		async (_, extra) => {
-			createTemplateSource();
+	it("should refuse a targetSubdir in the extension it installs, before installing (two-phase)", async () => {
+		createTemplateSource();
 
-			const result = await use(
+		await expect(
+			use(
 				{ type: "local", path: sourceDir },
-				{ projectDir, targetSubdir: "_extensions/owner/my-ext/examples", ...extra },
-			);
+				{
+					projectDir,
+					targetSubdir: "_extensions/owner/my-ext/examples",
+					selectFilesFirst: true,
+					selectFiles: async (files) => ({ selectedFiles: files, overwriteExisting: true }),
+				},
+			),
+		).rejects.toMatchObject({ code: "INSIDE_INSTALLED_EXTENSION" });
+		expect(fs.existsSync(path.join(projectDir, "_extensions"))).toBe(false);
+	});
 
-			expect(result.install.success).toBe(true);
-			expect(fs.existsSync(path.join(projectDir, "_extensions", "owner", "my-ext", "examples", "template.qmd"))).toBe(
-				true,
-			);
-		},
-	);
+	it("should refuse a targetSubdir in the extension it installs, before copying (single-phase)", async () => {
+		createTemplateSource();
+
+		await expect(
+			use({ type: "local", path: sourceDir }, { projectDir, targetSubdir: "_extensions/owner/my-ext/examples" }),
+		).rejects.toMatchObject({ code: "INSIDE_INSTALLED_EXTENSION" });
+		expect(fs.existsSync(path.join(projectDir, "_extensions", "owner", "my-ext", "examples"))).toBe(false);
+	});
 
 	it("should copy into a targetSubdir in a local extension", async () => {
 		createTemplateSource();

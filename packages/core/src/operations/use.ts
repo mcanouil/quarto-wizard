@@ -13,6 +13,7 @@ import { glob } from "glob";
 import { minimatch } from "minimatch";
 import { OPERATING_SYSTEM_FILES } from "../constants.js";
 import type { AuthConfig } from "../types/auth.js";
+import { formatExtensionId, type ExtensionId } from "../types/extension.js";
 import type { InstallTrack, SourceType } from "../types/manifest.js";
 import { ExtensionError, throwIfCancelled } from "../errors.js";
 import { isInside, pathExists } from "../filesystem/walk.js";
@@ -342,6 +343,24 @@ function resolveSubdir(projectDir: string, targetSubdir: string): string {
 }
 
 /**
+ * Refuse a target folder inside an extension that this command installs.
+ *
+ * `resolveTargetDir` runs before the install, when these extensions are not there yet.
+ *
+ * @throws ExtensionError with the code `INSIDE_INSTALLED_EXTENSION`
+ */
+function assertTargetOutsideInstalls(targetDir: string, projectDir: string, ids: ExtensionId[]): void {
+	for (const id of ids) {
+		if (isInside(getExtensionInstallPath(projectDir, id), targetDir)) {
+			throw new ExtensionError(
+				`${targetDir} is inside ${formatExtensionId(id)}, which this command installs, and the next update of that extension replaces its files. Choose a folder outside that extension.`,
+				{ code: "INSIDE_INSTALLED_EXTENSION" },
+			);
+		}
+	}
+}
+
+/**
  * Two-phase use: show file selection before installing.
  *
  * New flow:
@@ -535,6 +554,14 @@ async function twoPhaseUse(source: InstallSource, options: UseOptions): Promise<
 				const exists = existingExtensions.some((e) => `${e.id.owner}/${e.id.name}` === extId);
 				return !exists || confirmedIds.has(extId);
 			});
+		}
+
+		if (selectionResult.selectedFiles.length > 0) {
+			assertTargetOutsideInstalls(
+				effectiveTargetDir,
+				projectDir,
+				extensionsToInstall.map((ext) => ext.id),
+			);
 		}
 
 		// STEP 5: Install selected extensions and copy files
@@ -751,6 +778,15 @@ export async function use(source: string | InstallSource, options: UseOptions): 
 		}
 
 		// In dry-run mode, return what would happen without copying
+		if (filesToCopy.length > 0) {
+			const installed = [installResult, ...(installResult.additionalInstalls ?? [])];
+			assertTargetOutsideInstalls(
+				targetDir,
+				projectDir,
+				installed.map((result) => result.extension.id),
+			);
+		}
+
 		if (dryRun) {
 			// Find which files would conflict in the target directory
 			const wouldConflict: string[] = [];
