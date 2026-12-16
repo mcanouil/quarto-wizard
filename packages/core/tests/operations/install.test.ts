@@ -1036,8 +1036,9 @@ describe("install record", () => {
 		const dir = path.join(projectDir, "_extensions", "demo");
 		expect(fs.existsSync(path.join(dir, ".DS_Store"))).toBe(false);
 		expect(fs.existsSync(path.join(dir, "assets", "Thumbs.db"))).toBe(false);
-		expect(result.filesCreated.map((file) => path.basename(file))).not.toContain(".DS_Store");
-		expect(result.filesCreated.map((file) => path.basename(file))).not.toContain("Thumbs.db");
+		const names = result.filesCreated.map((file) => path.basename(file));
+		expect(names).not.toContain(".DS_Store");
+		expect(names).not.toContain("Thumbs.db");
 	});
 
 	it("does not list operating system files in a dry run", async () => {
@@ -1046,8 +1047,9 @@ describe("install record", () => {
 
 		const result = await install(parseInstallSource(source), { projectDir, dryRun: true });
 
-		expect(result.wouldCreate?.map((file) => path.basename(file))).toContain("demo.lua");
-		expect(result.wouldCreate?.map((file) => path.basename(file))).not.toContain(".DS_Store");
+		const names = result.wouldCreate?.map((file) => path.basename(file));
+		expect(names).toContain("demo.lua");
+		expect(names).not.toContain(".DS_Store");
 	});
 
 	it("creates _extensions/.gitattributes on install", async () => {

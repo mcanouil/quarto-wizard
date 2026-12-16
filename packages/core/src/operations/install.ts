@@ -35,6 +35,7 @@ import type { LocalEdit } from "../types/localEdit.js";
 import {
 	NO_SOURCE_RECORD,
 	getExtensionInstallPath,
+	getExtensionsDir,
 	toInstalledExtension,
 	type InstalledExtension,
 } from "../filesystem/discovery.js";
@@ -1078,11 +1079,9 @@ const GITATTRIBUTES_CONTENT = [
  * `-text` stops git from converting line endings, for example under `core.autocrlf`, so the hashes of the
  * install records stay true. An existing file belongs to the user and is not changed.
  *
- * @param targetDir - Folder of the installed extension
- * @param extensionId - Extension, whose owner adds one folder level below `_extensions`
+ * @param extensionsDir - The `_extensions` folder of the project
  */
-function ensureGitattributes(targetDir: string, extensionId: ExtensionId): void {
-	const extensionsDir = extensionId.owner ? path.dirname(path.dirname(targetDir)) : path.dirname(targetDir);
+function ensureGitattributes(extensionsDir: string): void {
 	try {
 		fs.writeFileSync(path.join(extensionsDir, ".gitattributes"), GITATTRIBUTES_CONTENT, { flag: "wx" });
 	} catch (error) {
@@ -1179,6 +1178,8 @@ export interface ExtensionInstallPlan {
 	manifestResult: ManifestReadResult;
 	/** Folder the extension is installed to. */
 	targetDir: string;
+	/** The `_extensions` folder of the project. */
+	extensionsDir: string;
 	/** Whether a copy is installed in `targetDir`. */
 	alreadyExists: boolean;
 	/** What the install does to the installed copy. */
@@ -1224,7 +1225,14 @@ export async function planExtensionInstall(
 		force,
 		replaceSameVersion,
 	);
-	return { extension, manifestResult, targetDir, alreadyExists, replacement };
+	return {
+		extension,
+		manifestResult,
+		targetDir,
+		extensionsDir: getExtensionsDir(projectDir),
+		alreadyExists,
+		replacement,
+	};
 }
 
 /**
@@ -1363,7 +1371,7 @@ export async function installPlannedExtension(
 	onProgress?.({ phase: "installing", message: `Installing ${formatExtensionId(extensionId)}...` });
 
 	const { filesCreated, record } = await writeExtensionToDisk(extension.path, targetDir, recordData, previousKeys);
-	ensureGitattributes(targetDir, extensionId);
+	ensureGitattributes(plan.extensionsDir);
 	const installed = toInstalledExtension(
 		extensionId,
 		manifestResult.manifest,

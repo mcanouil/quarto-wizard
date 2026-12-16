@@ -92,6 +92,15 @@ describe("sourceRecord.ts", () => {
 
 	describe("track", () => {
 		const FULL_COMMIT = "3f9c2e1a4b5d6c7e8f90123456789abcdef01234";
+		const TOP_LEVEL_TRACK_RECORD = [
+			"version: 1",
+			"source: acme/demo",
+			"kind: github",
+			"track: branch",
+			`commit: ${FULL_COMMIT}`,
+			"files: {}",
+			"",
+		].join("\n");
 
 		it("writes track and commit in the quarto-wizard block", () => {
 			writeFile("_extension.yml", "title: Demo\n");
@@ -174,18 +183,7 @@ describe("sourceRecord.ts", () => {
 
 		it("ignores top-level track and commit", () => {
 			writeFile("_extension.yml", "title: Demo\n");
-			writeFile(
-				SOURCE_RECORD_FILENAME,
-				[
-					"version: 1",
-					"source: acme/demo",
-					"kind: github",
-					"track: branch",
-					`commit: ${FULL_COMMIT}`,
-					"files: {}",
-					"",
-				].join("\n"),
-			);
+			writeFile(SOURCE_RECORD_FILENAME, TOP_LEVEL_TRACK_RECORD);
 
 			const result = readSourceRecord(tempDir);
 
@@ -199,18 +197,7 @@ describe("sourceRecord.ts", () => {
 
 		it("keeps top-level track and commit as q2 keys", () => {
 			writeFile("_extension.yml", "title: Demo\n");
-			writeFile(
-				SOURCE_RECORD_FILENAME,
-				[
-					"version: 1",
-					"source: acme/demo",
-					"kind: github",
-					"track: branch",
-					`commit: ${FULL_COMMIT}`,
-					"files: {}",
-					"",
-				].join("\n"),
-			);
+			writeFile(SOURCE_RECORD_FILENAME, TOP_LEVEL_TRACK_RECORD);
 
 			writeSourceRecord(tempDir, { source: "acme/demo", kind: "github", track: "tag" }, readSourceRecordKeys(tempDir));
 			const content = fs.readFileSync(path.join(tempDir, SOURCE_RECORD_FILENAME), "utf-8");
