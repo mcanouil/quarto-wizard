@@ -2301,6 +2301,12 @@ test('a quote at the start of a plain continuation line is plain', function()
   assert_like_pandoc("a: x\n  'y # z'\n", "x 'y")
 end)
 
+test('a key after a quote on a plain continuation line ends the scalar', function()
+  yaml_error("a: x\n  'y: z'\n")
+  local ok = pcall(pandoc.read, "---\na: x\n  'y: z'\n---\n", 'markdown')
+  assert_false(ok, 'Pandoc refuses the same text')
+end)
+
 test('a quoted flow item that runs across lines keeps its #', function()
   assert_like_pandoc("a: ['p # q',\n  r]\n", { 'p # q', 'r' })
   assert_like_pandoc('a: ["p\n  # q", r]\n', { 'p # q', 'r' })

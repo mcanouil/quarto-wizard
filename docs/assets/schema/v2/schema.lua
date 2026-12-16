@@ -1458,10 +1458,11 @@ end
 --- The separator is the first unquoted colon followed by a space or the end
 --- of the line, so a URL value such as `https://...` is not split.
 --- @param text string Line content
+--- @param state table|nil State at the start of the text
 --- @return string|nil key
 --- @return string|nil rest
-local function _split_key(text)
-  local _, stop = _scan(text, _new_scan_state(), function(_, char, _, spaced)
+local function _split_key(text, state)
+  local _, stop = _scan(text, state or _new_scan_state(), function(_, char, _, spaced)
     return char == ':' and spaced
   end)
   if stop then
@@ -1576,12 +1577,12 @@ local function _gather_plain(lines, start, parent_indent, text)
     elseif line.comment or line.tab or line.indent <= parent_indent then
       break
     else
-      local as_line = _content(line)
-      if as_line == '-' or as_line:sub(1, 2) == '- ' or _split_key(as_line) ~= nil then
+      local content = _content(line, _new_scan_state(0, false))
+      if content == '-' or content:sub(1, 2) == '- ' or _split_key(content, _new_scan_state(0, false)) ~= nil then
         break
       end
       pieces[#pieces + 1] = breaks > 0 and string.rep('\n', breaks) or ' '
-      pieces[#pieces + 1] = _content(line, _new_scan_state(0, false))
+      pieces[#pieces + 1] = content
       breaks = 0
       next_index = index + 1
     end
