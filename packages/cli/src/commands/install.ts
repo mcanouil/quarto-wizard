@@ -1,5 +1,6 @@
 import * as path from "node:path";
 import {
+	assertNotInInstalledExtension,
 	createAuthConfig,
 	expandHomePath,
 	findProjectRoot,
@@ -150,6 +151,11 @@ export function createInstallCommand(overrides: Partial<InstallDeps> = {}): Comm
 		const wantedIds = flags.extension.map((value) => parseIdArgument(value, "--extension"));
 		const settings = loadSettings(io, cwd, output);
 		const projectDir = findProjectRoot(cwd);
+		try {
+			assertNotInInstalledExtension(projectDir);
+		} catch (error) {
+			throw toCliError(error);
+		}
 		io.interrupt.arm();
 
 		const failed: FailedItem[] = [];

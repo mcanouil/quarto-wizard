@@ -492,3 +492,39 @@ describe("Quarto check", () => {
 		expect(quarto).not.toHaveBeenCalled();
 	});
 });
+
+describe("install into an installed extension", () => {
+	/** An installed `acme/parent` with a source, which ships its own `_quarto.yml`, so the CLI finds it as the project. */
+	function installedParent(): string {
+		const parentDir = path.join(project, "_extensions", "acme", "parent");
+		fs.mkdirSync(parentDir, { recursive: true });
+		fs.writeFileSync(
+			path.join(parentDir, "_extension.yml"),
+			"title: Parent\nversion: 1.0.0\nsource: acme/parent@v1.0.0\n",
+		);
+		fs.writeFileSync(path.join(parentDir, "_quarto.yml"), "project:\n  type: default\n");
+		return parentDir;
+	}
+
+	it("refuses to install into an installed extension, once and before any prompt", async () => {
+		const parentDir = installedParent();
+		const demo = path.join(root, "sources", "demo");
+		const fake = fakeIO({ env: env(), cwd: parentDir, stdinIsTTY: true, stderrIsTTY: true });
+
+		expect(await run(["install", demo, demo], fake.io, command())).toBe(ExitCode.Error);
+		expect(confirm).not.toHaveBeenCalled();
+		expect(select).not.toHaveBeenCalled();
+		expect(fake.stderr().split("inside an installed extension")).toHaveLength(2);
+		expect(fs.existsSync(path.join(parentDir, "_extensions"))).toBe(false);
+	});
+
+	it("reports the refusal code in JSON output", async () => {
+		const parentDir = installedParent();
+		const fake = fakeIO({ env: env(), cwd: parentDir });
+
+		expect(await run(["install", path.join(root, "sources", "demo"), "--json"], fake.io, command())).toBe(
+			ExitCode.Error,
+		);
+		expect(fake.stderr()).toContain("INSIDE_INSTALLED_EXTENSION");
+	});
+});
