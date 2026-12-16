@@ -1130,11 +1130,12 @@ local function _yaml_error(line_number, message)
   return string.format('line %d: %s', line_number, message)
 end
 
---- The scanner state at the start of a line: no open bracket, no open quote,
---- and a scalar may start.
+--- Build a scanner state with no open quote.
+--- @param depth number|nil Open flow brackets, 0 by default
+--- @param start boolean|nil Whether a scalar may start, true by default
 --- @return table state {depth, quote, start}
-local function _new_scan_state()
-  return { depth = 0, quote = nil, start = true }
+local function _new_scan_state(depth, start)
+  return { depth = depth or 0, quote = nil, start = start ~= false }
 end
 
 --- Walk text as YAML, carrying the flow depth and the open quote.
@@ -1145,11 +1146,12 @@ end
 --- escapes the next character.
 --- @param text string Text to walk
 --- @param state table State carried in, as from `_new_scan_state`
---- @param visit function|nil Called as `visit(index, char, depth)` on each character outside quotes; a true result stops the walk at that character
+--- @param visit function|nil Called as `visit(index, char, depth, spaced)` on each character outside quotes, where `spaced` tells whether whitespace or the end of the text follows; a true result stops the walk at that character
 --- @return table state State after the walk
 --- @return number|nil stop Index where `visit` stopped the walk
 local function _scan(text, state, visit)
   local depth, quote, start = state.depth, state.quote, state.start
+  local stop = nil
   local index = 1
   while index <= #text do
     local char = text:sub(index, index)
@@ -1164,11 +1166,12 @@ local function _scan(text, state, visit)
         end
       end
     else
-      if visit and visit(index, char, depth) then
-        return { depth = depth, quote = quote, start = start }, index
-      end
       local following = text:sub(index + 1, index + 1)
       local spaced = following == '' or following:match('%s') ~= nil
+      if visit and visit(index, char, depth, spaced) then
+        stop = index
+        break
+      end
       if start and (char == '"' or char == "'") then
         quote = char
         start = false
@@ -1188,7 +1191,7 @@ local function _scan(text, state, visit)
     end
     index = index + 1
   end
-  return { depth = depth, quote = quote, start = start }, nil
+  return { depth = depth, quote = quote, start = start }, stop
 end
 
 --- Remove a trailing `#` comment, respecting quoted spans.
@@ -1355,7 +1358,7 @@ end
 local function _split_flow(body)
   local items = {}
   local start = 1
-  _scan(body, { depth = 1, quote = nil, start = true }, function(index, char, depth)
+  _scan(body, _new_scan_state(1), function(index, char, depth)
     if char == ',' and depth == 1 then
       items[#items + 1] = body:sub(start, index - 1)
       start = index + 1
@@ -1458,9 +1461,8 @@ end
 --- @return string|nil key
 --- @return string|nil rest
 local function _split_key(text)
-  local _, stop = _scan(text, _new_scan_state(), function(index, char)
-    local following = text:sub(index + 1, index + 1)
-    return char == ':' and (following == '' or following == ' ' or following == '\t')
+  local _, stop = _scan(text, _new_scan_state(), function(_, char, _, spaced)
+    return char == ':' and spaced
   end)
   if stop then
     return text:sub(1, stop - 1), _trim(text:sub(stop + 2))
@@ -1574,12 +1576,12 @@ local function _gather_plain(lines, start, parent_indent, text)
     elseif line.comment or line.tab or line.indent <= parent_indent then
       break
     else
-      local content = _content(line)
-      if content == '-' or content:sub(1, 2) == '- ' or _split_key(content) ~= nil then
+      local as_line = _content(line)
+      if as_line == '-' or as_line:sub(1, 2) == '- ' or _split_key(as_line) ~= nil then
         break
       end
       pieces[#pieces + 1] = breaks > 0 and string.rep('\n', breaks) or ' '
-      pieces[#pieces + 1] = _content(line, { depth = 0, quote = nil, start = false })
+      pieces[#pieces + 1] = _content(line, _new_scan_state(0, false))
       breaks = 0
       next_index = index + 1
     end
@@ -1963,6 +1965,7 @@ local function _parse_yaml_text(source)
 end
 
 M._parse_yaml_text = _parse_yaml_text
+M._convert_pandoc_value = _convert_pandoc_value
 
 --- Read and parse a YAML schema file.
 --- @param filename string Path to the schema file

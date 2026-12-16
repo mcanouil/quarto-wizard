@@ -2247,50 +2247,40 @@ test('an unescaped quote is refused in keys and flow collections too', function(
   assert_contains(yaml_error("a: {k: 'a'b'c'}\n"), "line 1: unescaped ' inside a single-quoted scalar")
 end)
 
---- Turn Pandoc metadata into plain Lua values: strings, booleans and tables.
-local function plain_meta(value)
-  local kind = pandoc.utils.type(value)
-  if kind == 'boolean' then
-    return value
+--- Compare two plain Lua values by content.
+local function deep_equal(left, right)
+  if type(left) ~= 'table' or type(right) ~= 'table' then
+    return left == right
   end
-  if kind == 'List' or kind == 'table' or kind == 'Meta' then
-    local out = {}
-    for key, item in pairs(value) do
-      out[key] = plain_meta(item)
+  for key, value in pairs(left) do
+    if not deep_equal(value, right[key]) then
+      return false
     end
-    return out
   end
-  return pandoc.utils.stringify(value)
+  for key in pairs(right) do
+    if left[key] == nil then
+      return false
+    end
+  end
+  return true
 end
 
 --- Parse YAML text with the schema parser and with Pandoc, and check that
---- both give the expected value for key `a`.
+--- both give the expected value for key `a`. The reader turns off `smart`,
+--- which would turn a straight quote into a typographic one.
 local function assert_like_pandoc(text, expected)
   local value, err = schema._parse_yaml_text(text)
   assert_eq(err, nil, 'the schema parser accepts ' .. text)
   local meta = pandoc.read('---\n' .. text .. '---\n', 'markdown-smart').meta
-  local from_pandoc = plain_meta(meta).a
-  if type(expected) == 'table' then
-    assert_eq(#value.a, #expected, 'item count of ' .. text)
-    assert_eq(#from_pandoc, #expected, 'Pandoc item count of ' .. text)
-    for index, item in ipairs(expected) do
-      assert_eq(value.a[index], item, 'item ' .. index .. ' of ' .. text)
-      assert_eq(from_pandoc[index], item, 'Pandoc item ' .. index .. ' of ' .. text)
-    end
-  else
-    assert_eq(value.a, expected, 'value of ' .. text)
-    assert_eq(from_pandoc, expected, 'Pandoc value of ' .. text)
-  end
+  local from_pandoc = schema._convert_pandoc_value(meta).a
+  assert_true(deep_equal(value.a, expected), 'value of ' .. text)
+  assert_true(deep_equal(from_pandoc, expected), 'Pandoc value of ' .. text)
 end
 
 test('an apostrophe inside a plain scalar does not open a quote', function()
   assert_like_pandoc("a: [it's, b]\n", { "it's", 'b' })
   assert_like_pandoc("a: it's # c\n", "it's")
-  local value, err = schema._parse_yaml_text("a: {k: it's}\n")
-  assert_eq(err, nil)
-  assert_eq(value.a.k, "it's")
-  local meta = pandoc.read("---\na: {k: it's}\n---\n", 'markdown-smart').meta
-  assert_eq(plain_meta(meta).a.k, "it's", 'Pandoc reads the same value')
+  assert_like_pandoc("a: {k: it's}\n", { k = "it's" })
 end)
 
 test('a double quote inside a plain scalar does not open a quote', function()
