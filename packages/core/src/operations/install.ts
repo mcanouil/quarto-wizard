@@ -247,7 +247,7 @@ export interface InstallResult {
 	/** Whether the extension already exists (only relevant in dry run mode). */
 	alreadyExists?: boolean;
 	/**
-	 * Additional extensions installed when multiple were selected (only set when using selectExtension callback).
+	 * Additional extensions installed when more than one was selected, by `selectExtension` or by `extensionIds`.
 	 * In a dry run, every selected extension after the first, whether or not its install would succeed.
 	 */
 	additionalInstalls?: InstallResult[];
