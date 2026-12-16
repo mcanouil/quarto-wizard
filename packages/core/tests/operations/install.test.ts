@@ -1027,6 +1027,29 @@ describe("install record", () => {
 		expect(result.extension.manifest.sourceType).toBe("local");
 	});
 
+	it("does not install operating system files", async () => {
+		const source = extensionSource(path.join(tempDir, "source"));
+		writeFiles(source, { "_extensions/demo/.DS_Store": "finder\n", "_extensions/demo/assets/Thumbs.db": "explorer\n" });
+
+		const result = await install(parseInstallSource(source), { projectDir });
+
+		const dir = path.join(projectDir, "_extensions", "demo");
+		expect(fs.existsSync(path.join(dir, ".DS_Store"))).toBe(false);
+		expect(fs.existsSync(path.join(dir, "assets", "Thumbs.db"))).toBe(false);
+		expect(result.filesCreated.map((file) => path.basename(file))).not.toContain(".DS_Store");
+		expect(result.filesCreated.map((file) => path.basename(file))).not.toContain("Thumbs.db");
+	});
+
+	it("does not list operating system files in a dry run", async () => {
+		const source = extensionSource(path.join(tempDir, "source"));
+		writeFiles(source, { "_extensions/demo/.DS_Store": "finder\n" });
+
+		const result = await install(parseInstallSource(source), { projectDir, dryRun: true });
+
+		expect(result.wouldCreate?.map((file) => path.basename(file))).toContain("demo.lua");
+		expect(result.wouldCreate?.map((file) => path.basename(file))).not.toContain(".DS_Store");
+	});
+
 	it("install records ref for a pinned source", async () => {
 		mockGitHubDownload({ tagName: "v1.2.0" });
 

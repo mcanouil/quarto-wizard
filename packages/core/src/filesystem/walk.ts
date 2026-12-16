@@ -94,9 +94,14 @@ export async function pathExists(filePath: string): Promise<boolean> {
  *
  * @param sourceDir - Source directory
  * @param targetDir - Target directory
+ * @param skipFile - Returns true for a file not to copy, given its path relative to `sourceDir`, `/`-separated
  * @returns Array of created file paths
  */
-export async function copyDirectory(sourceDir: string, targetDir: string): Promise<string[]> {
+export async function copyDirectory(
+	sourceDir: string,
+	targetDir: string,
+	skipFile?: (relativePath: string) => boolean,
+): Promise<string[]> {
 	await fs.promises.mkdir(targetDir, { recursive: true });
 
 	const filesCreated: string[] = [];
@@ -107,7 +112,7 @@ export async function copyDirectory(sourceDir: string, targetDir: string): Promi
 
 		if (entry.isDirectory) {
 			await fs.promises.mkdir(destPath, { recursive: true });
-		} else {
+		} else if (!skipFile?.(toRelativePosixPath(sourceDir, entry.path))) {
 			await fs.promises.copyFile(entry.path, destPath);
 			filesCreated.push(destPath);
 		}

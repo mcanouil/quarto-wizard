@@ -486,6 +486,16 @@ describe("sourceRecord.ts", () => {
 	});
 
 	describe("hashExtensionFiles", () => {
+		it("does not hash operating system files", () => {
+			writeFile("x.lua", "-- x\n");
+			writeFile(".DS_Store", "finder\n");
+			writeFile("a/.ds_store", "finder\n");
+			writeFile("b/THUMBS.DB", "explorer\n");
+			writeFile("Desktop.ini", "explorer\n");
+
+			expect(Object.keys(hashExtensionFiles(tempDir))).toEqual(["x.lua"]);
+		});
+
 		it("excludes only the top-level record from files", () => {
 			writeFile("_extension.yml", "title: Demo\n");
 			writeFile(SOURCE_RECORD_FILENAME, "version: 1\n");
@@ -586,17 +596,29 @@ describe("sourceRecord.ts", () => {
 			expect(getInstalledState(tempDir).kind).toBe("unmodified");
 		});
 
-		it("still reports a recorded operating system file that changed", () => {
+		it("ignores a recorded operating system file", () => {
 			writeFile("_extension.yml", "title: Demo\n");
+			writeSourceRecord(tempDir, { source: "acme/demo", kind: "github" });
+			const file = path.join(tempDir, SOURCE_RECORD_FILENAME);
+			const recorded = yaml.load(fs.readFileSync(file, "utf-8")) as Record<string, unknown>;
+			const files = recorded.files as Record<string, string>;
+			files[".DS_Store"] = "a".repeat(64);
+			files["sub/Thumbs.db"] = "b".repeat(64);
+			fs.writeFileSync(file, yaml.dump(recorded));
+
 			writeFile(".DS_Store", "finder\n");
+
+			expect(getInstalledState(tempDir).kind).toBe("unmodified");
+		});
+
+		it("ignores operating system files in any case", () => {
+			writeFile("_extension.yml", "title: Demo\n");
 			writeSourceRecord(tempDir, { source: "acme/demo", kind: "github" });
 
-			writeFile(".DS_Store", "finder again\n");
+			writeFile("a/.ds_store", "finder\n");
+			writeFile("DESKTOP.INI", "explorer\n");
 
-			expect(getInstalledState(tempDir)).toEqual({
-				kind: "modified",
-				edits: [{ path: ".DS_Store", change: "modified" }],
-			});
+			expect(getInstalledState(tempDir).kind).toBe("unmodified");
 		});
 
 		it("reports added files named like Object.prototype members", () => {

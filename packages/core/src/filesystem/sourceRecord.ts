@@ -89,9 +89,19 @@ export type InstalledState =
 /** What an install does to an extension, as Quarto 2 reports it. */
 export type InstallAction = "install" | "update" | "revert" | "no-change";
 
-/** Whether a file is one that the operating system writes, so that its appearance after the install is not a local change. */
-function isOperatingSystemFile(relativePath: string): boolean {
-	return OPERATING_SYSTEM_FILES.includes(relativePath.slice(relativePath.lastIndexOf("/") + 1));
+const OPERATING_SYSTEM_FILE_NAMES = OPERATING_SYSTEM_FILES.map((name) => name.toLowerCase());
+
+/**
+ * Check whether a file is one that the operating system writes, such as `.DS_Store`.
+ *
+ * The q2 specification leaves these files out of an install and out of its hashes.
+ * The name is compared ignoring ASCII case, in any folder.
+ *
+ * @param relativePath - Path of the file, `/`-separated
+ * @returns True when the last segment of the path is an operating system file name
+ */
+export function isOperatingSystemFile(relativePath: string): boolean {
+	return OPERATING_SYSTEM_FILE_NAMES.includes(relativePath.slice(relativePath.lastIndexOf("/") + 1).toLowerCase());
 }
 
 function compareCodePoints(a: string, b: string): number {
@@ -116,6 +126,9 @@ function hashDirectory(dir: string, relativeDir: string, depth: number, files: R
 			continue;
 		}
 		const stats = statFollowingLinks(fullPath);
+		if (stats.isFile() && isOperatingSystemFile(relativePath)) {
+			continue;
+		}
 		if (stats.isDirectory()) {
 			if (depth + 1 > MAX_DIRECTORY_DEPTH) {
 				throw new ExtensionError(
@@ -132,7 +145,7 @@ function hashDirectory(dir: string, relativeDir: string, depth: number, files: R
 /**
  * Hash every file in an extension folder, as Quarto 2 does.
  *
- * The walk follows symbolic links and skips the top-level install record.
+ * The walk follows symbolic links, and skips the top-level install record and the operating system files.
  * It stops with an error when it goes down more than 32 folders.
  *
  * The result has no prototype, so a file named `__proto__` or `constructor` is an ordinary key.
@@ -383,6 +396,9 @@ export function getInstalledState(dir: string, recordResult?: SourceRecordReadRe
 	const current = hashExtensionFiles(dir);
 	const edits: LocalEdit[] = [];
 	for (const [filePath, hash] of Object.entries(recorded)) {
+		if (isOperatingSystemFile(filePath)) {
+			continue;
+		}
 		if (!Object.hasOwn(current, filePath)) {
 			edits.push({ path: filePath, change: "missing" });
 		} else if (current[filePath] !== hash) {
@@ -390,7 +406,7 @@ export function getInstalledState(dir: string, recordResult?: SourceRecordReadRe
 		}
 	}
 	for (const filePath of Object.keys(current)) {
-		if (!Object.hasOwn(recorded, filePath) && !isOperatingSystemFile(filePath)) {
+		if (!Object.hasOwn(recorded, filePath)) {
 			edits.push({ path: filePath, change: "added" });
 		}
 	}

@@ -46,6 +46,7 @@ import {
 	getInstalledState,
 	readSourceRecord,
 	readSourceRecordKeys,
+	isOperatingSystemFile,
 	writeSourceRecord,
 	type SourceRecord,
 	type SourceRecordData,
@@ -1091,7 +1092,7 @@ async function writeExtensionToDisk(
 	const backupDir = `${stagingDir}.old`;
 	let movedAside = false;
 	try {
-		const staged = await copyDirectory(sourceDir, stagingDir);
+		const staged = await copyDirectory(sourceDir, stagingDir, isOperatingSystemFile);
 		const record = writeSourceRecord(stagingDir, recordData, previousKeys);
 		try {
 			await fs.promises.rename(targetDir, backupDir);
@@ -1132,7 +1133,9 @@ async function writeExtensionToDisk(
  */
 async function collectExtensionFiles(sourceDir: string): Promise<string[]> {
 	const absolutePaths = await collectFiles(sourceDir);
-	return absolutePaths.map((p) => path.relative(sourceDir, p));
+	return absolutePaths
+		.filter((p) => !isOperatingSystemFile(toRelativePosixPath(sourceDir, p)))
+		.map((p) => path.relative(sourceDir, p));
 }
 
 /**
