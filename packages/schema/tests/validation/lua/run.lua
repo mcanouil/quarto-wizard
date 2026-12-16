@@ -2239,12 +2239,83 @@ end)
 test('an unescaped quote is refused in keys and flow collections too', function()
   assert_contains(yaml_error('"a"b"c": 1\n'), 'line 1: unescaped " inside a double-quoted scalar')
   assert_contains(yaml_error('"a"b: 1\n'), 'line 1: text after the closing quote of a double-quoted scalar')
-  assert_contains(yaml_error('"a"b": 1\n'), 'line 1: expected "key: value"')
+  assert_contains(yaml_error('"a"b": 1\n'), 'line 1: unescaped " inside a double-quoted scalar')
   assert_contains(yaml_error('a:\n  - ["x"y"z"]\n'), 'line 2: unescaped " inside a double-quoted scalar')
   assert_contains(yaml_error('a:\n  - ["x"y]\n'), 'line 2: text after the closing quote of a double-quoted scalar')
-  assert_contains(yaml_error('a:\n  - ["x"y"]\n'), 'line 2: unterminated flow collection')
+  assert_contains(yaml_error('a:\n  - ["x"y"]\n'), 'line 2: unescaped " inside a double-quoted scalar')
   assert_contains(yaml_error("a: {'k'v: 1}\n"), "line 1: text after the closing quote of a single-quoted scalar")
   assert_contains(yaml_error("a: {k: 'a'b'c'}\n"), "line 1: unescaped ' inside a single-quoted scalar")
+end)
+
+--- Compare two plain Lua values by content.
+local function deep_equal(left, right)
+  if type(left) ~= 'table' or type(right) ~= 'table' then
+    return left == right
+  end
+  for key, value in pairs(left) do
+    if not deep_equal(value, right[key]) then
+      return false
+    end
+  end
+  for key in pairs(right) do
+    if left[key] == nil then
+      return false
+    end
+  end
+  return true
+end
+
+--- Parse YAML text with the schema parser and with Pandoc, and check that
+--- both give the expected value for key `a`. The reader turns off `smart`,
+--- which would turn a straight quote into a typographic one.
+local function assert_like_pandoc(text, expected)
+  local value, err = schema._parse_yaml_text(text)
+  assert_eq(err, nil, 'the schema parser accepts ' .. text)
+  local meta = pandoc.read('---\n' .. text .. '---\n', 'markdown-smart').meta
+  local from_pandoc = schema._convert_pandoc_value(meta).a
+  assert_true(deep_equal(value.a, expected), 'value of ' .. text)
+  assert_true(deep_equal(from_pandoc, expected), 'Pandoc value of ' .. text)
+end
+
+test('an apostrophe inside a plain scalar does not open a quote', function()
+  assert_like_pandoc("a: [it's, b]\n", { "it's", 'b' })
+  assert_like_pandoc("a: it's # c\n", "it's")
+  assert_like_pandoc("a: {k: it's}\n", { k = "it's" })
+end)
+
+test('a double quote inside a plain scalar does not open a quote', function()
+  assert_like_pandoc('a: say "hi"\n', 'say "hi"')
+end)
+
+test('a doubled apostrophe inside a single-quoted scalar does not close it', function()
+  assert_like_pandoc("a: 'it''s # x'\n", "it's # x")
+  assert_like_pandoc("a: ['it''s', b]\n", { "it's", 'b' })
+end)
+
+test('a quote after a comma outside a flow collection is plain', function()
+  assert_like_pandoc("a: x, 'y # z'\n", "x, 'y")
+  assert_like_pandoc("a: [a'b, 'c, d']\n", { "a'b", 'c, d' })
+end)
+
+test('a quote at the start of a plain continuation line is plain', function()
+  assert_like_pandoc("a: x\n  'y # z'\n", "x 'y")
+end)
+
+test('a key after a quote on a plain continuation line ends the scalar', function()
+  yaml_error("a: x\n  'y: z'\n")
+  local ok = pcall(pandoc.read, "---\na: x\n  'y: z'\n---\n", 'markdown')
+  assert_false(ok, 'Pandoc refuses the same text')
+end)
+
+test('a quote opens after the colon of a quoted flow key with no space', function()
+  assert_like_pandoc('a: {"k":"v,w"}\n', { k = 'v,w' })
+  assert_like_pandoc("a: {'k':'v # c'}\n", { k = 'v # c' })
+  assert_like_pandoc("a: [x:'b, c']\n", { "x:'b", "c'" })
+end)
+
+test('a quoted flow item that runs across lines keeps its #', function()
+  assert_like_pandoc("a: ['p # q',\n  r]\n", { 'p # q', 'r' })
+  assert_like_pandoc('a: ["p\n  # q", r]\n', { 'p # q', 'r' })
 end)
 
 test('S11: a missing schema file names the path', function()

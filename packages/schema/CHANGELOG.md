@@ -25,6 +25,8 @@ This is not the changelog of the `@quarto-wizard/schema` npm package, whose vers
 - fix: Compare objects and arrays by content in `const`, `enum` and `uniqueItems`, so `[{a: 1}, {a: 2}]` is unique and `const: {a: 1}` accepts `{a: 1}`. (#594)
 - fix: Stop reporting a required field as missing when the document writes it and `deprecated.replaceWith` forwards its value. (#594)
 - fix: Match `\d`, `\w`, `\s` and `\b` against ASCII characters only, as JavaScript does; under a UTF-8 locale, `\w` matched bytes of accented letters. (#594)
+- fix: Open a quoted string only at the start of a YAML value, so `it's` and `say "hi"` read as Pandoc reads them.
+  `a: [it's, b]` is no longer refused, a comment after `it's` is no longer kept in the value, and a quoted flow item that runs over two lines keeps its `#`. (#607)
 
 ## 2.6.0
 
