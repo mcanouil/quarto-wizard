@@ -18,6 +18,7 @@ import { parseInstallSource, formatInstallSource, type InstallSource } from "./i
 import { downloadGitHubArchive, downloadFromUrl } from "../github/download.js";
 import { extractArchive, cleanupExtraction, resolveSourceRoot } from "../archive/extract.js";
 import { MANIFEST_FILENAMES } from "../filesystem/manifest.js";
+import { assertNotInInstalledExtension } from "../filesystem/projects.js";
 import { isInside } from "../filesystem/walk.js";
 import type { RegistryOptions } from "../registry/fetcher.js";
 
@@ -647,6 +648,7 @@ async function stageBrandSource(
 export async function useBrand(source: string | InstallSource, options: UseBrandOptions): Promise<UseBrandResult> {
 	const { projectDir, confirmOverwrite, cleanupExtra, onProgress, signal } = options;
 	throwIfCancelled(signal);
+	assertNotInInstalledExtension(projectDir);
 	const installSource = typeof source === "string" ? parseInstallSource(source) : source;
 	const sourceString = formatInstallSource(installSource);
 

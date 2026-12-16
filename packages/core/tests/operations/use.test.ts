@@ -212,6 +212,72 @@ describe("use with targetSubdir", () => {
 		expect(fs.existsSync(path.join(projectDir, "_extensions"))).toBe(false);
 	});
 
+	/** Build `acme/parent` in the project, with a source in its manifest unless `withSource` is false. */
+	function installedParent(withSource = true): string {
+		const source = withSource ? "source: acme/parent@v1.0.0\n" : "";
+		createProjectFile("_extensions/acme/parent/_extension.yml", `title: Parent\nversion: 1.0.0\n${source}`);
+		return path.join(projectDir, "_extensions", "acme", "parent");
+	}
+
+	function createTemplateSource(): void {
+		createSourceFile(
+			"_extensions/owner/my-ext/_extension.yml",
+			"title: Test\ncontributes:\n  shortcodes:\n    - test.lua",
+		);
+		createSourceFile("_extensions/owner/my-ext/test.lua", "-- test");
+		createSourceFile("template.qmd", "---\ntitle: Template\n---");
+	}
+
+	it("should refuse a project folder in an installed parent", async () => {
+		createTemplateSource();
+		const parentDir = installedParent();
+
+		await expect(use({ type: "local", path: sourceDir }, { projectDir: parentDir })).rejects.toMatchObject({
+			code: "INSIDE_INSTALLED_EXTENSION",
+		});
+		expect(fs.existsSync(path.join(parentDir, "template.qmd"))).toBe(false);
+		expect(fs.existsSync(path.join(parentDir, "_extensions"))).toBe(false);
+	});
+
+	it("should refuse a targetSubdir in an installed extension, and copy nothing", async () => {
+		createTemplateSource();
+		const parentDir = installedParent();
+
+		await expect(
+			use({ type: "local", path: sourceDir }, { projectDir, targetSubdir: "_extensions/acme/parent" }),
+		).rejects.toMatchObject({ code: "INSIDE_INSTALLED_EXTENSION" });
+		expect(fs.existsSync(path.join(parentDir, "template.qmd"))).toBe(false);
+		expect(fs.existsSync(path.join(projectDir, "_extensions", "owner"))).toBe(false);
+	});
+
+	it("should refuse a subfolder that selectTargetSubdir returns in an installed extension", async () => {
+		createTemplateSource();
+		const parentDir = installedParent();
+
+		await expect(
+			use(
+				{ type: "local", path: sourceDir },
+				{
+					projectDir,
+					selectFilesFirst: true,
+					selectFiles: async (files) => ({ selectedFiles: files, overwriteExisting: true }),
+					selectTargetSubdir: async () => "_extensions/acme/parent/examples",
+				},
+			),
+		).rejects.toMatchObject({ code: "INSIDE_INSTALLED_EXTENSION" });
+		expect(fs.existsSync(path.join(parentDir, "examples"))).toBe(false);
+		expect(fs.existsSync(path.join(projectDir, "_extensions", "owner"))).toBe(false);
+	});
+
+	it("should copy into a targetSubdir in a local extension", async () => {
+		createTemplateSource();
+		const parentDir = installedParent(false);
+
+		await use({ type: "local", path: sourceDir }, { projectDir, targetSubdir: "_extensions/acme/parent/examples" });
+
+		expect(fs.existsSync(path.join(parentDir, "examples", "template.qmd"))).toBe(true);
+	});
+
 	it("should say that an absolute target folder must be relative", async () => {
 		createSourceFile("_extension.yml", "title: Test\ncontributes:\n  shortcodes:\n    - test.lua");
 		createSourceFile("test.lua", "-- test");

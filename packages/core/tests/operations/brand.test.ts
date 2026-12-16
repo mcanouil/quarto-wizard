@@ -673,6 +673,17 @@ describe("useBrand", () => {
 		expect(fs.existsSync(path.join(projectDir, "_brand"))).toBe(false);
 	});
 
+	it("refuses a project folder in an installed parent", async () => {
+		createFile(sourceDir, "_brand.yml", "color:\n  primary: blue\n");
+		const parentDir = path.join(projectDir, "_extensions", "acme", "parent");
+		createFile(parentDir, "_extension.yml", "title: Parent\nversion: 1.0.0\nsource: acme/parent@v1.0.0\n");
+
+		await expect(useBrand(sourceDir, { projectDir: parentDir })).rejects.toMatchObject({
+			code: "INSIDE_INSTALLED_EXTENSION",
+		});
+		expect(fs.existsSync(path.join(parentDir, "_brand"))).toBe(false);
+	});
+
 	it("should copy brand file and assets from plain brand repo", async () => {
 		createFile(
 			sourceDir,

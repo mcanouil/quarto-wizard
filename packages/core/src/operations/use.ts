@@ -33,6 +33,7 @@ import {
 } from "./install.js";
 import { cleanupExtraction, readArchiveExtensions, type DiscoveredExtension } from "../archive/extract.js";
 import { getExtensionInstallPath } from "../filesystem/discovery.js";
+import { assertNotInInstalledExtension } from "../filesystem/projects.js";
 import { quartoIgnoreGlobs, readQuartoIgnore } from "../filesystem/quartoignore.js";
 
 /**
@@ -313,10 +314,12 @@ export interface UseResult {
  * @param projectDir - Project folder
  * @param targetSubdir - Subfolder of the project, or nothing for the project folder
  * @returns The absolute folder
- * @throws ExtensionError when the subfolder is an absolute path or leaves the project
+ * @throws ExtensionError when the subfolder is an absolute path or leaves the project,
+ *   or when the folder is inside an installed extension
  */
 function resolveTargetDir(projectDir: string, targetSubdir: string | undefined): string {
 	if (!targetSubdir) {
+		assertNotInInstalledExtension(projectDir);
 		return projectDir;
 	}
 	if (path.isAbsolute(targetSubdir) || path.win32.isAbsolute(targetSubdir)) {
@@ -332,6 +335,7 @@ function resolveTargetDir(projectDir: string, targetSubdir: string | undefined):
 			suggestion: "Give a folder below the project folder, for example drafts or docs/templates",
 		});
 	}
+	assertNotInInstalledExtension(resolved);
 	return resolved;
 }
 
