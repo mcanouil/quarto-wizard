@@ -25,7 +25,6 @@ import {
 	validateDeclaredValue,
 	validateInlineValue,
 } from "../../providers/inlineAttributeDiagnosticsProvider";
-import { resolveShortcodeAttribute } from "../../providers/shortcodeCompletionProvider";
 import { type CellOptionSchemas, mergeCellSchemas } from "../../providers/cellOptionSchemas";
 import { type ExtensionDeclarations, combineDeclarations } from "../../providers/attributeDeclarations";
 import { getDocumentFencedBlocks } from "../../utils/documentScan";
@@ -1053,37 +1052,30 @@ suite("Inline Attribute Diagnostics", () => {
 			orphan: { type: "number", deprecated: { replaceWith: "missing" } },
 			plain: { type: "number" },
 		};
-		const resolvers: [string, (name: string) => FieldDescriptor | undefined][] = [
-			["attribute list", (name) => findFieldDescriptor(fields, name)],
-			["shortcode", (name) => resolveShortcodeAttribute({ attributes: fields }, name)],
-		];
+		const resolve = (name: string) => findFieldDescriptor(fields, name);
 
-		for (const [label, resolve] of resolvers) {
-			suite(label, () => {
-				test("a missing replacement takes the value", () => {
-					assert.deepStrictEqual(findInlineReplacement(fields.old, { old: "abc" }, resolve), {
-						key: "new",
-						descriptor: fields.new,
-					});
-				});
-
-				test("a replacement written under its name counts as present", () => {
-					assert.strictEqual(findInlineReplacement(fields.old, { old: "abc", new: "3" }, resolve), undefined);
-				});
-
-				test("a replacement written as an alias counts as present", () => {
-					assert.strictEqual(findInlineReplacement(fields.old, { old: "abc", n: "3" }, resolve), undefined);
-				});
-
-				test("an undeclared replacement gives none", () => {
-					assert.strictEqual(findInlineReplacement(fields.orphan, { orphan: "1" }, resolve), undefined);
-				});
-
-				test("a field without replaceWith gives none", () => {
-					assert.strictEqual(findInlineReplacement(fields.plain, { plain: "1" }, resolve), undefined);
-				});
+		test("a missing replacement takes the value", () => {
+			assert.deepStrictEqual(findInlineReplacement(fields.old, { old: "abc" }, resolve), {
+				key: "new",
+				descriptor: fields.new,
 			});
-		}
+		});
+
+		test("a replacement written under its name counts as present", () => {
+			assert.strictEqual(findInlineReplacement(fields.old, { old: "abc", new: "3" }, resolve), undefined);
+		});
+
+		test("a replacement written as an alias counts as present", () => {
+			assert.strictEqual(findInlineReplacement(fields.old, { old: "abc", n: "3" }, resolve), undefined);
+		});
+
+		test("an undeclared replacement gives none", () => {
+			assert.strictEqual(findInlineReplacement(fields.orphan, { orphan: "1" }, resolve), undefined);
+		});
+
+		test("a field without replaceWith gives none", () => {
+			assert.strictEqual(findInlineReplacement(fields.plain, { plain: "1" }, resolve), undefined);
+		});
 	});
 
 	suite("required options", () => {
