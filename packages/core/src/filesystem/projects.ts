@@ -118,10 +118,10 @@ function findEmbeddingParents(rootDir: string, installed: readonly InstalledExte
  * @returns The embedding parent, or null when no installed parent with a source embeds `id`
  */
 export async function findEmbeddingParent(projectDir: string, id: ExtensionId): Promise<EmbeddingParent | null> {
-	const parents = findEmbeddingParents(projectDir, discoverInstalledExtensionsSync(projectDir));
-	for (const parent of parents) {
-		if (parent.embeddedIn?.source && (await findInstalledExtension(parent.directory, id))) {
-			return parent.embeddedIn;
+	for (const extension of discoverInstalledExtensionsSync(projectDir)) {
+		const { source } = extension.manifest;
+		if (source && (await findInstalledExtension(extension.directory, id))) {
+			return { id: extension.id, source };
 		}
 	}
 	return null;
