@@ -17,6 +17,7 @@ import {
 	type InstallSource,
 } from "../../src/operations/install.js";
 import { CancellationError, ExtensionError, LocalEditsError } from "../../src/errors.js";
+import { remove } from "../../src/operations/remove.js";
 import type { DiscoveredExtension } from "../../src/archive/extract.js";
 import {
 	getInstalledState,
@@ -1091,6 +1092,15 @@ describe("install record", () => {
 		expect(fs.existsSync(path.join(projectDir, "_extensions", ".gitattributes"))).toBe(false);
 	});
 
+	it("keeps _extensions/.gitattributes when the last extension is removed", async () => {
+		const source = extensionSource(path.join(tempDir, "source"));
+		await install(parseInstallSource(source), { projectDir });
+
+		await remove({ owner: null, name: "demo" }, { projectDir, cleanupEmpty: true });
+
+		expect(fs.readdirSync(path.join(projectDir, "_extensions"))).toEqual([".gitattributes"]);
+	});
+
 	it("writes no .gitattributes on a dry run", async () => {
 		const source = extensionSource(path.join(tempDir, "source"));
 
@@ -1140,9 +1150,10 @@ describe("install record", () => {
 		const withoutCommit = fs
 			.readFileSync(recordPath, "utf-8")
 			.split("\n")
-			.filter((line) => !line.startsWith("commit:") && !line.startsWith("track:"))
+			.filter((line) => !/^\s*(commit|track):/.test(line))
 			.join("\n");
 		fs.writeFileSync(recordPath, withoutCommit);
+		expect(trackAndCommit(recordOf(installedDir()))).toEqual({});
 		fs.writeFileSync(path.join(installedDir(), "demo.lua"), "-- edited\n");
 		mockGitHubDownload({ tagName: "v1.2.0", fromTag: true, commitSha: FED_SHA });
 
@@ -1650,9 +1661,10 @@ describe("install record", () => {
 				fs
 					.readFileSync(recordPath, "utf-8")
 					.split("\n")
-					.filter((line) => !line.startsWith("commit:"))
+					.filter((line) => !/^\s*commit:/.test(line))
 					.join("\n"),
 			);
+			expect(recordOf(dir).commit).toBeUndefined();
 			fs.writeFileSync(path.join(dir, "demo.lua"), "-- edited\n");
 
 			const result = await install(parseInstallSource(archivePath), { projectDir });

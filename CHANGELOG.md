@@ -54,6 +54,7 @@
 - feat: Add `extensionIds` to `InstallOptions`, and `validateQuartoVersion` to `UseOptions` and `UpdateOptions`, in `@quarto-wizard/core`. `applyUpdates()` skips an update refused for `quarto-required` with the reason `quarto-version`. (#587)
 - feat: Add the `filter` option to `checkForUpdates()` in `@quarto-wizard/core`, and `projectDirs` to `RepositoryFailure` and `UpdateCheckFailure`, which name the projects that each failure or registry fallback concerns.
 - feat: Add the `skipFile` argument to `copyDirectory()` and the `extensionsDir` field to `ExtensionInstallPlan` in `@quarto-wizard/core`. (#603)
+- feat: Make `writeSourceRecord()` in `@quarto-wizard/core` refuse an empty source, and make `readSourceRecord()` report a record whose `version` is below 1 as unreadable. (#603)
 - feat: Create `_extensions/.gitattributes` with `* -text` when an install writes an extension and the file is missing, so Git keeps extension files byte for byte. A line ending change no longer makes every file look edited. (#603)
 
 ### Bug Fixes
