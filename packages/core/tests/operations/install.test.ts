@@ -36,6 +36,7 @@ import {
 	SUBDIRECTORY_REPOSITORY_FILES,
 	SUBDIRECTORY_REPOSITORY_TAG,
 } from "../fixtures/subdirectory-repository.js";
+import { installedParent } from "../installedParent.js";
 
 vi.mock("../../src/github/download.js", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../../src/github/download.js")>()),
@@ -2149,5 +2150,75 @@ describe("install over an installed copy", () => {
 		await expect(attempt).rejects.toThrow("The dryRun option cannot be combined with the force option");
 		expect(downloadGitHubArchive).not.toHaveBeenCalled();
 		expect(fs.readdirSync(projectDir)).toEqual([]);
+	});
+});
+
+describe("install into an installed extension", () => {
+	let tempDir: string;
+	let projectDir: string;
+
+	beforeEach(() => {
+		tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "qw-install-guard-"));
+		projectDir = path.join(tempDir, "project");
+		fs.mkdirSync(projectDir);
+	});
+
+	afterEach(() => {
+		vi.mocked(downloadGitHubArchive).mockReset();
+		fs.rmSync(tempDir, { recursive: true, force: true });
+	});
+
+	/** Write a local source of `acme/demo`, with each of `embedded` inside it as `_extensions/<name>`. */
+	function localSource(embedded: string[] = []): string {
+		const root = fs.mkdtempSync(path.join(tempDir, "source-"));
+		const dir = path.join(root, "_extensions", "acme", "demo");
+		fs.mkdirSync(dir, { recursive: true });
+		fs.writeFileSync(path.join(dir, "_extension.yml"), "title: Demo\nversion: 1.0.0\ncontributes: {}\n");
+		fs.writeFileSync(path.join(dir, "demo.lua"), "-- demo\n");
+		for (const name of embedded) {
+			const inner = path.join(dir, "_extensions", name);
+			fs.mkdirSync(inner, { recursive: true });
+			fs.writeFileSync(path.join(inner, "_extension.yml"), `title: ${name}\nversion: 1.0.0\n`);
+		}
+		return root;
+	}
+
+	it.each(["manifest", "record"] as const)(
+		"refuses a project folder in an installed parent with a %s source",
+		async (source) => {
+			const parentDir = installedParent(projectDir, source);
+
+			await expect(install(parseInstallSource("acme/other"), { projectDir: parentDir })).rejects.toMatchObject({
+				code: "INSIDE_INSTALLED_EXTENSION",
+			});
+			expect(downloadGitHubArchive).not.toHaveBeenCalled();
+			expect(fs.existsSync(path.join(parentDir, "_extensions"))).toBe(false);
+		},
+	);
+
+	it.each([{ dryRun: true }, { force: true }])("refuses with %o", async (option) => {
+		const parentDir = installedParent(projectDir, "manifest");
+
+		await expect(
+			install(parseInstallSource("acme/other"), { projectDir: parentDir, ...option }),
+		).rejects.toBeInstanceOf(ExtensionError);
+		expect(downloadGitHubArchive).not.toHaveBeenCalled();
+	});
+
+	it("installs into a parent without a source", async () => {
+		const parentDir = installedParent(projectDir, "none");
+
+		await install({ type: "local", path: localSource() }, { projectDir: parentDir });
+
+		expect(fs.existsSync(path.join(parentDir, "_extensions", "acme", "demo", "demo.lua"))).toBe(true);
+	});
+
+	it("replaces a top-level extension that embeds extensions", async () => {
+		const source = localSource(["inner"]);
+
+		await install({ type: "local", path: source }, { projectDir });
+		await install({ type: "local", path: source }, { projectDir, replaceSameVersion: true });
+
+		expect(fs.existsSync(path.join(projectDir, "_extensions", "acme", "demo", "_extensions", "inner"))).toBe(true);
 	});
 });

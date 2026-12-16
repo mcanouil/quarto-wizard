@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
-import { discoverProjectDirs, findEmbeddingParent } from "../src/filesystem/projects.js";
+import { assertNotInInstalledExtension, discoverProjectDirs, findEmbeddingParent } from "../src/filesystem/projects.js";
+import { installedParent } from "./installedParent.js";
 
 describe("projects.ts", () => {
 	let tempDir: string;
@@ -152,5 +153,59 @@ describe("projects.ts", () => {
 
 			expect(await findEmbeddingParent(tempDir, child)).toBeNull();
 		});
+	});
+});
+
+describe("assertNotInInstalledExtension", () => {
+	let tempDir: string;
+
+	beforeEach(() => {
+		tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "projects-guard-test-"));
+	});
+
+	afterEach(() => {
+		fs.rmSync(tempDir, { recursive: true, force: true });
+	});
+
+	const refused = expect.objectContaining({ code: "INSIDE_INSTALLED_EXTENSION" });
+
+	it.each(["manifest", "record"] as const)("refuses the folder of an installed parent with a %s source", (source) => {
+		const parentDir = installedParent(tempDir, source);
+
+		expect(() => assertNotInInstalledExtension(parentDir)).toThrow(refused);
+		expect(() => assertNotInInstalledExtension(parentDir)).toThrow(parentDir);
+	});
+
+	it("refuses a folder deep below an installed parent", () => {
+		const parentDir = installedParent(tempDir, "manifest");
+
+		expect(() => assertNotInInstalledExtension(path.join(parentDir, "examples", "demo"))).toThrow(refused);
+	});
+
+	it("refuses a relative folder, and names it in full", () => {
+		const parentDir = installedParent(tempDir, "manifest");
+
+		expect(() => assertNotInInstalledExtension(path.relative(process.cwd(), parentDir))).toThrow(parentDir);
+	});
+
+	it("allows the folder of a parent without a source", () => {
+		const parentDir = installedParent(tempDir, "none");
+
+		expect(() => assertNotInInstalledExtension(parentDir)).not.toThrow();
+	});
+
+	it("allows a project that holds an installed parent", () => {
+		installedParent(tempDir, "manifest");
+
+		expect(() => assertNotInInstalledExtension(tempDir)).not.toThrow();
+	});
+
+	it("refuses a local extension inside an installed grandparent", () => {
+		const parentDir = installedParent(tempDir, "manifest");
+		const localDir = path.join(parentDir, "_extensions", "acme", "local");
+		fs.mkdirSync(localDir, { recursive: true });
+		fs.writeFileSync(path.join(localDir, "_extension.yml"), "title: Local\nversion: 1.0.0\n");
+
+		expect(() => assertNotInInstalledExtension(localDir)).toThrow(refused);
 	});
 });

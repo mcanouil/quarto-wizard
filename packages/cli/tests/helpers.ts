@@ -1,3 +1,5 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { PassThrough } from "node:stream";
 import type { CliIO } from "../src/io";
 import type { Interrupt } from "../src/interrupt";
@@ -39,4 +41,21 @@ export function fakeIO(overrides: Partial<CliIO> = {}): FakeIO {
 		...overrides,
 	};
 	return { io, stdout: collect(stdout), stderr: collect(stderr) };
+}
+
+/**
+ * Build an installed `acme/parent` with a source in `projectDir/_extensions`.
+ * It ships its own `_quarto.yml`, so the CLI finds it as the project.
+ *
+ * @returns The folder of the parent
+ */
+export function installedParent(projectDir: string): string {
+	const parentDir = path.join(projectDir, "_extensions", "acme", "parent");
+	fs.mkdirSync(parentDir, { recursive: true });
+	fs.writeFileSync(
+		path.join(parentDir, "_extension.yml"),
+		"title: Parent\nversion: 1.0.0\nsource: acme/parent@v1.0.0\n",
+	);
+	fs.writeFileSync(path.join(parentDir, "_quarto.yml"), "project:\n  type: default\n");
+	return parentDir;
 }

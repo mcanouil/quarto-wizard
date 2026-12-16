@@ -1,4 +1,5 @@
 import {
+	assertNotInInstalledExtension,
 	createAuthConfig,
 	findProjectRoot,
 	isBareName,
@@ -48,6 +49,7 @@ async function prepare(
 	const input = (ctx.args[0] as string).trim();
 	const settings = loadSettings(io, cwd, output);
 	const projectDir = findProjectRoot(cwd);
+	assertNotInInstalledExtension(projectDir);
 	io.interrupt.arm();
 
 	const registry = registryOptions(io, settings, output);

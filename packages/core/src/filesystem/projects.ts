@@ -11,6 +11,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { minimatch } from "minimatch";
+import { ExtensionError } from "../errors.js";
 import type { ExtensionId } from "../types/extension.js";
 import {
 	EXTENSIONS_DIR,
@@ -157,21 +158,44 @@ function isInstalledWithSource(directory: string): boolean {
  * @returns True when an ancestor folder is an installed extension with a source
  */
 export function isEmbeddedInInstalledParent(extensionDir: string, memo = new Map<string, boolean>()): boolean {
-	let directory = path.dirname(path.resolve(extensionDir));
-	while (path.dirname(directory) !== directory) {
-		if (isInExtensionsDir(directory)) {
-			let installed = memo.get(directory);
+	return isInInstalledExtension(path.dirname(path.resolve(extensionDir)), memo);
+}
+
+/** Whether `directory` or one of its ancestors is an installed extension with a source. */
+function isInInstalledExtension(directory: string, memo = new Map<string, boolean>()): boolean {
+	let current = path.resolve(directory);
+	while (path.dirname(current) !== current) {
+		if (isInExtensionsDir(current)) {
+			let installed = memo.get(current);
 			if (installed === undefined) {
-				installed = isInstalledWithSource(directory);
-				memo.set(directory, installed);
+				installed = isInstalledWithSource(current);
+				memo.set(current, installed);
 			}
 			if (installed) {
 				return true;
 			}
 		}
-		directory = path.dirname(directory);
+		current = path.dirname(current);
 	}
 	return false;
+}
+
+/**
+ * Refuse a folder that is an installed extension with a source, or that is inside one.
+ *
+ * The next update of that extension replaces its whole folder, so files written there are lost.
+ * A folder in an extension without a source (developed locally) is allowed.
+ *
+ * @param directory - Folder that an operation would write into
+ * @throws ExtensionError with the code `INSIDE_INSTALLED_EXTENSION`
+ */
+export function assertNotInInstalledExtension(directory: string): void {
+	if (isInInstalledExtension(directory)) {
+		throw new ExtensionError(
+			`${path.resolve(directory)} is inside an installed extension, and the next update of that extension replaces its files. Run the command in the project that holds the extension, or update the extension instead.`,
+			{ code: "INSIDE_INSTALLED_EXTENSION" },
+		);
+	}
 }
 
 /**

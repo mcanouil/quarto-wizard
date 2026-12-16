@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createUseBrandCommand, createUseTemplateCommand, type UseDeps } from "../../src/commands/use";
 import { ExitCode } from "../../src/exitCodes";
 import { run } from "../../src/main";
-import { fakeIO, fakeInterrupt } from "../helpers";
+import { fakeIO, fakeInterrupt, installedParent } from "../helpers";
 
 vi.mock("@inquirer/prompts", () => ({
 	confirm: vi.fn(async () => true),
@@ -347,5 +347,18 @@ describe("use brand", () => {
 		const json = JSON.parse(fake.stdout());
 		expect(json.brand).toBe("../sources/brand");
 		expect(Object.keys(json.files)).toEqual(["created", "overwritten", "skipped", "removed"]);
+	});
+});
+
+describe("use into an installed extension", () => {
+	it.each(["template", "brand"])("refuses a %s in an installed extension, before the trust prompt", async (kind) => {
+		const parentDir = installedParent(project);
+		const fake = fakeIO({ env: env(), cwd: parentDir, stdinIsTTY: true, stderrIsTTY: true });
+
+		expect(await run(["use", kind, "acme/thing"], fake.io, handlers())).toBe(ExitCode.Error);
+		expect(select).not.toHaveBeenCalled();
+		expect(confirm).not.toHaveBeenCalled();
+		expect(fake.stderr()).toContain("inside an installed extension");
+		expect(fs.readdirSync(parentDir).sort()).toEqual(["_extension.yml", "_quarto.yml"]);
 	});
 });

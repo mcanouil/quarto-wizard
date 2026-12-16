@@ -13,6 +13,7 @@ import { glob } from "glob";
 import { minimatch } from "minimatch";
 import { OPERATING_SYSTEM_FILES } from "../constants.js";
 import type { AuthConfig } from "../types/auth.js";
+import { formatExtensionId, type ExtensionId } from "../types/extension.js";
 import type { InstallTrack, SourceType } from "../types/manifest.js";
 import { ExtensionError, throwIfCancelled } from "../errors.js";
 import { isInside, pathExists } from "../filesystem/walk.js";
@@ -33,6 +34,7 @@ import {
 } from "./install.js";
 import { cleanupExtraction, readArchiveExtensions, type DiscoveredExtension } from "../archive/extract.js";
 import { getExtensionInstallPath } from "../filesystem/discovery.js";
+import { assertNotInInstalledExtension } from "../filesystem/projects.js";
 import { quartoIgnoreGlobs, readQuartoIgnore } from "../filesystem/quartoignore.js";
 
 /**
@@ -313,12 +315,17 @@ export interface UseResult {
  * @param projectDir - Project folder
  * @param targetSubdir - Subfolder of the project, or nothing for the project folder
  * @returns The absolute folder
- * @throws ExtensionError when the subfolder is an absolute path or leaves the project
+ * @throws ExtensionError when the subfolder is an absolute path or leaves the project,
+ *   or when the folder is inside an installed extension
  */
 function resolveTargetDir(projectDir: string, targetSubdir: string | undefined): string {
-	if (!targetSubdir) {
-		return projectDir;
-	}
+	const targetDir = targetSubdir ? resolveSubdir(projectDir, targetSubdir) : projectDir;
+	assertNotInInstalledExtension(targetDir);
+	return targetDir;
+}
+
+/** The absolute folder of a subfolder of the project, refused when it is absolute or leaves the project. */
+function resolveSubdir(projectDir: string, targetSubdir: string): string {
 	if (path.isAbsolute(targetSubdir) || path.win32.isAbsolute(targetSubdir)) {
 		throw new ExtensionError(`The target folder ${targetSubdir} must be a relative subfolder of the project.`, {
 			code: "INVALID_TARGET_FOLDER",
@@ -333,6 +340,24 @@ function resolveTargetDir(projectDir: string, targetSubdir: string | undefined):
 		});
 	}
 	return resolved;
+}
+
+/**
+ * Refuse a target folder inside an extension that this command installs.
+ *
+ * `resolveTargetDir` runs before the install, when these extensions are not there yet.
+ *
+ * @throws ExtensionError with the code `INSIDE_INSTALLED_EXTENSION`
+ */
+function assertTargetOutsideInstalls(targetDir: string, projectDir: string, ids: ExtensionId[]): void {
+	for (const id of ids) {
+		if (isInside(getExtensionInstallPath(projectDir, id), targetDir)) {
+			throw new ExtensionError(
+				`${targetDir} is inside ${formatExtensionId(id)}, which this command installs, and the next update of that extension replaces its files. Choose a folder outside that extension.`,
+				{ code: "INSIDE_INSTALLED_EXTENSION" },
+			);
+		}
+	}
 }
 
 /**
@@ -531,6 +556,14 @@ async function twoPhaseUse(source: InstallSource, options: UseOptions): Promise<
 			});
 		}
 
+		if (selectionResult.selectedFiles.length > 0) {
+			assertTargetOutsideInstalls(
+				effectiveTargetDir,
+				projectDir,
+				extensionsToInstall.map((ext) => ext.id),
+			);
+		}
+
 		// STEP 5: Install selected extensions and copy files
 		// Install each extension directly from its discovered ID to preserve owner info
 		let primaryInstallResult: InstallResult | null = null;
@@ -581,11 +614,10 @@ async function twoPhaseUse(source: InstallSource, options: UseOptions): Promise<
 		throwIfCancelled(signal);
 		onProgress?.({ phase: "copying", message: "Copying template files..." });
 
-		const { templateFiles, skippedFiles } = await copyTemplateFiles(sourceRoot, projectDir, {
+		const { templateFiles, skippedFiles } = await copyTemplateFiles(sourceRoot, effectiveTargetDir, {
 			signal,
 			filesToCopy: selectionResult.selectedFiles,
 			overwriteAll: selectionResult.overwriteExisting,
-			targetSubdir: effectiveTargetSubdir,
 			onProgress: (file) => {
 				onProgress?.({ phase: "copying", message: `Copying ${file}...`, file });
 			},
@@ -638,7 +670,7 @@ export async function use(source: string | InstallSource, options: UseOptions): 
 		signal,
 	} = options;
 
-	resolveTargetDir(projectDir, targetSubdir);
+	const targetDir = resolveTargetDir(projectDir, targetSubdir);
 	throwIfCancelled(signal);
 
 	const installSource = typeof source === "string" ? parseInstallSource(source) : source;
@@ -696,9 +728,6 @@ export async function use(source: string | InstallSource, options: UseOptions): 
 			});
 		}
 
-		// Compute effective target directory for template files
-		const effectiveTargetDir = resolveTargetDir(projectDir, targetSubdir);
-
 		let filesToCopy: string[];
 		let overwriteAll = false;
 
@@ -715,7 +744,7 @@ export async function use(source: string | InstallSource, options: UseOptions): 
 			// Find which files already exist in the target directory
 			const existingFiles: string[] = [];
 			for (const file of allFiles) {
-				const targetPath = path.join(effectiveTargetDir, file);
+				const targetPath = path.join(targetDir, file);
 				if (await pathExists(targetPath)) {
 					existingFiles.push(file);
 				}
@@ -748,12 +777,21 @@ export async function use(source: string | InstallSource, options: UseOptions): 
 			}
 		}
 
+		if (filesToCopy.length > 0) {
+			const installed = [installResult, ...(installResult.additionalInstalls ?? [])];
+			assertTargetOutsideInstalls(
+				targetDir,
+				projectDir,
+				installed.map((result) => result.extension.id),
+			);
+		}
+
 		// In dry-run mode, return what would happen without copying
 		if (dryRun) {
 			// Find which files would conflict in the target directory
 			const wouldConflict: string[] = [];
 			for (const file of filesToCopy) {
-				const targetPath = path.join(effectiveTargetDir, file);
+				const targetPath = path.join(targetDir, file);
 				if (await pathExists(targetPath)) {
 					wouldConflict.push(file);
 				}
@@ -772,11 +810,10 @@ export async function use(source: string | InstallSource, options: UseOptions): 
 		throwIfCancelled(signal);
 		onProgress?.({ phase: "copying", message: "Copying template files..." });
 
-		const { templateFiles, skippedFiles } = await copyTemplateFiles(sourceRoot, projectDir, {
+		const { templateFiles, skippedFiles } = await copyTemplateFiles(sourceRoot, targetDir, {
 			signal,
 			filesToCopy,
 			overwriteAll,
-			targetSubdir,
 			confirmOverwrite: selectFiles ? undefined : confirmOverwrite,
 			confirmOverwriteBatch: selectFiles ? undefined : confirmOverwriteBatch,
 			onProgress: (file) => {
@@ -812,29 +849,23 @@ interface CopyTemplateOptions {
 	confirmOverwriteBatch?: OverwriteBatchCallback;
 	/** Progress callback. */
 	onProgress?: (file: string) => void;
-	/** Subdirectory within projectDir where files should be copied. */
-	targetSubdir?: string;
 	/** Checked before each file is written. */
 	signal?: AbortSignal;
 }
 
 /**
- * Copy template files from repo root to project.
+ * Copy template files from repo root to a target folder that `resolveTargetDir` already checked.
  */
 async function copyTemplateFiles(
 	sourceRoot: string,
-	projectDir: string,
+	effectiveTargetDir: string,
 	options: CopyTemplateOptions,
 ): Promise<{ templateFiles: string[]; skippedFiles: string[] }> {
-	const { filesToCopy, overwriteAll, confirmOverwrite, confirmOverwriteBatch, onProgress, targetSubdir, signal } =
-		options;
+	const { filesToCopy, overwriteAll, confirmOverwrite, confirmOverwriteBatch, onProgress, signal } = options;
 
 	if (filesToCopy.length === 0) {
 		return { templateFiles: [], skippedFiles: [] };
 	}
-
-	// Compute effective target directory
-	const effectiveTargetDir = resolveTargetDir(projectDir, targetSubdir);
 
 	const templateFiles: string[] = [];
 	const skippedFiles: string[] = [];

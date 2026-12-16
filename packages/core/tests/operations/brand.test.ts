@@ -17,6 +17,7 @@ import {
 import { downloadGitHubArchive } from "../../src/github/download.js";
 import { CancellationError, SecurityError } from "../../src/errors.js";
 import { SOURCE_RECORD_FILENAME } from "../../src/filesystem/sourceRecord.js";
+import { installedParent } from "../installedParent.js";
 import {
 	createSubdirectoryRepositoryArchive,
 	SUBDIRECTORY_REPOSITORY_TAG,
@@ -671,6 +672,16 @@ describe("useBrand", () => {
 
 		await expect(useBrand(sourceDir, { projectDir })).rejects.toThrow(SecurityError);
 		expect(fs.existsSync(path.join(projectDir, "_brand"))).toBe(false);
+	});
+
+	it("refuses a project folder in an installed parent", async () => {
+		createFile(sourceDir, "_brand.yml", "color:\n  primary: blue\n");
+		const parentDir = installedParent(projectDir, "manifest");
+
+		await expect(useBrand(sourceDir, { projectDir: parentDir })).rejects.toMatchObject({
+			code: "INSIDE_INSTALLED_EXTENSION",
+		});
+		expect(fs.existsSync(path.join(parentDir, "_brand"))).toBe(false);
 	});
 
 	it("should copy brand file and assets from plain brand repo", async () => {
