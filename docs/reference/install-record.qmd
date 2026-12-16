@@ -111,6 +111,7 @@ To stop this, Quarto Wizard creates the file `_extensions/.gitattributes` when i
 The file holds the rule `* -text`, which tells Git not to change the line endings of the extension files.
 If the file exists, Quarto Wizard does not change it.
 Commit the file with the extensions.
+When you remove the last extension, Quarto Wizard keeps the file, so the `_extensions` folder stays.
 
 If the extension has local changes, Quarto Wizard does not replace it.
 It shows a warning that lists the files, at most ten.

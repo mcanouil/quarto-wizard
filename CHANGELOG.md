@@ -53,7 +53,8 @@
 - feat: Add `confirmLocalEdits` to `InstallOptions` and `UseOptions` in `@quarto-wizard/core`, with the `EditedExtension` type that it receives. It is called once with every selected extension that has local changes, before any of them is replaced, and without it `LocalEditsError` is thrown as before. (#576)
 - feat: Add `extensionIds` to `InstallOptions`, and `validateQuartoVersion` to `UseOptions` and `UpdateOptions`, in `@quarto-wizard/core`. `applyUpdates()` skips an update refused for `quarto-required` with the reason `quarto-version`. (#587)
 - feat: Add the `filter` option to `checkForUpdates()` in `@quarto-wizard/core`, and `projectDirs` to `RepositoryFailure` and `UpdateCheckFailure`, which name the projects that each failure or registry fallback concerns.
-- feat: Create `_extensions/.gitattributes` with `* -text` when an install writes an extension and the file is missing, so Git keeps extension files byte for byte. A line ending change no longer makes every file look edited.
+- feat: Add the `skipFile` argument to `copyDirectory()` and the `extensionsDir` field to `ExtensionInstallPlan` in `@quarto-wizard/core`. (#603)
+- feat: Create `_extensions/.gitattributes` with `* -text` when an install writes an extension and the file is missing, so Git keeps extension files byte for byte. A line ending change no longer makes every file look edited. (#603)
 
 ### Bug Fixes
 
@@ -134,7 +135,7 @@
 - fix: Hide the Typst preview code lens and command in an untrusted workspace, and say why the preview cannot run each time you ask for it. Before, a second click did nothing visible. (#595)
 - fix: Write the `path` of each extension in the JSON of `qw install` and `qw remove`, and the project label of `qw update -r`, with forward slashes on every platform. Before, Windows wrote backslashes. (#596)
 - fix: Read `~\` as the home folder on Windows, and `~` alone as the home folder on every platform, in a local install source. Before, `qw install ~\my-extension` failed as an invalid GitHub name. (#596)
-- fix: Leave `.DS_Store`, `Thumbs.db` and `desktop.ini` out of an install and out of its checksums, in any folder and in any case, as the Quarto 2 specification asks. A replace over a record that Quarto Wizard cannot read now writes a clean record.
+- fix: Leave `.DS_Store`, `Thumbs.db` and `desktop.ini` out of an install and out of its checksums, in any folder and in any case, as the Quarto 2 specification asks. A replace over a record that Quarto Wizard cannot read now writes a clean record. (#603)
 
 ### Performance
 

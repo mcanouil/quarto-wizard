@@ -1081,9 +1081,9 @@ const GITATTRIBUTES_CONTENT = [
  *
  * @param extensionsDir - The `_extensions` folder of the project
  */
-function ensureGitattributes(extensionsDir: string): void {
+async function ensureGitattributes(extensionsDir: string): Promise<void> {
 	try {
-		fs.writeFileSync(path.join(extensionsDir, ".gitattributes"), GITATTRIBUTES_CONTENT, { flag: "wx" });
+		await fs.promises.writeFile(path.join(extensionsDir, ".gitattributes"), GITATTRIBUTES_CONTENT, { flag: "wx" });
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
 			throw error;
@@ -1371,7 +1371,7 @@ export async function installPlannedExtension(
 	onProgress?.({ phase: "installing", message: `Installing ${formatExtensionId(extensionId)}...` });
 
 	const { filesCreated, record } = await writeExtensionToDisk(extension.path, targetDir, recordData, previousKeys);
-	ensureGitattributes(plan.extensionsDir);
+	await ensureGitattributes(plan.extensionsDir);
 	const installed = toInstalledExtension(
 		extensionId,
 		manifestResult.manifest,
