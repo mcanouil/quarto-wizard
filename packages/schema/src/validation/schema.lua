@@ -1130,34 +1130,80 @@ local function _yaml_error(line_number, message)
   return string.format('line %d: %s', line_number, message)
 end
 
---- Remove a trailing `#` comment, respecting quoted spans.
---- @param text string Line content
---- @return string Content without its comment
-local function _strip_comment(text)
-  local out = {}
-  local quote = nil
+--- The scanner state at the start of a line: no open bracket, no open quote,
+--- and a scalar may start.
+--- @return table state {depth, quote, start}
+local function _new_scan_state()
+  return { depth = 0, quote = nil, start = true }
+end
+
+--- Walk text as YAML, carrying the flow depth and the open quote.
+--- A quote opens only where a scalar starts: at the start of the text, after
+--- `: ` or `- `, or after `[`, `{` or `,` inside a flow collection, so the
+--- apostrophe of a plain `it's` is a plain character, as YAML 1.2 says.
+--- Inside single quotes `''` is an escaped quote; inside double quotes `\`
+--- escapes the next character.
+--- @param text string Text to walk
+--- @param state table State carried in, as from `_new_scan_state`
+--- @param visit function|nil Called as `visit(index, char, depth)` on each character outside quotes; a true result stops the walk at that character
+--- @return table state State after the walk
+--- @return number|nil stop Index where `visit` stopped the walk
+local function _scan(text, state, visit)
+  local depth, quote, start = state.depth, state.quote, state.start
   local index = 1
   while index <= #text do
     local char = text:sub(index, index)
     if quote then
-      out[#out + 1] = char
-      if char == '\\' and quote == '"' then
+      if quote == '"' and char == '\\' then
         index = index + 1
-        out[#out + 1] = text:sub(index, index)
       elseif char == quote then
-        quote = nil
+        if quote == "'" and text:sub(index + 1, index + 1) == "'" then
+          index = index + 1
+        else
+          quote = nil
+        end
       end
-    elseif char == '"' or char == "'" then
-      quote = char
-      out[#out + 1] = char
-    elseif char == '#' and (index == 1 or text:sub(index - 1, index - 1):match('%s')) then
-      break
     else
-      out[#out + 1] = char
+      if visit and visit(index, char, depth) then
+        return { depth = depth, quote = quote, start = start }, index
+      end
+      local following = text:sub(index + 1, index + 1)
+      local spaced = following == '' or following:match('%s') ~= nil
+      if start and (char == '"' or char == "'") then
+        quote = char
+        start = false
+      elseif (char == '[' or char == '{') and (start or depth > 0) then
+        depth = depth + 1
+        start = true
+      elseif (char == ']' or char == '}') and depth > 0 then
+        depth = depth - 1
+        start = false
+      elseif char == ',' and depth > 0 then
+        start = true
+      elseif char == ':' and spaced then
+        start = true
+      elseif not char:match('%s') then
+        start = start and char == '-' and spaced
+      end
     end
     index = index + 1
   end
-  return (table.concat(out):gsub('%s+$', ''))
+  return { depth = depth, quote = quote, start = start }, nil
+end
+
+--- Remove a trailing `#` comment, respecting quoted spans.
+--- @param text string Line content
+--- @param state table|nil State carried in from earlier lines
+--- @return string Content without its comment
+--- @return table state State at the end of the content
+local function _strip_comment(text, state)
+  local after, stop = _scan(text, state or _new_scan_state(), function(index, char)
+    return char == '#' and (index == 1 or text:sub(index - 1, index - 1):match('%s') ~= nil)
+  end)
+  if stop then
+    text = text:sub(1, stop - 1)
+  end
+  return (text:gsub('%s+$', '')), after
 end
 
 --- Trim leading and trailing whitespace.
@@ -1308,30 +1354,13 @@ end
 --- @return table Array of raw item strings
 local function _split_flow(body)
   local items = {}
-  local depth = 0
-  local quote = nil
   local start = 1
-  local index = 1
-  while index <= #body do
-    local char = body:sub(index, index)
-    if quote then
-      if char == '\\' and quote == '"' then
-        index = index + 1
-      elseif char == quote then
-        quote = nil
-      end
-    elseif char == '"' or char == "'" then
-      quote = char
-    elseif char == '[' or char == '{' then
-      depth = depth + 1
-    elseif char == ']' or char == '}' then
-      depth = depth - 1
-    elseif char == ',' and depth == 0 then
+  _scan(body, { depth = 1, quote = nil, start = true }, function(index, char, depth)
+    if char == ',' and depth == 1 then
       items[#items + 1] = body:sub(start, index - 1)
       start = index + 1
     end
-    index = index + 1
-  end
+  end)
   local tail = body:sub(start)
   if tail:match('%S') then
     items[#items + 1] = tail
@@ -1429,25 +1458,12 @@ end
 --- @return string|nil key
 --- @return string|nil rest
 local function _split_key(text)
-  local quote = nil
-  local index = 1
-  while index <= #text do
-    local char = text:sub(index, index)
-    if quote then
-      if char == '\\' and quote == '"' then
-        index = index + 1
-      elseif char == quote then
-        quote = nil
-      end
-    elseif char == '"' or char == "'" then
-      quote = char
-    elseif char == ':' then
-      local following = text:sub(index + 1, index + 1)
-      if following == '' or following == ' ' or following == '\t' then
-        return text:sub(1, index - 1), _trim(text:sub(index + 2))
-      end
-    end
-    index = index + 1
+  local _, stop = _scan(text, _new_scan_state(), function(index, char)
+    local following = text:sub(index + 1, index + 1)
+    return char == ':' and (following == '' or following == ' ' or following == '\t')
+  end)
+  if stop then
+    return text:sub(1, stop - 1), _trim(text:sub(stop + 2))
   end
   return nil, nil
 end
@@ -1502,37 +1518,11 @@ end
 
 --- Read the comment-stripped content of a line.
 --- @param line table Scanned line
+--- @param state table|nil State carried in from earlier lines
 --- @return string Content
-local function _content(line)
-  return _strip_comment(line.raw:sub(line.indent + 1))
-end
-
---- Track bracket depth across one line, ignoring quoted spans.
---- @param text string Line content
---- @param depth number Depth carried in
---- @param quote string|nil Open quote carried in
---- @return number depth
---- @return string|nil quote
-local function _scan_flow_depth(text, depth, quote)
-  local index = 1
-  while index <= #text do
-    local char = text:sub(index, index)
-    if quote then
-      if char == '\\' and quote == '"' then
-        index = index + 1
-      elseif char == quote then
-        quote = nil
-      end
-    elseif char == '"' or char == "'" then
-      quote = char
-    elseif char == '[' or char == '{' then
-      depth = depth + 1
-    elseif char == ']' or char == '}' then
-      depth = depth - 1
-    end
-    index = index + 1
-  end
-  return depth, quote
+--- @return table state State at the end of the content
+local function _content(line, state)
+  return _strip_comment(line.raw:sub(line.indent + 1), state)
 end
 
 --- Collect a flow collection that may run across several lines.
@@ -1545,17 +1535,17 @@ end
 --- @return string|nil err
 local function _gather_flow(lines, start, initial, line_number)
   local pieces = { initial }
-  local depth, quote = _scan_flow_depth(initial, 0, nil)
+  local state = _scan(initial, _new_scan_state())
   local index = start
 
-  while depth > 0 do
+  while state.depth > 0 do
     index = index + 1
     if index > #lines then
       return nil, index, _yaml_error(line_number, 'unterminated flow collection')
     end
-    local content = _content(lines[index])
+    local content
+    content, state = _content(lines[index], state)
     pieces[#pieces + 1] = content
-    depth, quote = _scan_flow_depth(content, depth, quote)
   end
 
   return table.concat(pieces, ' '), index + 1, nil
@@ -1589,7 +1579,7 @@ local function _gather_plain(lines, start, parent_indent, text)
         break
       end
       pieces[#pieces + 1] = breaks > 0 and string.rep('\n', breaks) or ' '
-      pieces[#pieces + 1] = content
+      pieces[#pieces + 1] = _content(line, { depth = 0, quote = nil, start = false })
       breaks = 0
       next_index = index + 1
     end
