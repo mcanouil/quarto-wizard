@@ -138,7 +138,7 @@
 - fix: Read `~\` as the home folder on Windows, and `~` alone as the home folder on every platform, in a local install source. Before, `qw install ~\my-extension` failed as an invalid GitHub name. (#596)
 - fix: Leave `.DS_Store`, `Thumbs.db` and `desktop.ini` out of an install and out of its checksums, in any folder and in any case, as the Quarto 2 specification asks. A replace over a record that Quarto Wizard cannot read now writes a clean record. (#603)
 - fix: Refuse to install an extension, a template or a brand into a folder inside an installed extension. The next update of that extension would replace those files. (#611)
-- fix: Refuse a template folder inside any selected extension in a dry run of `use()` in `@quarto-wizard/core`, as the real run does. A dry run of `install()` now lists every selected extension after the first in `additionalInstalls`.
+- fix: Refuse a template folder inside any selected extension in a dry run of `use()` in `@quarto-wizard/core`, as the real run does. A dry run of `install()` now lists every selected extension after the first in `additionalInstalls`. (#612)
 
 ### Performance
 
