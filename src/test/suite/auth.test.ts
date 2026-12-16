@@ -493,15 +493,20 @@ suite("Auth Utils Test Suite", () => {
 
 		test("Sign In in the rate limit dialog signs in and returns true", async () => {
 			mockSignInAction();
-			(vscode.authentication as { getSession: unknown }).getSession = async () => ({
-				id: "test-session",
-				accessToken: "fake-token",
-				account: { id: "user-1", label: "testuser" },
-				scopes: ["repo"],
-			});
+			let getSessionCalls = 0;
+			(vscode.authentication as { getSession: unknown }).getSession = async () => {
+				getSessionCalls++;
+				return {
+					id: "test-session",
+					accessToken: "fake-token",
+					account: { id: "user-1", label: "testuser" },
+					scopes: ["repo"],
+				};
+			};
 			const context = makeMockContext();
 			const result = await handleAuthError("test", rateLimit, { context });
 			assert.strictEqual(result, true);
+			assert.strictEqual(getSessionCalls, 1);
 			assert.strictEqual(context.globalState.get(STORAGE_KEY_USE_VSCODE_GITHUB_SESSION), true);
 		});
 
@@ -520,7 +525,7 @@ suite("Auth Utils Test Suite", () => {
 		test("a 429 RateLimitError never opens the auth dialog", async () => {
 			const tooMany = new RateLimitError("HTTP 429: too many requests", { statusCode: 429 });
 			await handleAuthError("test", tooMany, {});
-			assert.strictEqual(errorMessages[0], RATE_LIMIT_SIGN_IN);
+			assert.deepStrictEqual(errorMessages, [RATE_LIMIT_SIGN_IN]);
 		});
 
 		test("RateLimitError wins over the private-repo not-found dialog", async () => {
