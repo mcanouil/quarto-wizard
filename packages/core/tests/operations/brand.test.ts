@@ -17,6 +17,7 @@ import {
 import { downloadGitHubArchive } from "../../src/github/download.js";
 import { CancellationError, SecurityError } from "../../src/errors.js";
 import { SOURCE_RECORD_FILENAME } from "../../src/filesystem/sourceRecord.js";
+import { installedParent } from "../installedParent.js";
 import {
 	createSubdirectoryRepositoryArchive,
 	SUBDIRECTORY_REPOSITORY_TAG,
@@ -675,8 +676,7 @@ describe("useBrand", () => {
 
 	it("refuses a project folder in an installed parent", async () => {
 		createFile(sourceDir, "_brand.yml", "color:\n  primary: blue\n");
-		const parentDir = path.join(projectDir, "_extensions", "acme", "parent");
-		createFile(parentDir, "_extension.yml", "title: Parent\nversion: 1.0.0\nsource: acme/parent@v1.0.0\n");
+		const parentDir = installedParent(projectDir, "manifest");
 
 		await expect(useBrand(sourceDir, { projectDir: parentDir })).rejects.toMatchObject({
 			code: "INSIDE_INSTALLED_EXTENSION",

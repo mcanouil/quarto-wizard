@@ -36,6 +36,7 @@ import {
 	SUBDIRECTORY_REPOSITORY_FILES,
 	SUBDIRECTORY_REPOSITORY_TAG,
 } from "../fixtures/subdirectory-repository.js";
+import { installedParent } from "../installedParent.js";
 
 vi.mock("../../src/github/download.js", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../../src/github/download.js")>()),
@@ -2167,21 +2168,6 @@ describe("install into an installed extension", () => {
 		fs.rmSync(tempDir, { recursive: true, force: true });
 	});
 
-	/** Build `acme/parent` in the project, with its source in the manifest, in an install record, or nowhere. */
-	function installedParent(source: "manifest" | "record" | "none"): string {
-		const parentDir = path.join(projectDir, "_extensions", "acme", "parent");
-		fs.mkdirSync(parentDir, { recursive: true });
-		const manifestSource = source === "manifest" ? "source: acme/parent@v1.0.0\n" : "";
-		fs.writeFileSync(path.join(parentDir, "_extension.yml"), `title: Parent\nversion: 1.0.0\n${manifestSource}`);
-		if (source === "record") {
-			fs.writeFileSync(
-				path.join(parentDir, SOURCE_RECORD_FILENAME),
-				"version: 1\nsource: acme/parent@v1.0.0\nkind: github\nref: v1.0.0\nfiles: {}\n",
-			);
-		}
-		return parentDir;
-	}
-
 	/** Write a local source of `acme/demo`, with each of `embedded` inside it as `_extensions/<name>`. */
 	function localSource(embedded: string[] = []): string {
 		const root = fs.mkdtempSync(path.join(tempDir, "source-"));
@@ -2200,7 +2186,7 @@ describe("install into an installed extension", () => {
 	it.each(["manifest", "record"] as const)(
 		"refuses a project folder in an installed parent with a %s source",
 		async (source) => {
-			const parentDir = installedParent(source);
+			const parentDir = installedParent(projectDir, source);
 
 			await expect(install(parseInstallSource("acme/other"), { projectDir: parentDir })).rejects.toMatchObject({
 				code: "INSIDE_INSTALLED_EXTENSION",
@@ -2210,26 +2196,17 @@ describe("install into an installed extension", () => {
 		},
 	);
 
-	it("refuses a dry run", async () => {
-		const parentDir = installedParent("manifest");
+	it.each([{ dryRun: true }, { force: true }])("refuses with %o", async (option) => {
+		const parentDir = installedParent(projectDir, "manifest");
 
 		await expect(
-			install(parseInstallSource("acme/other"), { projectDir: parentDir, dryRun: true }),
-		).rejects.toBeInstanceOf(ExtensionError);
-		expect(downloadGitHubArchive).not.toHaveBeenCalled();
-	});
-
-	it("refuses with force", async () => {
-		const parentDir = installedParent("manifest");
-
-		await expect(
-			install(parseInstallSource("acme/other"), { projectDir: parentDir, force: true }),
+			install(parseInstallSource("acme/other"), { projectDir: parentDir, ...option }),
 		).rejects.toBeInstanceOf(ExtensionError);
 		expect(downloadGitHubArchive).not.toHaveBeenCalled();
 	});
 
 	it("installs into a parent without a source", async () => {
-		const parentDir = installedParent("none");
+		const parentDir = installedParent(projectDir, "none");
 
 		await install({ type: "local", path: localSource() }, { projectDir: parentDir });
 

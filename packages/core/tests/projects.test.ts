@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
 import { assertNotInInstalledExtension, discoverProjectDirs, findEmbeddingParent } from "../src/filesystem/projects.js";
-import { ExtensionError } from "../src/errors.js";
+import { installedParent } from "./installedParent.js";
 
 describe("projects.ts", () => {
 	let tempDir: string;
@@ -167,70 +167,45 @@ describe("assertNotInInstalledExtension", () => {
 		fs.rmSync(tempDir, { recursive: true, force: true });
 	});
 
-	/** Build `acme/parent` in `rootDir/_extensions`, with its source in the manifest, in an install record, or nowhere. */
-	function installedParent(rootDir: string, { source }: { source: "manifest" | "record" | "none" }): string {
-		const parentDir = path.join(rootDir, "_extensions", "acme", "parent");
-		fs.mkdirSync(parentDir, { recursive: true });
-		const manifestSource = source === "manifest" ? "source: acme/parent@v1.0.0\n" : "";
-		fs.writeFileSync(path.join(parentDir, "_extension.yml"), `title: Parent\nversion: 1.0.0\n${manifestSource}`);
-		if (source === "record") {
-			fs.writeFileSync(
-				path.join(parentDir, ".quarto-source.yml"),
-				"version: 1\nsource: acme/parent@v1.0.0\nkind: github\nref: v1.0.0\nfiles: {}\n",
-			);
-		}
-		return parentDir;
-	}
-
-	function thrownBy(directory: string): unknown {
-		try {
-			assertNotInInstalledExtension(directory);
-		} catch (error) {
-			return error;
-		}
-		return undefined;
-	}
+	const refused = expect.objectContaining({ code: "INSIDE_INSTALLED_EXTENSION" });
 
 	it.each(["manifest", "record"] as const)("refuses the folder of an installed parent with a %s source", (source) => {
-		const parentDir = installedParent(tempDir, { source });
+		const parentDir = installedParent(tempDir, source);
 
-		const error = thrownBy(parentDir);
-
-		expect(error).toBeInstanceOf(ExtensionError);
-		expect((error as ExtensionError).code).toBe("INSIDE_INSTALLED_EXTENSION");
-		expect((error as ExtensionError).message).toContain(parentDir);
+		expect(() => assertNotInInstalledExtension(parentDir)).toThrow(refused);
+		expect(() => assertNotInInstalledExtension(parentDir)).toThrow(parentDir);
 	});
 
 	it("refuses a folder deep below an installed parent", () => {
-		const parentDir = installedParent(tempDir, { source: "manifest" });
+		const parentDir = installedParent(tempDir, "manifest");
 
-		expect(thrownBy(path.join(parentDir, "examples", "demo"))).toBeInstanceOf(ExtensionError);
+		expect(() => assertNotInInstalledExtension(path.join(parentDir, "examples", "demo"))).toThrow(refused);
 	});
 
-	it("refuses a relative folder", () => {
-		const parentDir = installedParent(tempDir, { source: "manifest" });
+	it("refuses a relative folder, and names it in full", () => {
+		const parentDir = installedParent(tempDir, "manifest");
 
-		expect(thrownBy(path.relative(process.cwd(), parentDir))).toBeInstanceOf(ExtensionError);
+		expect(() => assertNotInInstalledExtension(path.relative(process.cwd(), parentDir))).toThrow(parentDir);
 	});
 
 	it("allows the folder of a parent without a source", () => {
-		const parentDir = installedParent(tempDir, { source: "none" });
+		const parentDir = installedParent(tempDir, "none");
 
-		expect(thrownBy(parentDir)).toBeUndefined();
+		expect(() => assertNotInInstalledExtension(parentDir)).not.toThrow();
 	});
 
 	it("allows a project that holds an installed parent", () => {
-		installedParent(tempDir, { source: "manifest" });
+		installedParent(tempDir, "manifest");
 
-		expect(thrownBy(tempDir)).toBeUndefined();
+		expect(() => assertNotInInstalledExtension(tempDir)).not.toThrow();
 	});
 
 	it("refuses a local extension inside an installed grandparent", () => {
-		const parentDir = installedParent(tempDir, { source: "manifest" });
+		const parentDir = installedParent(tempDir, "manifest");
 		const localDir = path.join(parentDir, "_extensions", "acme", "local");
 		fs.mkdirSync(localDir, { recursive: true });
 		fs.writeFileSync(path.join(localDir, "_extension.yml"), "title: Local\nversion: 1.0.0\n");
 
-		expect(thrownBy(localDir)).toBeInstanceOf(ExtensionError);
+		expect(() => assertNotInInstalledExtension(localDir)).toThrow(refused);
 	});
 });

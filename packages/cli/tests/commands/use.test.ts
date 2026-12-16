@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createUseBrandCommand, createUseTemplateCommand, type UseDeps } from "../../src/commands/use";
 import { ExitCode } from "../../src/exitCodes";
 import { run } from "../../src/main";
-import { fakeIO, fakeInterrupt } from "../helpers";
+import { fakeIO, fakeInterrupt, installedParent } from "../helpers";
 
 vi.mock("@inquirer/prompts", () => ({
 	confirm: vi.fn(async () => true),
@@ -351,20 +351,8 @@ describe("use brand", () => {
 });
 
 describe("use into an installed extension", () => {
-	/** An installed `acme/parent` with a source, which ships its own `_quarto.yml`, so the CLI finds it as the project. */
-	function installedParent(): string {
-		const parentDir = path.join(project, "_extensions", "acme", "parent");
-		fs.mkdirSync(parentDir, { recursive: true });
-		fs.writeFileSync(
-			path.join(parentDir, "_extension.yml"),
-			"title: Parent\nversion: 1.0.0\nsource: acme/parent@v1.0.0\n",
-		);
-		fs.writeFileSync(path.join(parentDir, "_quarto.yml"), "project:\n  type: default\n");
-		return parentDir;
-	}
-
 	it.each(["template", "brand"])("refuses a %s in an installed extension, before the trust prompt", async (kind) => {
-		const parentDir = installedParent();
+		const parentDir = installedParent(project);
 		const fake = fakeIO({ env: env(), cwd: parentDir, stdinIsTTY: true, stderrIsTTY: true });
 
 		expect(await run(["use", kind, "acme/thing"], fake.io, handlers())).toBe(ExitCode.Error);

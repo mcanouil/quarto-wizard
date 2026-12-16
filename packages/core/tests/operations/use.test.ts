@@ -12,6 +12,7 @@ import { getTemplateFiles, use, type UseOptions } from "../../src/operations/use
 import { readSourceRecord, writeSourceRecord, type SourceRecord } from "../../src/filesystem/sourceRecord.js";
 import { CancellationError, LocalEditsError } from "../../src/errors.js";
 import { downloadGitHubArchive } from "../../src/github/download.js";
+import { installedParent } from "../installedParent.js";
 import {
 	createSubdirectoryRepositoryArchive,
 	SUBDIRECTORY_REPOSITORY_TAG,
@@ -212,13 +213,6 @@ describe("use with targetSubdir", () => {
 		expect(fs.existsSync(path.join(projectDir, "_extensions"))).toBe(false);
 	});
 
-	/** Build `acme/parent` in the project, with a source in its manifest unless `withSource` is false. */
-	function installedParent(withSource = true): string {
-		const source = withSource ? "source: acme/parent@v1.0.0\n" : "";
-		createProjectFile("_extensions/acme/parent/_extension.yml", `title: Parent\nversion: 1.0.0\n${source}`);
-		return path.join(projectDir, "_extensions", "acme", "parent");
-	}
-
 	function createTemplateSource(): void {
 		createSourceFile(
 			"_extensions/owner/my-ext/_extension.yml",
@@ -230,7 +224,7 @@ describe("use with targetSubdir", () => {
 
 	it("should refuse a project folder in an installed parent", async () => {
 		createTemplateSource();
-		const parentDir = installedParent();
+		const parentDir = installedParent(projectDir, "manifest");
 
 		await expect(use({ type: "local", path: sourceDir }, { projectDir: parentDir })).rejects.toMatchObject({
 			code: "INSIDE_INSTALLED_EXTENSION",
@@ -241,7 +235,7 @@ describe("use with targetSubdir", () => {
 
 	it("should refuse a targetSubdir in an installed extension, and copy nothing", async () => {
 		createTemplateSource();
-		const parentDir = installedParent();
+		const parentDir = installedParent(projectDir, "manifest");
 
 		await expect(
 			use({ type: "local", path: sourceDir }, { projectDir, targetSubdir: "_extensions/acme/parent" }),
@@ -252,7 +246,7 @@ describe("use with targetSubdir", () => {
 
 	it("should refuse a subfolder that selectTargetSubdir returns in an installed extension", async () => {
 		createTemplateSource();
-		const parentDir = installedParent();
+		const parentDir = installedParent(projectDir, "manifest");
 
 		await expect(
 			use(
@@ -271,7 +265,7 @@ describe("use with targetSubdir", () => {
 
 	it("should copy into a targetSubdir in a local extension", async () => {
 		createTemplateSource();
-		const parentDir = installedParent(false);
+		const parentDir = installedParent(projectDir, "none");
 
 		await use({ type: "local", path: sourceDir }, { projectDir, targetSubdir: "_extensions/acme/parent/examples" });
 

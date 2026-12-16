@@ -318,10 +318,13 @@ export interface UseResult {
  *   or when the folder is inside an installed extension
  */
 function resolveTargetDir(projectDir: string, targetSubdir: string | undefined): string {
-	if (!targetSubdir) {
-		assertNotInInstalledExtension(projectDir);
-		return projectDir;
-	}
+	const targetDir = targetSubdir ? resolveSubdir(projectDir, targetSubdir) : projectDir;
+	assertNotInInstalledExtension(targetDir);
+	return targetDir;
+}
+
+/** The absolute folder of a subfolder of the project, refused when it is absolute or leaves the project. */
+function resolveSubdir(projectDir: string, targetSubdir: string): string {
 	if (path.isAbsolute(targetSubdir) || path.win32.isAbsolute(targetSubdir)) {
 		throw new ExtensionError(`The target folder ${targetSubdir} must be a relative subfolder of the project.`, {
 			code: "INVALID_TARGET_FOLDER",
@@ -335,7 +338,6 @@ function resolveTargetDir(projectDir: string, targetSubdir: string | undefined):
 			suggestion: "Give a folder below the project folder, for example drafts or docs/templates",
 		});
 	}
-	assertNotInInstalledExtension(resolved);
 	return resolved;
 }
 

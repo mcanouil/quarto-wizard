@@ -9,7 +9,7 @@ import type { Decider } from "../../src/decisions";
 import { ExitCode } from "../../src/exitCodes";
 import { run } from "../../src/main";
 import { ensureTrusted } from "../../src/trustGate";
-import { fakeIO } from "../helpers";
+import { fakeIO, installedParent } from "../helpers";
 
 vi.mock("@inquirer/prompts", () => ({
 	confirm: vi.fn(async () => true),
@@ -494,20 +494,8 @@ describe("Quarto check", () => {
 });
 
 describe("install into an installed extension", () => {
-	/** An installed `acme/parent` with a source, which ships its own `_quarto.yml`, so the CLI finds it as the project. */
-	function installedParent(): string {
-		const parentDir = path.join(project, "_extensions", "acme", "parent");
-		fs.mkdirSync(parentDir, { recursive: true });
-		fs.writeFileSync(
-			path.join(parentDir, "_extension.yml"),
-			"title: Parent\nversion: 1.0.0\nsource: acme/parent@v1.0.0\n",
-		);
-		fs.writeFileSync(path.join(parentDir, "_quarto.yml"), "project:\n  type: default\n");
-		return parentDir;
-	}
-
 	it("refuses to install into an installed extension, once and before any prompt", async () => {
-		const parentDir = installedParent();
+		const parentDir = installedParent(project);
 		const demo = path.join(root, "sources", "demo");
 		const fake = fakeIO({ env: env(), cwd: parentDir, stdinIsTTY: true, stderrIsTTY: true });
 
@@ -519,7 +507,7 @@ describe("install into an installed extension", () => {
 	});
 
 	it("reports the refusal code in JSON output", async () => {
-		const parentDir = installedParent();
+		const parentDir = installedParent(project);
 		const fake = fakeIO({ env: env(), cwd: parentDir });
 
 		expect(await run(["install", path.join(root, "sources", "demo"), "--json"], fake.io, command())).toBe(
