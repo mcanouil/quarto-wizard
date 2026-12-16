@@ -11,13 +11,18 @@ It says where the extension came from, and it holds a checksum of each installed
 Quarto 2 writes and reads the same file.
 You can install an extension with Quarto Wizard and update it with Quarto 2, or the other way round.
 Each tool finds the source in the record and checks the files against the checksums.
+Quarto 2 publishes the format as a [specification](https://quarto-dev.github.io/q2/guides/extensions/source-record.html), with a JSON Schema.
 
 Do not edit the file by hand.
 Quarto Wizard and Quarto 2 both write it.
 
+Quarto Wizard writes its own data under the `quarto-wizard` key.
+The specification keeps the other top-level keys for Quarto 2, and for one key per other tool.
+
 When Quarto Wizard replaces an extension, it writes again only the keys that it uses.
 It keeps all other keys of the record, with their values.
 These keys can come from Quarto 2, from a newer version of Quarto Wizard, or from a different tool.
+If Quarto Wizard cannot read the record, or the record has a newer version, a replace writes a new record without the old keys.
 Quarto Wizard does not change these keys, also when they are no longer correct after an update.
 The tool that writes a key must keep it correct.
 
@@ -27,8 +32,8 @@ The record holds these items:
 
 - The source that you installed from, for example `owner/repository@v1.2.0`.
 - The type of the source: GitHub, URL, local folder or local archive.
-- For a GitHub source, the update source in the `track` key.
-- The full commit in the `commit` key, when the archive names one.
+- For a GitHub source, the update source in the `track` key of the `quarto-wizard` block.
+- The full commit in the `commit` key of the `quarto-wizard` block, when the archive names one.
   A local folder has no commit.
 - A checksum for each file of the extension.
 
@@ -51,7 +56,7 @@ A GitHub extension follows one of three update sources:
 - `commit`: one commit.
   An install from a commit, such as `owner/repo@abc1234`, stays on that commit.
 
-Quarto Wizard saves the choice as `track` in the record.
+Quarto Wizard saves the choice as `track` in the `quarto-wizard` block of the record.
 An update follows the saved value, and not the current setting.
 The `@ref` in the source only says where the files came from.
 It never stops an update.
@@ -96,11 +101,17 @@ See [Configuration](configuration.qmd).
 Before Quarto Wizard replaces an extension, it compares the files with the checksums in the record.
 A file that you changed, removed or added counts as a local change.
 
-A `.DS_Store`, `Thumbs.db` or `desktop.ini` file that appears after the install is not a local change.
-macOS and Windows write these files into a folder when you open it.
+macOS and Windows write `.DS_Store`, `Thumbs.db` and `desktop.ini` files into a folder when you open it.
+Quarto Wizard does not install these files, and it does not check them.
+This is true in every folder of the extension, and for every combination of upper case and lower case letters.
 
 The checksums compare the bytes of each file, line endings included.
 If Git changes the line endings when you clone the project, for example with `core.autocrlf` set to `true`, each changed file counts as a local change.
+To stop this, Quarto Wizard creates the file `_extensions/.gitattributes` when it installs or updates an extension.
+The file holds the rule `* -text`, which tells Git not to change the line endings of the extension files.
+If the file exists, Quarto Wizard does not change it.
+Commit the file with the extensions.
+When you remove the last extension, Quarto Wizard keeps the file, so the `_extensions` folder stays.
 
 If the extension has local changes, Quarto Wizard does not replace it.
 It shows a warning that lists the files, at most ten.

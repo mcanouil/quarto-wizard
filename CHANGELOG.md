@@ -20,7 +20,7 @@
 - refactor: Remove the `defaultBranch` and `latestCommit` options of `ResolveVersionOptions` and `DownloadOptions` in `@quarto-wizard/core`. `resolveVersion()` now reads the head of the default branch from GitHub itself. (#540)
 - feat: Require VS Code 1.109 or later. (#552)
 - feat: Keep an extension installed from a commit on that commit. Update no longer offers it a version, and Change Update Source moves it to the latest tag or the default branch. (#552)
-- feat: Record the update source and the installed commit at the top level of `.quarto-source.yml`, as proposed for Quarto 2. (#552)
+- feat: Record the update source and the installed commit under the `quarto-wizard` key of `.quarto-source.yml`, which the Quarto 2 specification sets aside for Quarto Wizard. (#552)
 - feat: Read `QUARTO_WIZARD_TOKEN` first, then `GH_TOKEN`, then `GITHUB_TOKEN`. `GITHUB_TOKEN` no longer takes precedence. (#554)
 - refactor: Require `./`, `../` or an absolute path for a local source in `parseInstallSource()` of `@quarto-wizard/core`, which no longer checks the file system and rejects a bare name such as `lightbox`. The new `resolveInstallSource()` resolves a bare name through the registry. (#558)
 - refactor: Remove the proxy module from `@quarto-wizard/core`: `proxyFetch()`, `clearProxyAgentCache()`, `getProxyConfig()`, `shouldBypassProxy()`, `getProxyForUrl()`, `ProxyConfig` and `ProxyFetchOptions`. Core now calls the global `fetch`, so a library consumer sets its own proxy, for example with `http.setGlobalProxyFromEnv()`. (#581)
@@ -53,6 +53,9 @@
 - feat: Add `confirmLocalEdits` to `InstallOptions` and `UseOptions` in `@quarto-wizard/core`, with the `EditedExtension` type that it receives. It is called once with every selected extension that has local changes, before any of them is replaced, and without it `LocalEditsError` is thrown as before. (#576)
 - feat: Add `extensionIds` to `InstallOptions`, and `validateQuartoVersion` to `UseOptions` and `UpdateOptions`, in `@quarto-wizard/core`. `applyUpdates()` skips an update refused for `quarto-required` with the reason `quarto-version`. (#587)
 - feat: Add the `filter` option to `checkForUpdates()` in `@quarto-wizard/core`, and `projectDirs` to `RepositoryFailure` and `UpdateCheckFailure`, which name the projects that each failure or registry fallback concerns.
+- feat: Add the `skipFile` argument to `copyDirectory()` and the `extensionsDir` field to `ExtensionInstallPlan` in `@quarto-wizard/core`. (#603)
+- feat: Make `writeSourceRecord()` in `@quarto-wizard/core` refuse an empty source, and make `readSourceRecord()` report a record whose `version` is below 1 as unreadable. (#603)
+- feat: Create `_extensions/.gitattributes` with `* -text` when an install writes an extension and the file is missing, so Git keeps extension files byte for byte. A line ending change no longer makes every file look edited. (#603)
 
 ### Bug Fixes
 
@@ -133,6 +136,7 @@
 - fix: Hide the Typst preview code lens and command in an untrusted workspace, and say why the preview cannot run each time you ask for it. Before, a second click did nothing visible. (#595)
 - fix: Write the `path` of each extension in the JSON of `qw install` and `qw remove`, and the project label of `qw update -r`, with forward slashes on every platform. Before, Windows wrote backslashes. (#596)
 - fix: Read `~\` as the home folder on Windows, and `~` alone as the home folder on every platform, in a local install source. Before, `qw install ~\my-extension` failed as an invalid GitHub name. (#596)
+- fix: Leave `.DS_Store`, `Thumbs.db` and `desktop.ini` out of an install and out of its checksums, in any folder and in any case, as the Quarto 2 specification asks. A replace over a record that Quarto Wizard cannot read now writes a clean record. (#603)
 
 ### Performance
 

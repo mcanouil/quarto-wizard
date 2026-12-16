@@ -758,7 +758,7 @@ describe("use with a local archive source", () => {
 
 		expect(direct.install.success).toBe(true);
 		expect(selectedFirst.install.success).toBe(true);
-		expect(fs.readdirSync(path.join(projectDir, "_extensions"))).toEqual(["flat"]);
+		expect(fs.readdirSync(path.join(projectDir, "_extensions"))).toEqual([".gitattributes", "flat"]);
 	});
 
 	it("removes the temporary extraction directory when quarto-required is refused", async () => {

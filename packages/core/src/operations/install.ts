@@ -35,6 +35,7 @@ import type { LocalEdit } from "../types/localEdit.js";
 import {
 	NO_SOURCE_RECORD,
 	getExtensionInstallPath,
+	getExtensionsDir,
 	toInstalledExtension,
 	type InstalledExtension,
 } from "../filesystem/discovery.js";
@@ -46,6 +47,7 @@ import {
 	getInstalledState,
 	readSourceRecord,
 	readSourceRecordKeys,
+	isOperatingSystemFile,
 	writeSourceRecord,
 	type SourceRecord,
 	type SourceRecordData,
@@ -1060,6 +1062,42 @@ function checkReplacement(
 	return { action: "write", untracked: state.kind === "untracked" };
 }
 
+const GITATTRIBUTES_CONTENT = [
+	"# Created by Quarto Wizard. Tells git to keep installed extension files",
+	"# byte-for-byte as installed, without converting line endings. Each",
+	"# extension's .quarto-source.yml records a hash of every file, and a",
+	"# converted file would look like a local edit.",
+	"#",
+	"# You can edit this file. Quarto Wizard only creates it when it is missing.",
+	"* -text",
+	"",
+].join("\n");
+
+/**
+ * Create `.gitattributes` in the `_extensions` folder when it is missing, as the q2 specification asks.
+ *
+ * `-text` stops git from converting line endings, for example under `core.autocrlf`, so the hashes of the
+ * install records stay true. An existing file belongs to the user and is not changed.
+ *
+ * @param extensionsDir - The `_extensions` folder of the project
+ */
+async function ensureGitattributes(extensionsDir: string): Promise<void> {
+	const file = path.join(extensionsDir, ".gitattributes");
+	try {
+		await fs.promises.writeFile(file, GITATTRIBUTES_CONTENT, { flag: "wx" });
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+			throw new ExtensionError(
+				`The extension is installed, but Quarto Wizard could not create ${file}: ${getErrorMessage(error)}.`,
+				{
+					cause: error,
+					suggestion: `Make ${extensionsDir} writable, or create ${file} with the line "* -text".`,
+				},
+			);
+		}
+	}
+}
+
 /**
  * Write an extension to disk, replacing the installed copy only once the new one is complete.
  *
@@ -1091,7 +1129,7 @@ async function writeExtensionToDisk(
 	const backupDir = `${stagingDir}.old`;
 	let movedAside = false;
 	try {
-		const staged = await copyDirectory(sourceDir, stagingDir);
+		const staged = await copyDirectory(sourceDir, stagingDir, isOperatingSystemFile);
 		const record = writeSourceRecord(stagingDir, recordData, previousKeys);
 		try {
 			await fs.promises.rename(targetDir, backupDir);
@@ -1132,7 +1170,9 @@ async function writeExtensionToDisk(
  */
 async function collectExtensionFiles(sourceDir: string): Promise<string[]> {
 	const absolutePaths = await collectFiles(sourceDir);
-	return absolutePaths.map((p) => path.relative(sourceDir, p));
+	return absolutePaths
+		.filter((p) => !isOperatingSystemFile(toRelativePosixPath(sourceDir, p)))
+		.map((p) => path.relative(sourceDir, p));
 }
 
 /**
@@ -1145,6 +1185,8 @@ export interface ExtensionInstallPlan {
 	manifestResult: ManifestReadResult;
 	/** Folder the extension is installed to. */
 	targetDir: string;
+	/** The `_extensions` folder of the project. */
+	extensionsDir: string;
 	/** Whether a copy is installed in `targetDir`. */
 	alreadyExists: boolean;
 	/** What the install does to the installed copy. */
@@ -1190,7 +1232,14 @@ export async function planExtensionInstall(
 		force,
 		replaceSameVersion,
 	);
-	return { extension, manifestResult, targetDir, alreadyExists, replacement };
+	return {
+		extension,
+		manifestResult,
+		targetDir,
+		extensionsDir: getExtensionsDir(projectDir),
+		alreadyExists,
+		replacement,
+	};
 }
 
 /**
@@ -1329,6 +1378,7 @@ export async function installPlannedExtension(
 	onProgress?.({ phase: "installing", message: `Installing ${formatExtensionId(extensionId)}...` });
 
 	const { filesCreated, record } = await writeExtensionToDisk(extension.path, targetDir, recordData, previousKeys);
+	await ensureGitattributes(plan.extensionsDir);
 	const installed = toInstalledExtension(
 		extensionId,
 		manifestResult.manifest,

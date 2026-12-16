@@ -13,6 +13,7 @@ import {
 	readSourceRecordKeys,
 	writeSourceRecord,
 } from "../src/filesystem/sourceRecord.js";
+import { ExtensionError } from "../src/errors.js";
 import { recordedCommit, recordedTrack } from "../src/types/manifest.js";
 
 const FIXTURE_DIR = path.join(__dirname, "fixtures", "q2-record");
@@ -24,6 +25,8 @@ const HEADER = [
 	"# installed file. Before replacing this extension, `q2 add` compares the",
 	"# files against these hashes and refuses (without --force) to overwrite",
 	"# local changes.",
+	"#",
+	"# Format: https://quarto-dev.github.io/q2/guides/extensions/source-record.html",
 	"",
 ].join("\n");
 
@@ -89,8 +92,17 @@ describe("sourceRecord.ts", () => {
 
 	describe("track", () => {
 		const FULL_COMMIT = "3f9c2e1a4b5d6c7e8f90123456789abcdef01234";
+		const TOP_LEVEL_TRACK_RECORD = [
+			"version: 1",
+			"source: acme/demo",
+			"kind: github",
+			"track: branch",
+			`commit: ${FULL_COMMIT}`,
+			"files: {}",
+			"",
+		].join("\n");
 
-		it("writes track and commit after ref and before files", () => {
+		it("writes track and commit in the quarto-wizard block", () => {
 			writeFile("_extension.yml", "title: Demo\n");
 
 			writeSourceRecord(
@@ -99,36 +111,36 @@ describe("sourceRecord.ts", () => {
 					source: "acme/demo@v1.0.0",
 					kind: "github",
 					ref: "v1.0.0",
-					track: "tag",
+					track: "branch",
 					commit: FULL_COMMIT,
 					quartoWizard: { sourceType: "registry" },
 				},
 				{ installed: "2026-11-11" },
 			);
 			const content = fs.readFileSync(path.join(tempDir, SOURCE_RECORD_FILENAME), "utf-8");
+			const block = (yaml.load(content) as Record<string, unknown>)["quarto-wizard"];
 
 			expect(topLevelKeys(content)).toEqual([
 				"version",
 				"source",
 				"kind",
 				"ref",
-				"track",
-				"commit",
 				"files",
 				"installed",
 				"quarto-wizard",
 			]);
-			expect(content).toContain(`track: tag\ncommit: ${FULL_COMMIT}\nfiles:`);
+			expect(block).toEqual({ "source-type": "registry", track: "branch", commit: FULL_COMMIT });
+			expect(
+				content.endsWith(`quarto-wizard:\n  source-type: registry\n  track: branch\n  commit: ${FULL_COMMIT}\n`),
+			).toBe(true);
 		});
 
-		it("writes quarto-wizard with source-type only", () => {
+		it("writes quarto-wizard with source-type only when there is no track or commit", () => {
 			writeFile("_extension.yml", "title: Demo\n");
 
 			writeSourceRecord(tempDir, {
 				source: "acme/demo",
 				kind: "github",
-				track: "branch",
-				commit: FULL_COMMIT,
 				quartoWizard: { sourceType: "registry" },
 			});
 			const content = fs.readFileSync(path.join(tempDir, SOURCE_RECORD_FILENAME), "utf-8");
@@ -136,22 +148,21 @@ describe("sourceRecord.ts", () => {
 			expect(content.endsWith("quarto-wizard:\n  source-type: registry\n")).toBe(true);
 		});
 
-		it("drops track and commit from a kept quarto-wizard block", () => {
+		it("replaces track and commit in a kept quarto-wizard block", () => {
 			writeFile("_extension.yml", "title: Demo\n");
 
 			writeSourceRecord(
 				tempDir,
-				{ source: "acme/demo", kind: "github", track: "tag", quartoWizard: { sourceType: "registry" } },
+				{ source: "acme/demo", kind: "github", quartoWizard: { sourceType: "registry" } },
 				{ "quarto-wizard": { track: "branch", commit: FULL_COMMIT, other: 1 } },
 			);
 			const content = fs.readFileSync(path.join(tempDir, SOURCE_RECORD_FILENAME), "utf-8");
 			const block = (yaml.load(content) as Record<string, unknown>)["quarto-wizard"];
 
 			expect(block).toEqual({ "source-type": "registry", other: 1 });
-			expect(content).not.toContain(FULL_COMMIT);
 		});
 
-		it("reads track and commit from the top level", () => {
+		it("reads track and commit from the quarto-wizard block", () => {
 			writeFile("_extension.yml", "title: Demo\n");
 
 			const written = writeSourceRecord(tempDir, {
@@ -160,30 +171,19 @@ describe("sourceRecord.ts", () => {
 				track: "branch",
 				commit: FULL_COMMIT,
 			});
+			const content = fs.readFileSync(path.join(tempDir, SOURCE_RECORD_FILENAME), "utf-8");
 			const result = readSourceRecord(tempDir);
 
+			expect(topLevelKeys(content)).not.toContain("track");
 			expect(result).toEqual({ status: "ok", record: written });
 			if (result.status !== "ok") return;
 			expect(result.record.track).toBe("branch");
 			expect(result.record.commit).toBe(FULL_COMMIT);
-			expect(result.record).not.toHaveProperty("quartoWizard");
 		});
 
-		it("ignores quarto-wizard.track and quarto-wizard.commit", () => {
+		it("ignores top-level track and commit", () => {
 			writeFile("_extension.yml", "title: Demo\n");
-			writeFile(
-				SOURCE_RECORD_FILENAME,
-				[
-					"version: 1",
-					"source: acme/demo",
-					"kind: github",
-					"files: {}",
-					"quarto-wizard:",
-					"  track: branch",
-					`  commit: ${FULL_COMMIT}`,
-					"",
-				].join("\n"),
-			);
+			writeFile(SOURCE_RECORD_FILENAME, TOP_LEVEL_TRACK_RECORD);
 
 			const result = readSourceRecord(tempDir);
 
@@ -191,9 +191,21 @@ describe("sourceRecord.ts", () => {
 			if (result.status !== "ok") return;
 			expect(result.record).not.toHaveProperty("track");
 			expect(result.record).not.toHaveProperty("commit");
-			expect(result.record).not.toHaveProperty("quartoWizard");
 			expect(recordedTrack(result.record)).toBe("tag");
 			expect(recordedCommit(result.record)).toBeNull();
+		});
+
+		it("keeps top-level track and commit as q2 keys", () => {
+			writeFile("_extension.yml", "title: Demo\n");
+			writeFile(SOURCE_RECORD_FILENAME, TOP_LEVEL_TRACK_RECORD);
+
+			writeSourceRecord(tempDir, { source: "acme/demo", kind: "github", track: "tag" }, readSourceRecordKeys(tempDir));
+			const content = fs.readFileSync(path.join(tempDir, SOURCE_RECORD_FILENAME), "utf-8");
+			const written = yaml.load(content) as Record<string, unknown>;
+
+			expect(written.track).toBe("branch");
+			expect(written.commit).toBe(FULL_COMMIT);
+			expect(written["quarto-wizard"]).toEqual({ track: "tag" });
 		});
 
 		it("reads an unknown track as tag", () => {
@@ -278,6 +290,23 @@ describe("sourceRecord.ts", () => {
 			expect(content).toContain("quarto-wizard:\n  source-type: registry\n");
 		});
 
+		it("throws on an empty source", () => {
+			writeFile("_extension.yml", "title: Demo\n");
+
+			expect(() => writeSourceRecord(tempDir, { source: "", kind: "local-dir" })).toThrow(ExtensionError);
+			expect(fs.existsSync(path.join(tempDir, SOURCE_RECORD_FILENAME))).toBe(false);
+		});
+
+		it("omits an empty ref", () => {
+			writeFile("_extension.yml", "title: Demo\n");
+
+			const written = writeSourceRecord(tempDir, { source: "acme/demo", kind: "github", ref: "" });
+			const content = fs.readFileSync(path.join(tempDir, SOURCE_RECORD_FILENAME), "utf-8");
+
+			expect(topLevelKeys(content)).toEqual(["version", "source", "kind", "files"]);
+			expect(written).not.toHaveProperty("ref");
+		});
+
 		it("omits ref and quarto-wizard when absent", () => {
 			writeFile("_extension.yml", "title: Demo\n");
 
@@ -318,7 +347,7 @@ describe("sourceRecord.ts", () => {
 					"ref: v1.0.0",
 					"installed: 2026-11-11",
 					"files:",
-					"  old.lua: 0000",
+					'  old.lua: "0000"',
 					"other-tool:",
 					"  pinned: true",
 					"quarto-wizard:",
@@ -375,10 +404,27 @@ describe("sourceRecord.ts", () => {
 	});
 
 	describe("readSourceRecordKeys", () => {
-		it("reads the keys of a record that is not readable as a record", () => {
-			writeFile(SOURCE_RECORD_FILENAME, "version: 2\nfuture: kept\n");
+		it("reads no keys from an unreadable or newer record", () => {
+			writeFile(
+				SOURCE_RECORD_FILENAME,
+				"version: 2\nsource: acme/demo\nkind: github\nfiles: {}\nquarto-wizard:\n  future: kept\n",
+			);
+			expect(readSourceRecordKeys(tempDir)).toBeUndefined();
 
-			expect(readSourceRecordKeys(tempDir)).toEqual({ version: 2, future: "kept" });
+			writeFile(SOURCE_RECORD_FILENAME, "version: 1\nsource: acme/demo\nkind: github\nfuture: kept\n");
+			expect(readSourceRecordKeys(tempDir)).toBeUndefined();
+		});
+
+		it("reads the keys of a readable record", () => {
+			writeFile(SOURCE_RECORD_FILENAME, "version: 1\nsource: acme/demo\nkind: github\nfiles: {}\nfuture: kept\n");
+
+			expect(readSourceRecordKeys(tempDir)).toEqual({
+				version: 1,
+				source: "acme/demo",
+				kind: "github",
+				files: {},
+				future: "kept",
+			});
 		});
 
 		it("reads no keys when there is no record, a YAML error, or no mapping", () => {
@@ -412,6 +458,14 @@ describe("sourceRecord.ts", () => {
 			expect(readSourceRecord(tempDir)).toEqual({ status: "unreadable" });
 		});
 
+		it("reports a version that is not a positive integer as unreadable", () => {
+			writeFile(SOURCE_RECORD_FILENAME, `${base.replace("version: 1", "version: 0")}files: {}\n`);
+			expect(readSourceRecord(tempDir)).toEqual({ status: "unreadable" });
+
+			writeFile(SOURCE_RECORD_FILENAME, `${base.replace("version: 1", "version: -1")}files: {}\n`);
+			expect(readSourceRecord(tempDir)).toEqual({ status: "unreadable" });
+		});
+
 		it("reports a record with a newer schema version as unreadable", () => {
 			writeFile(SOURCE_RECORD_FILENAME, "version: 2\nsource: acme/demo\nkind: github\nfiles: {}\n");
 			expect(readSourceRecord(tempDir)).toEqual({ status: "unreadable" });
@@ -419,6 +473,16 @@ describe("sourceRecord.ts", () => {
 	});
 
 	describe("hashExtensionFiles", () => {
+		it("does not hash operating system files", () => {
+			writeFile("x.lua", "-- x\n");
+			writeFile(".DS_Store", "finder\n");
+			writeFile("a/.ds_store", "finder\n");
+			writeFile("b/THUMBS.DB", "explorer\n");
+			writeFile("Desktop.ini", "explorer\n");
+
+			expect(Object.keys(hashExtensionFiles(tempDir))).toEqual(["x.lua"]);
+		});
+
 		it("excludes only the top-level record from files", () => {
 			writeFile("_extension.yml", "title: Demo\n");
 			writeFile(SOURCE_RECORD_FILENAME, "version: 1\n");
@@ -519,17 +583,29 @@ describe("sourceRecord.ts", () => {
 			expect(getInstalledState(tempDir).kind).toBe("unmodified");
 		});
 
-		it("still reports a recorded operating system file that changed", () => {
+		it("ignores a recorded operating system file", () => {
 			writeFile("_extension.yml", "title: Demo\n");
+			writeSourceRecord(tempDir, { source: "acme/demo", kind: "github" });
+			const file = path.join(tempDir, SOURCE_RECORD_FILENAME);
+			const recorded = yaml.load(fs.readFileSync(file, "utf-8")) as Record<string, unknown>;
+			const files = recorded.files as Record<string, string>;
+			files[".DS_Store"] = "a".repeat(64);
+			files["sub/Thumbs.db"] = "b".repeat(64);
+			fs.writeFileSync(file, yaml.dump(recorded));
+
 			writeFile(".DS_Store", "finder\n");
+
+			expect(getInstalledState(tempDir).kind).toBe("unmodified");
+		});
+
+		it("ignores operating system files in any case", () => {
+			writeFile("_extension.yml", "title: Demo\n");
 			writeSourceRecord(tempDir, { source: "acme/demo", kind: "github" });
 
-			writeFile(".DS_Store", "finder again\n");
+			writeFile("a/.ds_store", "finder\n");
+			writeFile("DESKTOP.INI", "explorer\n");
 
-			expect(getInstalledState(tempDir)).toEqual({
-				kind: "modified",
-				edits: [{ path: ".DS_Store", change: "modified" }],
-			});
+			expect(getInstalledState(tempDir).kind).toBe("unmodified");
 		});
 
 		it("reports added files named like Object.prototype members", () => {

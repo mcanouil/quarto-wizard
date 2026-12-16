@@ -187,8 +187,8 @@ describe("checkForUpdates", () => {
 	/** Install record of a GitHub source, with its update mode and its commit when set. */
 	function githubRecord(source: string, track: "tag" | "branch" | "commit", commit?: string): string {
 		const ref = source.includes("@") ? `ref: ${source.slice(source.lastIndexOf("@") + 1)}\n` : "";
-		const commitLine = commit ? `commit: ${commit}\n` : "";
-		return `version: 1\nsource: ${source}\nkind: github\n${ref}track: ${track}\n${commitLine}files: {}\n`;
+		const commitLine = commit ? `  commit: ${commit}\n` : "";
+		return `version: 1\nsource: ${source}\nkind: github\n${ref}files: {}\nquarto-wizard:\n  track: ${track}\n${commitLine}`;
 	}
 
 	describe("registry fallback", () => {

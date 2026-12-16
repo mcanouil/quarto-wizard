@@ -17,6 +17,7 @@ import {
 	type InstallSource,
 } from "../../src/operations/install.js";
 import { CancellationError, ExtensionError, LocalEditsError } from "../../src/errors.js";
+import { remove } from "../../src/operations/remove.js";
 import type { DiscoveredExtension } from "../../src/archive/extract.js";
 import {
 	getInstalledState,
@@ -1008,7 +1009,7 @@ describe("install record", () => {
 		await install(parseInstallSource(await rootExtensionArchive("myext-1.0.0", "1.0.0")), { projectDir });
 		await install(parseInstallSource(await rootExtensionArchive("myext-v1.1.0", "1.1.0")), { projectDir });
 
-		expect(fs.readdirSync(path.join(projectDir, "_extensions"))).toEqual(["myext"]);
+		expect(fs.readdirSync(path.join(projectDir, "_extensions"))).toEqual([".gitattributes", "myext"]);
 		expect(fs.readFileSync(path.join(projectDir, "_extensions", "myext", "demo.lua"), "utf-8")).toBe("-- 1.1.0\n");
 	});
 
@@ -1025,6 +1026,105 @@ describe("install record", () => {
 		expect(result.extension.recordStatus).toBe("ok");
 		expect(result.extension.manifest.source).toBe(record.source);
 		expect(result.extension.manifest.sourceType).toBe("local");
+	});
+
+	it("does not install operating system files", async () => {
+		const source = extensionSource(path.join(tempDir, "source"));
+		writeFiles(source, { "_extensions/demo/.DS_Store": "finder\n", "_extensions/demo/assets/Thumbs.db": "explorer\n" });
+
+		const result = await install(parseInstallSource(source), { projectDir });
+
+		const dir = path.join(projectDir, "_extensions", "demo");
+		expect(fs.existsSync(path.join(dir, ".DS_Store"))).toBe(false);
+		expect(fs.existsSync(path.join(dir, "assets", "Thumbs.db"))).toBe(false);
+		const names = result.filesCreated.map((file) => path.basename(file));
+		expect(names).not.toContain(".DS_Store");
+		expect(names).not.toContain("Thumbs.db");
+	});
+
+	it("does not list operating system files in a dry run", async () => {
+		const source = extensionSource(path.join(tempDir, "source"));
+		writeFiles(source, { "_extensions/demo/.DS_Store": "finder\n" });
+
+		const result = await install(parseInstallSource(source), { projectDir, dryRun: true });
+
+		const names = result.wouldCreate?.map((file) => path.basename(file));
+		expect(names).toContain("demo.lua");
+		expect(names).not.toContain(".DS_Store");
+	});
+
+	it("creates _extensions/.gitattributes on install", async () => {
+		const source = extensionSource(path.join(tempDir, "source"));
+
+		await install(parseInstallSource(source), { projectDir });
+
+		const content = fs.readFileSync(path.join(projectDir, "_extensions", ".gitattributes"), "utf-8");
+		expect(content.startsWith("# Created by Quarto Wizard.")).toBe(true);
+		expect(content.endsWith("\n* -text\n")).toBe(true);
+	});
+
+	it("creates _extensions/.gitattributes for an extension with an owner", async () => {
+		mockGitHubDownload({ tagName: "v1.2.0" });
+
+		await install(parseInstallSource("owner/repo@v1.2.0"), { projectDir });
+
+		expect(fs.existsSync(path.join(projectDir, "_extensions", ".gitattributes"))).toBe(true);
+		expect(fs.existsSync(path.join(projectDir, "_extensions", "owner", ".gitattributes"))).toBe(false);
+	});
+
+	it("keeps an existing _extensions/.gitattributes", async () => {
+		const source = extensionSource(path.join(tempDir, "source"));
+		writeFiles(projectDir, { "_extensions/.gitattributes": "custom\n" });
+
+		await install(parseInstallSource(source), { projectDir });
+
+		expect(fs.readFileSync(path.join(projectDir, "_extensions", ".gitattributes"), "utf-8")).toBe("custom\n");
+	});
+
+	it("writes no .gitattributes when nothing changes", async () => {
+		const source = extensionSource(path.join(tempDir, "source"));
+		await install(parseInstallSource(source), { projectDir });
+		fs.rmSync(path.join(projectDir, "_extensions", ".gitattributes"));
+
+		const result = await install(parseInstallSource(source), { projectDir });
+
+		expect(result.unchanged).toBe(true);
+		expect(fs.existsSync(path.join(projectDir, "_extensions", ".gitattributes"))).toBe(false);
+	});
+
+	it("keeps _extensions/.gitattributes when the last extension is removed", async () => {
+		const source = extensionSource(path.join(tempDir, "source"));
+		await install(parseInstallSource(source), { projectDir });
+
+		await remove({ owner: null, name: "demo" }, { projectDir, cleanupEmpty: true });
+
+		expect(fs.readdirSync(path.join(projectDir, "_extensions"))).toEqual([".gitattributes"]);
+	});
+
+	it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+		"names the file and a fix when _extensions/.gitattributes cannot be created",
+		async () => {
+			mockGitHubDownload({ tagName: "v1.2.0" });
+			const extensionsDir = path.join(projectDir, "_extensions");
+			fs.mkdirSync(path.join(extensionsDir, "owner"), { recursive: true });
+			fs.chmodSync(extensionsDir, 0o555);
+			try {
+				const attempt = install(parseInstallSource("owner/repo@v1.2.0"), { projectDir });
+
+				await expect(attempt).rejects.toThrow(/could not create .*\.gitattributes/);
+				await expect(attempt).rejects.toMatchObject({ suggestion: expect.stringContaining("* -text") });
+			} finally {
+				fs.chmodSync(extensionsDir, 0o755);
+			}
+		},
+	);
+
+	it("writes no .gitattributes on a dry run", async () => {
+		const source = extensionSource(path.join(tempDir, "source"));
+
+		await install(parseInstallSource(source), { projectDir, dryRun: true });
+
+		expect(fs.existsSync(path.join(projectDir, "_extensions", ".gitattributes"))).toBe(false);
 	});
 
 	it("install records ref for a pinned source", async () => {
@@ -1068,9 +1168,10 @@ describe("install record", () => {
 		const withoutCommit = fs
 			.readFileSync(recordPath, "utf-8")
 			.split("\n")
-			.filter((line) => !line.startsWith("commit:") && !line.startsWith("track:"))
+			.filter((line) => !/^\s*(commit|track):/.test(line))
 			.join("\n");
 		fs.writeFileSync(recordPath, withoutCommit);
+		expect(trackAndCommit(recordOf(installedDir()))).toEqual({});
 		fs.writeFileSync(path.join(installedDir(), "demo.lua"), "-- edited\n");
 		mockGitHubDownload({ tagName: "v1.2.0", fromTag: true, commitSha: FED_SHA });
 
@@ -1199,18 +1300,20 @@ describe("install record", () => {
 		await install(parseInstallSource("owner/repo"), { projectDir });
 		const recordPath = path.join(installedDir(), SOURCE_RECORD_FILENAME);
 		const content = fs.readFileSync(recordPath, "utf-8");
-		fs.writeFileSync(recordPath, content + "other-tool:\n  pinned: true\nquarto-wizard:\n  future: kept\n");
+		fs.writeFileSync(
+			recordPath,
+			content.replace("quarto-wizard:\n", "other-tool:\n  pinned: true\nquarto-wizard:\n  future: kept\n"),
+		);
 		mockGitHubDownload({ tagName: "abc1234", commitSha: ABC_SHA });
 
 		await install(parseInstallSource("owner/repo"), { projectDir });
 
 		const updated = fs.readFileSync(recordPath, "utf-8");
 		expect(updated).toContain("other-tool:\n  pinned: true\n");
-		expect(updated).toContain(`track: branch\ncommit: ${ABC_SHA}\nfiles:`);
-		expect(updated).toContain("quarto-wizard:\n  future: kept\n");
+		expect(updated).toContain(`quarto-wizard:\n  track: branch\n  commit: ${ABC_SHA}\n  future: kept\n`);
 	});
 
-	it("a forced install keeps the keys of a record it cannot read", async () => {
+	it("a forced install writes a clean record over one it cannot read", async () => {
 		mockGitHubDownload({ tagName: "fed9876", commitSha: FED_SHA });
 		await install(parseInstallSource("owner/repo"), { projectDir });
 		const recordPath = path.join(installedDir(), SOURCE_RECORD_FILENAME);
@@ -1219,7 +1322,7 @@ describe("install record", () => {
 
 		await install(parseInstallSource("owner/repo"), { projectDir, force: true });
 
-		expect(fs.readFileSync(recordPath, "utf-8")).toContain("other-tool: kept\n");
+		expect(fs.readFileSync(recordPath, "utf-8")).not.toContain("other-tool");
 		expect(trackAndCommit(recordOf(installedDir()))).toEqual({ track: "branch", commit: ABC_SHA });
 	});
 
@@ -1576,9 +1679,10 @@ describe("install record", () => {
 				fs
 					.readFileSync(recordPath, "utf-8")
 					.split("\n")
-					.filter((line) => !line.startsWith("commit:"))
+					.filter((line) => !/^\s*commit:/.test(line))
 					.join("\n"),
 			);
+			expect(recordOf(dir).commit).toBeUndefined();
 			fs.writeFileSync(path.join(dir, "demo.lua"), "-- edited\n");
 
 			const result = await install(parseInstallSource(archivePath), { projectDir });
@@ -1903,7 +2007,7 @@ describe("install over an installed copy", () => {
 
 		expect(installedLua()).toBe("-- one\n");
 		expect(fs.readFileSync(path.join(installedDir(), SOURCE_RECORD_FILENAME), "utf-8")).toBe(recordBefore);
-		expect(fs.readdirSync(path.join(projectDir, "_extensions"))).toEqual(["demo"]);
+		expect(fs.readdirSync(path.join(projectDir, "_extensions"))).toEqual([".gitattributes", "demo"]);
 	});
 
 	it("leaves no folder behind when the copy of a new extension fails", async () => {

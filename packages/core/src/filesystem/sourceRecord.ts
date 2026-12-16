@@ -37,6 +37,8 @@ const SOURCE_RECORD_HEADER = [
 	"# installed file. Before replacing this extension, `q2 add` compares the",
 	"# files against these hashes and refuses (without --force) to overwrite",
 	"# local changes.",
+	"#",
+	"# Format: https://quarto-dev.github.io/q2/guides/extensions/source-record.html",
 	"",
 ].join("\n");
 
@@ -55,9 +57,9 @@ export interface SourceRecord {
 	kind: SourceRecordKind;
 	/** The text after the last `@` of a GitHub source. */
 	ref?: string;
-	/** What a GitHub install fetched: the latest tag, the head of a branch, or one commit. */
+	/** What a GitHub install fetched: the latest tag, the head of a branch, or one commit (YAML key `quarto-wizard.track`). */
 	track?: InstallTrack;
-	/** Full commit SHA in lower case that the install fetched, when it is known. */
+	/** Full commit SHA in lower case that the install fetched, when it is known (YAML key `quarto-wizard.commit`). */
 	commit?: string;
 	/** Path relative to the extension folder, to the lowercase hex sha256 of the file. */
 	files: Record<string, string>;
@@ -87,9 +89,19 @@ export type InstalledState =
 /** What an install does to an extension, as Quarto 2 reports it. */
 export type InstallAction = "install" | "update" | "revert" | "no-change";
 
-/** Whether a file is one that the operating system writes, so that its appearance after the install is not a local change. */
-function isOperatingSystemFile(relativePath: string): boolean {
-	return OPERATING_SYSTEM_FILES.includes(relativePath.slice(relativePath.lastIndexOf("/") + 1));
+const OPERATING_SYSTEM_FILE_NAMES = OPERATING_SYSTEM_FILES.map((name) => name.toLowerCase());
+
+/**
+ * Check whether a file is one that the operating system writes, such as `.DS_Store`.
+ *
+ * The q2 specification leaves these files out of an install and out of its hashes.
+ * The name is compared ignoring ASCII case, in any folder.
+ *
+ * @param relativePath - Path of the file, `/`-separated
+ * @returns True when the last segment of the path is an operating system file name
+ */
+export function isOperatingSystemFile(relativePath: string): boolean {
+	return OPERATING_SYSTEM_FILE_NAMES.includes(relativePath.slice(relativePath.lastIndexOf("/") + 1).toLowerCase());
 }
 
 function compareCodePoints(a: string, b: string): number {
@@ -114,6 +126,9 @@ function hashDirectory(dir: string, relativeDir: string, depth: number, files: R
 			continue;
 		}
 		const stats = statFollowingLinks(fullPath);
+		if (stats.isFile() && isOperatingSystemFile(relativePath)) {
+			continue;
+		}
 		if (stats.isDirectory()) {
 			if (depth + 1 > MAX_DIRECTORY_DEPTH) {
 				throw new ExtensionError(
@@ -130,7 +145,7 @@ function hashDirectory(dir: string, relativeDir: string, depth: number, files: R
 /**
  * Hash every file in an extension folder, as Quarto 2 does.
  *
- * The walk follows symbolic links and skips the top-level install record.
+ * The walk follows symbolic links, and skips the top-level install record and the operating system files.
  * It stops with an error when it goes down more than 32 folders.
  *
  * The result has no prototype, so a file named `__proto__` or `constructor` is an ordinary key.
@@ -154,19 +169,37 @@ function isSourceRecordKind(value: unknown): value is SourceRecordKind {
 	return (SOURCE_RECORD_KINDS as readonly unknown[]).includes(value);
 }
 
-function parseQuartoWizard(value: unknown): SourceRecord["quartoWizard"] {
+/** Fields that Quarto Wizard keeps in the `quarto-wizard` block of the record. */
+type QuartoWizardFields = Pick<SourceRecord, "track" | "commit" | "quartoWizard">;
+
+function parseQuartoWizard(value: unknown): QuartoWizardFields {
 	if (!isPlainObject(value)) {
-		return undefined;
+		return {};
 	}
-	return value["source-type"] === "registry" ? { sourceType: "registry" } : undefined;
+	const fields: QuartoWizardFields = {};
+	if (isInstallTrack(value.track)) {
+		fields.track = value.track;
+	}
+	if (typeof value.commit === "string") {
+		fields.commit = value.commit;
+	}
+	if (value["source-type"] === "registry") {
+		fields.quartoWizard = { sourceType: "registry" };
+	}
+	return fields;
 }
 
 function parseSourceRecord(raw: unknown): SourceRecord | undefined {
 	if (!isPlainObject(raw)) {
 		return undefined;
 	}
-	const { version, source, kind, ref, track, commit, files } = raw;
-	if (!Number.isInteger(version) || typeof source !== "string" || !isSourceRecordKind(kind)) {
+	const { version, source, kind, ref, files } = raw;
+	if (
+		!Number.isInteger(version) ||
+		(version as number) < 1 ||
+		typeof source !== "string" ||
+		!isSourceRecordKind(kind)
+	) {
 		return undefined;
 	}
 	// A newer schema can give the file hashes another meaning.
@@ -188,17 +221,7 @@ function parseSourceRecord(raw: unknown): SourceRecord | undefined {
 	if (typeof ref === "string") {
 		record.ref = ref;
 	}
-	if (isInstallTrack(track)) {
-		record.track = track;
-	}
-	if (typeof commit === "string") {
-		record.commit = commit;
-	}
-	const quartoWizard = parseQuartoWizard(raw["quarto-wizard"]);
-	if (quartoWizard) {
-		record.quartoWizard = quartoWizard;
-	}
-	return record;
+	return { ...record, ...parseQuartoWizard(raw["quarto-wizard"]) };
 }
 
 /** Raw YAML of an install record: `absent`, `unreadable` (a read or YAML error), or the loaded value. */
@@ -222,8 +245,8 @@ function readRawRecord(dir: string): RawRecordResult {
  * Read the install record of an extension folder.
  *
  * Leading comments and unknown keys are accepted, as Quarto 2 accepts them.
- * A YAML error, a missing field, a field of the wrong type, an unknown `kind`, or a `version` greater than
- * `SOURCE_RECORD_VERSION` makes the record unreadable.
+ * A YAML error, a missing field, a field of the wrong type, an unknown `kind`, a `version` that is not a positive
+ * integer, or a `version` greater than `SOURCE_RECORD_VERSION` makes the record unreadable.
  *
  * @param dir - Extension folder
  * @returns `absent` when there is no record, `unreadable`, or the record
@@ -240,15 +263,16 @@ export function readSourceRecord(dir: string): SourceRecordReadResult {
 /**
  * Read every key of the install record of an extension folder, as YAML values.
  *
- * Give the result to `writeSourceRecord` to keep the keys of other tools and of newer versions.
- * A record with a newer schema version is read too.
+ * Give the result to `writeSourceRecord` to keep the keys of other tools.
+ * Only a readable record gives keys: q2 cannot tell which keys of an unreadable or newer record are its own,
+ * so a replace writes a clean record, as `q2 add --force` does.
  *
  * @param dir - Extension folder
- * @returns The keys, or `undefined` when there is no record, a YAML error, or no mapping
+ * @returns The keys, or `undefined` when there is no record or the record is unreadable
  */
 export function readSourceRecordKeys(dir: string): Record<string, unknown> | undefined {
 	const result = readRawRecord(dir);
-	return result.status === "ok" && isPlainObject(result.raw) ? result.raw : undefined;
+	return result.status === "ok" && parseSourceRecord(result.raw) ? (result.raw as Record<string, unknown>) : undefined;
 }
 
 /**
@@ -260,17 +284,21 @@ export function readSourceRecordKeys(dir: string): Record<string, unknown> | und
  * @param record - Source data of the record
  * @param previousKeys - Keys of the record that the install replaces, from `readSourceRecordKeys`
  * @returns The record that was written
+ * @throws ExtensionError when `record.source` is empty, which the q2 specification does not allow
  */
 export function writeSourceRecord(
 	dir: string,
 	record: SourceRecordData,
 	previousKeys?: Record<string, unknown>,
 ): SourceRecord {
+	if (record.source === "") {
+		throw new ExtensionError(`Cannot write the install record in ${dir}: the source is empty.`);
+	}
 	const written: SourceRecord = {
 		version: SOURCE_RECORD_VERSION,
 		source: record.source,
 		kind: record.kind,
-		...(record.ref !== undefined && { ref: record.ref }),
+		...(record.ref !== undefined && record.ref !== "" && { ref: record.ref }),
 		...(record.track !== undefined && { track: record.track }),
 		...(record.commit !== undefined && { commit: record.commit }),
 		files: hashExtensionFiles(dir),
@@ -290,20 +318,20 @@ function dumpYaml(value: unknown): string {
 	return yaml.dump(value, { lineWidth: -1, skipInvalid: true });
 }
 
-/** Top-level keys of the install record that Quarto Wizard writes itself. */
-const OWN_RECORD_KEYS = ["version", "source", "kind", "ref", "track", "commit", "files", "quarto-wizard"];
-
 /**
- * Keys of the `quarto-wizard` block that Quarto Wizard writes itself, or wrote before `track` and `commit`
- * moved to the top level. A rewrite drops a stale value of these keys.
+ * Top-level keys of the install record that Quarto Wizard writes itself.
+ * The q2 specification reserves every other top-level key for q2, so a rewrite keeps them as they are.
  */
-const OWN_QUARTO_WIZARD_KEYS = ["track", "source-type", "commit"];
+const OWN_RECORD_KEYS = ["version", "source", "kind", "ref", "files", "quarto-wizard"];
+
+/** Keys of the `quarto-wizard` block that Quarto Wizard writes itself. A rewrite drops a stale value of these keys. */
+const OWN_QUARTO_WIZARD_KEYS = ["source-type", "track", "commit"];
 
 /**
  * Format a record as YAML.
  *
- * The YAML keys are in this order: `version`, `source`, `kind`, `ref`, `track`, `commit`, `files`, the kept keys,
- * `quarto-wizard`.
+ * The YAML keys are in this order: `version`, `source`, `kind`, `ref`, `files`, the kept keys, `quarto-wizard`.
+ * The `quarto-wizard` block holds `source-type`, `track` and `commit`, then the kept keys of the old block.
  * The record has no empty `ref`, `track`, `commit` or `quartoWizard` key, as `writeSourceRecord` builds it.
  * The keys of `previousKeys` that Quarto Wizard does not own are kept as they are, in their order.
  * This holds for the top-level keys and for the keys of the `quarto-wizard` block.
@@ -312,11 +340,12 @@ const OWN_QUARTO_WIZARD_KEYS = ["track", "source-type", "commit"];
  * on its own, in code point order for `files` and in the order of the old record for kept keys.
  */
 function formatSourceRecord(record: SourceRecord, previousKeys: Record<string, unknown> | undefined): string {
-	const { files: hashes, quartoWizard: wizard, ...fields } = record;
+	const { files: hashes, quartoWizard: wizard, track, commit, ...fields } = record;
 	const paths = Object.keys(hashes).sort(compareCodePoints);
 	const files = paths.length === 0 ? "files: {}\n" : "files:\n" + indent(dumpEntries(hashes, paths));
 	const keptKeys = dumpEntries(otherKeys(previousKeys, OWN_RECORD_KEYS));
-	const ownQuartoWizard = wizard ? dumpYaml({ "source-type": wizard.sourceType }) : "";
+	const ownFields = { "source-type": wizard?.sourceType, track, commit };
+	const ownQuartoWizard = Object.values(ownFields).some((value) => value !== undefined) ? dumpYaml(ownFields) : "";
 	const quartoWizardBody =
 		ownQuartoWizard + dumpEntries(otherKeys(previousKeys?.["quarto-wizard"], OWN_QUARTO_WIZARD_KEYS));
 	const quartoWizard = quartoWizardBody === "" ? "" : "quarto-wizard:\n" + indent(quartoWizardBody);
@@ -367,6 +396,9 @@ export function getInstalledState(dir: string, recordResult?: SourceRecordReadRe
 	const current = hashExtensionFiles(dir);
 	const edits: LocalEdit[] = [];
 	for (const [filePath, hash] of Object.entries(recorded)) {
+		if (isOperatingSystemFile(filePath)) {
+			continue;
+		}
 		if (!Object.hasOwn(current, filePath)) {
 			edits.push({ path: filePath, change: "missing" });
 		} else if (current[filePath] !== hash) {
@@ -374,7 +406,7 @@ export function getInstalledState(dir: string, recordResult?: SourceRecordReadRe
 		}
 	}
 	for (const filePath of Object.keys(current)) {
-		if (!Object.hasOwn(recorded, filePath) && !isOperatingSystemFile(filePath)) {
+		if (!Object.hasOwn(recorded, filePath)) {
 			edits.push({ path: filePath, change: "added" });
 		}
 	}
