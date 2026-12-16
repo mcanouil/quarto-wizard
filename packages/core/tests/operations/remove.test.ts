@@ -10,19 +10,26 @@ import { remove, removeMultiple } from "../../src/operations/remove.js";
 import { discoverInstalledExtensions } from "../../src/filesystem/discovery.js";
 import { ExtensionError } from "../../src/errors.js";
 
-/** Build an installed `acme/parent` with `acme/child` embedded in it; `withSource` gives the parent a source. */
+/**
+ * Build an installed `acme/parent` with each of `children` embedded in it as `acme/<name>`.
+ * `withSource` gives the parent a source.
+ * `childDir` is the folder of the first child.
+ */
 function setupEmbedded(
 	rootDir: string,
-	{ withSource }: { withSource: boolean },
+	{ withSource, children = ["child"] }: { withSource: boolean; children?: string[] },
 ): { parentDir: string; childDir: string } {
 	const parentDir = path.join(rootDir, "_extensions", "acme", "parent");
-	const childDir = path.join(parentDir, "_extensions", "acme", "child");
-	fs.mkdirSync(childDir, { recursive: true });
+	fs.mkdirSync(parentDir, { recursive: true });
 	const source = withSource ? "source: acme/parent\n" : "";
 	fs.writeFileSync(path.join(parentDir, "_extension.yml"), `title: parent\nversion: 1.0.0\n${source}`);
-	fs.writeFileSync(path.join(childDir, "_extension.yml"), "title: child\nversion: 1.0.0\n");
-	fs.writeFileSync(path.join(childDir, "filter.lua"), "-- filter");
-	return { parentDir, childDir };
+	for (const name of children) {
+		const dir = path.join(parentDir, "_extensions", "acme", name);
+		fs.mkdirSync(dir, { recursive: true });
+		fs.writeFileSync(path.join(dir, "_extension.yml"), `title: ${name}\nversion: 1.0.0\n`);
+		fs.writeFileSync(path.join(dir, "filter.lua"), "-- filter");
+	}
+	return { parentDir, childDir: path.join(parentDir, "_extensions", "acme", children[0]) };
 }
 
 describe("remove", () => {
@@ -282,10 +289,8 @@ describe("removeMultiple", () => {
 	});
 
 	it("reports an error for each embedded id and deletes nothing", async () => {
-		const { parentDir, childDir } = setupEmbedded(tempDir, { withSource: true });
+		const { parentDir, childDir } = setupEmbedded(tempDir, { withSource: true, children: ["child", "other"] });
 		const otherDir = path.join(parentDir, "_extensions", "acme", "other");
-		fs.mkdirSync(otherDir, { recursive: true });
-		fs.writeFileSync(path.join(otherDir, "_extension.yml"), "title: other\nversion: 1.0.0\n");
 
 		const results = await removeMultiple(
 			[
