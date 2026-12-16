@@ -2151,3 +2151,97 @@ describe("install over an installed copy", () => {
 		expect(fs.readdirSync(projectDir)).toEqual([]);
 	});
 });
+
+describe("install into an installed extension", () => {
+	let tempDir: string;
+	let projectDir: string;
+
+	beforeEach(() => {
+		tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "qw-install-guard-"));
+		projectDir = path.join(tempDir, "project");
+		fs.mkdirSync(projectDir);
+	});
+
+	afterEach(() => {
+		vi.mocked(downloadGitHubArchive).mockReset();
+		fs.rmSync(tempDir, { recursive: true, force: true });
+	});
+
+	/** Build `acme/parent` in the project, with its source in the manifest, in an install record, or nowhere. */
+	function installedParent(source: "manifest" | "record" | "none"): string {
+		const parentDir = path.join(projectDir, "_extensions", "acme", "parent");
+		fs.mkdirSync(parentDir, { recursive: true });
+		const manifestSource = source === "manifest" ? "source: acme/parent@v1.0.0\n" : "";
+		fs.writeFileSync(path.join(parentDir, "_extension.yml"), `title: Parent\nversion: 1.0.0\n${manifestSource}`);
+		if (source === "record") {
+			fs.writeFileSync(
+				path.join(parentDir, SOURCE_RECORD_FILENAME),
+				"version: 1\nsource: acme/parent@v1.0.0\nkind: github\nref: v1.0.0\nfiles: {}\n",
+			);
+		}
+		return parentDir;
+	}
+
+	/** Write a local source of `acme/demo`, with each of `embedded` inside it as `_extensions/<name>`. */
+	function localSource(embedded: string[] = []): string {
+		const root = fs.mkdtempSync(path.join(tempDir, "source-"));
+		const dir = path.join(root, "_extensions", "acme", "demo");
+		fs.mkdirSync(dir, { recursive: true });
+		fs.writeFileSync(path.join(dir, "_extension.yml"), "title: Demo\nversion: 1.0.0\ncontributes: {}\n");
+		fs.writeFileSync(path.join(dir, "demo.lua"), "-- demo\n");
+		for (const name of embedded) {
+			const inner = path.join(dir, "_extensions", name);
+			fs.mkdirSync(inner, { recursive: true });
+			fs.writeFileSync(path.join(inner, "_extension.yml"), `title: ${name}\nversion: 1.0.0\n`);
+		}
+		return root;
+	}
+
+	it.each(["manifest", "record"] as const)(
+		"refuses a project folder in an installed parent with a %s source",
+		async (source) => {
+			const parentDir = installedParent(source);
+
+			await expect(install(parseInstallSource("acme/other"), { projectDir: parentDir })).rejects.toMatchObject({
+				code: "INSIDE_INSTALLED_EXTENSION",
+			});
+			expect(downloadGitHubArchive).not.toHaveBeenCalled();
+			expect(fs.existsSync(path.join(parentDir, "_extensions"))).toBe(false);
+		},
+	);
+
+	it("refuses a dry run", async () => {
+		const parentDir = installedParent("manifest");
+
+		await expect(
+			install(parseInstallSource("acme/other"), { projectDir: parentDir, dryRun: true }),
+		).rejects.toBeInstanceOf(ExtensionError);
+		expect(downloadGitHubArchive).not.toHaveBeenCalled();
+	});
+
+	it("refuses with force", async () => {
+		const parentDir = installedParent("manifest");
+
+		await expect(
+			install(parseInstallSource("acme/other"), { projectDir: parentDir, force: true }),
+		).rejects.toBeInstanceOf(ExtensionError);
+		expect(downloadGitHubArchive).not.toHaveBeenCalled();
+	});
+
+	it("installs into a parent without a source", async () => {
+		const parentDir = installedParent("none");
+
+		await install({ type: "local", path: localSource() }, { projectDir: parentDir });
+
+		expect(fs.existsSync(path.join(parentDir, "_extensions", "acme", "demo", "demo.lua"))).toBe(true);
+	});
+
+	it("replaces a top-level extension that embeds extensions", async () => {
+		const source = localSource(["inner"]);
+
+		await install({ type: "local", path: source }, { projectDir });
+		await install({ type: "local", path: source }, { projectDir, replaceSameVersion: true });
+
+		expect(fs.existsSync(path.join(projectDir, "_extensions", "acme", "demo", "_extensions", "inner"))).toBe(true);
+	});
+});

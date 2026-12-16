@@ -39,6 +39,7 @@ import {
 	toInstalledExtension,
 	type InstalledExtension,
 } from "../filesystem/discovery.js";
+import { assertNotInInstalledExtension } from "../filesystem/projects.js";
 import { copyDirectory, collectFiles, isInside, pathExists, toRelativePosixPath } from "../filesystem/walk.js";
 import { isHomePath } from "../filesystem/home.js";
 import { readManifest, type ManifestReadResult } from "../filesystem/manifest.js";
@@ -461,6 +462,7 @@ export async function install(source: InstallSource, options: InstallOptions): P
 	if (dryRun && force) {
 		throw new ExtensionError("The dryRun option cannot be combined with the force option");
 	}
+	assertNotInInstalledExtension(projectDir);
 
 	let archivePath: string | undefined;
 	let extractDir: string | undefined;
