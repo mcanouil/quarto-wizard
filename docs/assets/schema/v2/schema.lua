@@ -1492,8 +1492,8 @@ end
 --- @return string|nil key
 --- @return string|nil rest
 local function _split_key(text, state)
-  local _, stop = _scan(text, state or _new_scan_state(), function(_, char, _, spaced)
-    return char == ':' and spaced
+  local _, stop = _scan(text, state or _new_scan_state(), function(_, _, _, _, separator)
+    return separator
   end)
   if stop then
     return text:sub(1, stop - 1), _trim(text:sub(stop + 2))
