@@ -1142,19 +1142,19 @@ end
 --- A quote opens only where a scalar starts: at the start of the text, after
 --- `: ` or `- `, after `[`, `{` or `,` inside a flow collection, or after
 --- the `:` that follows a quoted key inside a flow collection, as in
---- `{"k":"v"}`. So the apostrophe of a plain `it's` is a plain character,
+--- `{"k":"v"}` or `{"k" :"v"}`. So the apostrophe of a plain `it's` is a plain character,
 --- as YAML 1.2 says.
 --- Inside single quotes `''` is an escaped quote; inside double quotes `\`
 --- escapes the next character.
 --- @param text string Text to walk
 --- @param state table State carried in, as from `_new_scan_state`
---- @param visit function|nil Called as `visit(index, char, depth, spaced, adjacent)` on each character outside quotes, where `spaced` tells whether whitespace or the end of the text follows, and `adjacent` whether the character comes right after the closing quote of a scalar; a true result stops the walk at that character
+--- @param visit function|nil Called as `visit(index, char, depth, spaced, adjacent)` on each character outside quotes, where `spaced` tells whether whitespace or the end of the text follows, and `adjacent` whether only whitespace separates the character from the closing quote of a scalar; a true result stops the walk at that character
 --- @return table state State after the walk
 --- @return number|nil stop Index where `visit` stopped the walk
 local function _scan(text, state, visit)
   local depth, quote, start = state.depth, state.quote, state.start
   local stop = nil
-  local closed_at = nil
+  local after_quote = false
   local index = 1
   while index <= #text do
     local char = text:sub(index, index)
@@ -1166,13 +1166,16 @@ local function _scan(text, state, visit)
           index = index + 1
         else
           quote = nil
-          closed_at = index
+          after_quote = true
         end
       end
     else
       local following = text:sub(index + 1, index + 1)
       local spaced = following == '' or following:match('%s') ~= nil
-      local adjacent = closed_at == index - 1
+      local adjacent = after_quote
+      if not char:match('%s') then
+        after_quote = false
+      end
       if visit and visit(index, char, depth, spaced, adjacent) then
         stop = index
         break

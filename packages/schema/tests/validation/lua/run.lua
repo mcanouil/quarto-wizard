@@ -2326,6 +2326,13 @@ test('a flow mapping item splits its key like Pandoc does', function()
   assert_like_pandoc('a: {k: {b: c}}\n', { k = { b = 'c' } })
 end)
 
+test('a flow mapping colon may follow a quoted key after whitespace', function()
+  assert_like_pandoc('a: {"k" :v}\n', { k = 'v' })
+  assert_like_pandoc('a: {"k"\n  :v}\n', { k = 'v' })
+  assert_like_pandoc('a: {"k" :"v, w"}\n', { k = 'v, w' })
+  assert_like_pandoc('a: {k :v}\n', {})
+end)
+
 test('a quoted flow item that runs across lines keeps its #', function()
   assert_like_pandoc("a: ['p # q',\n  r]\n", { 'p # q', 'r' })
   assert_like_pandoc('a: ["p\n  # q", r]\n', { 'p # q', 'r' })
