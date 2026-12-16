@@ -472,6 +472,11 @@ jobs:
           name: release-notes
           path: ${{ runner.temp }}
 
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.x
+
       # Drafted here, and published only once every store has taken the
       # version. This repository publishes immutable releases: a published one
       # cannot take an asset, lose one, or give its tag back, and the tag name
@@ -486,6 +491,7 @@ jobs:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           TYPE: ${{ github.event.inputs.type }}
           CHANGELOG: ${{ runner.temp }}/CHANGELOG-${{ env.VERSION }}.md
+          VSCE_VERSION: ${{ needs.package.outputs.vsce }}
         shell: bash
         run: |
           set -euo pipefail
@@ -515,6 +521,68 @@ jobs:
             printf '%s' "${missing}"
           }
 
+          # The store jobs skip a version they already carry. With no release
+          # on GitHub, such a version comes from an earlier run whose release,
+          # draft or published, was deleted, and this run would draft, attest
+          # and tag a build that the stores do not serve. The reads follow the
+          # rules of the store jobs: only a clear absence counts as absent,
+          # and anything unreadable ends the run. Sets `CARRIED` to the stores
+          # that carry the version.
+          stores_carrying() {
+            if [ -z "${VERSION}" ] || [ -z "${VSCE_VERSION}" ]; then
+              echo "::error::The package job reported no version or no @vscode/vsce version."
+              exit 1
+            fi
+            local SHOWN STATUS PUBLISHED NPM_ERROR attempt
+            CARRIED=""
+
+            for attempt in 1 2 3; do
+              if SHOWN=$(npx --yes "@vscode/vsce@${VSCE_VERSION}" show mcanouil.quarto-wizard --json); then
+                break
+              fi
+              if [ "${attempt}" = 3 ]; then
+                echo "::error::vsce show failed three times. The Marketplace could not be read."
+                exit 1
+              fi
+              sleep $((attempt * 5))
+            done
+            if [ "${SHOWN}" != "undefined" ]; then
+              if ! jq -e 'type == "object" and (.versions | type == "array")' > /dev/null 2>&1 <<< "${SHOWN}"; then
+                echo "::error::vsce show returned an answer this check cannot read: $(head -c 200 <<< "${SHOWN}" | tr '\n' ' ')"
+                exit 1
+              fi
+              if jq -e --arg v "${VERSION}" 'any(.versions[]; .version == $v)' > /dev/null <<< "${SHOWN}"; then
+                CARRIED="${CARRIED} Marketplace"
+              fi
+            fi
+
+            STATUS=$(curl -sSL --retry 3 --retry-all-errors -o /dev/null -w '%{http_code}' \
+              "https://open-vsx.org/api/mcanouil/quarto-wizard/${VERSION}")
+            case "${STATUS}" in
+              200) CARRIED="${CARRIED} Open-VSX" ;;
+              404) ;;
+              *)
+                echo "::error::Open VSX answered ${STATUS} for the version check."
+                exit 1
+                ;;
+            esac
+
+            # npm takes stable releases only, so a pre-release never reads it.
+            if [ "${TYPE}" != "pre-release" ]; then
+              NPM_ERROR=$(mktemp)
+              if PUBLISHED=$(npm view "quarto-wizard@${VERSION}" version 2>"${NPM_ERROR}"); then
+                if [ -n "${PUBLISHED}" ]; then
+                  CARRIED="${CARRIED} npm"
+                fi
+              elif ! grep -qF 'code E404' "${NPM_ERROR}"; then
+                echo "::error::Could not read quarto-wizard@${VERSION} from npm: $(tr '\n' ' ' < "${NPM_ERROR}")"
+                exit 1
+              fi
+            fi
+
+            CARRIED="${CARRIED# }"
+          }
+
           # One call, which reports whether the release is there, whether it is
           # still a draft, and what it carries.
           #
@@ -542,18 +610,17 @@ jobs:
             # draft, at the same commit, with the same assets, and rebuilds
             # nothing.
             #
-            # A dispatch is the expensive way out, and the message asks the
-            # operator to read the stores before taking it. A draft is left by
-            # a run that failed anywhere between the draft and the publish, and
-            # the store publishes sit in that window. A dispatch that follows a
+            # A dispatch is the expensive way out. A draft is left by a run
+            # that failed anywhere between the draft and the publish, and the
+            # store publishes sit in that window. A dispatch that follows a
             # deletion finds no `## Unreleased` heading, so it builds the
             # current tip of `main` and releases the same version from it.
-            # Where a store already carries that version, its job skips, and
-            # the tag and the attestation would come to name a commit that the
-            # binaries the store serves were not built from. Nothing downstream
-            # detects that, so it is refused here.
+            # Where a store already carries that version, its job would skip,
+            # and the tag and the attestation would name a commit that the
+            # binaries the store serves were not built from. The store read
+            # below refuses that dispatch before it drafts anything.
             if [ "$(jq -r '.isDraft' <<< "${VIEW}")" = true ]; then
-              echo "::error::A draft release ${VERSION} is left from an earlier run. Nothing is published on GitHub, so the version is not spent there. Re-run the failed jobs of the run that left it: that reaches this same draft at the same commit and rebuilds nothing. Dispatch again only when that run is too old for its artefacts, or main has moved, and read the Marketplace, Open VSX and npm first. If any of them already carries ${VERSION}, release the next patch version, because a dispatch that follows a deletion builds the tip of main and would tag a commit that the published binaries were not built from. If none carries it, delete the draft with \`gh release delete ${VERSION}\` and dispatch again."
+              echo "::error::A draft release ${VERSION} is left from an earlier run. Nothing is published on GitHub, so the version is not spent there. Re-run the failed jobs of the run that left it: that reaches this same draft at the same commit and rebuilds nothing. When that run is too old for its artefacts, or main has moved, delete the draft with \`gh release delete ${VERSION}\` and dispatch again. That dispatch refuses ${VERSION} when a store already carries it, and you then release the next patch version."
               exit 1
             fi
 
@@ -582,6 +649,12 @@ jobs:
 
             echo "::notice::Release ${VERSION} already exists and carries every asset."
             exit 0
+          fi
+
+          stores_carrying
+          if [ -n "${CARRIED}" ]; then
+            echo "::error::No release ${VERSION} is on GitHub, but these stores already carry it: ${CARRIED}. An earlier run published it and its release was deleted, so this build is not the one the stores serve. Release the next patch version."
+            exit 1
           fi
 
           # A tag with no release behind it. `gh release create` would adopt it,
