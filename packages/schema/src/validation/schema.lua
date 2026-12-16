@@ -1148,7 +1148,7 @@ end
 --- escapes the next character.
 --- @param text string Text to walk
 --- @param state table State carried in, as from `_new_scan_state`
---- @param visit function|nil Called as `visit(index, char, depth, spaced)` on each character outside quotes, where `spaced` tells whether whitespace or the end of the text follows; a true result stops the walk at that character
+--- @param visit function|nil Called as `visit(index, char, depth, spaced, adjacent)` on each character outside quotes, where `spaced` tells whether whitespace or the end of the text follows, and `adjacent` whether the character comes right after the closing quote of a scalar; a true result stops the walk at that character
 --- @return table state State after the walk
 --- @return number|nil stop Index where `visit` stopped the walk
 local function _scan(text, state, visit)
@@ -1172,7 +1172,8 @@ local function _scan(text, state, visit)
     else
       local following = text:sub(index + 1, index + 1)
       local spaced = following == '' or following:match('%s') ~= nil
-      if visit and visit(index, char, depth, spaced) then
+      local adjacent = closed_at == index - 1
+      if visit and visit(index, char, depth, spaced, adjacent) then
         stop = index
         break
       end
@@ -1187,7 +1188,7 @@ local function _scan(text, state, visit)
         start = false
       elseif char == ',' and depth > 0 then
         start = true
-      elseif char == ':' and (spaced or (depth > 0 and closed_at == index - 1)) then
+      elseif char == ':' and (spaced or (depth > 0 and adjacent)) then
         start = true
       elseif not char:match('%s') then
         start = start and char == '-' and spaced
@@ -1393,6 +1394,24 @@ local function _unquote_key(key, line_number)
   return key, nil
 end
 
+--- Split a flow mapping item into its key and its value text.
+--- The separator is the first `:` of the item that is followed by whitespace
+--- or the end of the item, or that directly follows a quoted key, as in
+--- `{"k":1}`. A colon inside a quoted key or a plain `k:1` does not split.
+--- An item with no separator is a key with a null value.
+--- @param item string Raw item text
+--- @return string key Trimmed key text
+--- @return string rest Value text, empty for a null value
+local function _split_flow_item(item)
+  local _, stop = _scan(item, _new_scan_state(1), function(_, char, depth, spaced, adjacent)
+    return char == ':' and depth == 1 and (spaced or adjacent)
+  end)
+  if stop then
+    return _trim(item:sub(1, stop - 1)), item:sub(stop + 1)
+  end
+  return _trim(item), ''
+end
+
 local _parse_flow
 
 --- Parse a value written in flow style, or a plain scalar.
@@ -1434,8 +1453,8 @@ _parse_flow = function(text, line_number, depth)
     local out = {}
     local seen = {}
     for _, item in ipairs(_split_flow(text:sub(2, -2))) do
-      local key, rest = item:match('^%s*(.-)%s*:%s*(.*)$')
-      if not key or key == '' then
+      local key, rest = _split_flow_item(item)
+      if key == '' then
         return nil, _yaml_error(line_number, 'expected "key: value" inside a flow mapping')
       end
       local name, key_err = _unquote_key(key, line_number)
