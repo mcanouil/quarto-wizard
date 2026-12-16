@@ -67,7 +67,7 @@ export interface InlineReplacement {
  * There is none when the replacement is not declared, or when the attribute
  * list already writes it, under its name or one of its aliases.
  */
-function findInlineReplacement(
+export function findInlineReplacement(
 	descriptor: FieldDescriptor,
 	written: Record<string, string>,
 	resolve: (name: string) => FieldDescriptor | undefined,
