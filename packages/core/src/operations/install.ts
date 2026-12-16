@@ -1061,6 +1061,37 @@ function checkReplacement(
 	return { action: "write", untracked: state.kind === "untracked" };
 }
 
+const GITATTRIBUTES_CONTENT = [
+	"# Created by Quarto Wizard. Tells git to keep installed extension files",
+	"# byte-for-byte as installed, without converting line endings. Each",
+	"# extension's .quarto-source.yml records a hash of every file, and a",
+	"# converted file would look like a local edit.",
+	"#",
+	"# You can edit this file. Quarto Wizard only creates it when it is missing.",
+	"* -text",
+	"",
+].join("\n");
+
+/**
+ * Create `.gitattributes` in the `_extensions` folder when it is missing, as the q2 specification asks.
+ *
+ * `-text` stops git from converting line endings, for example under `core.autocrlf`, so the hashes of the
+ * install records stay true. An existing file belongs to the user and is not changed.
+ *
+ * @param targetDir - Folder of the installed extension
+ * @param extensionId - Extension, whose owner adds one folder level below `_extensions`
+ */
+function ensureGitattributes(targetDir: string, extensionId: ExtensionId): void {
+	const extensionsDir = extensionId.owner ? path.dirname(path.dirname(targetDir)) : path.dirname(targetDir);
+	try {
+		fs.writeFileSync(path.join(extensionsDir, ".gitattributes"), GITATTRIBUTES_CONTENT, { flag: "wx" });
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+			throw error;
+		}
+	}
+}
+
 /**
  * Write an extension to disk, replacing the installed copy only once the new one is complete.
  *
@@ -1332,6 +1363,7 @@ export async function installPlannedExtension(
 	onProgress?.({ phase: "installing", message: `Installing ${formatExtensionId(extensionId)}...` });
 
 	const { filesCreated, record } = await writeExtensionToDisk(extension.path, targetDir, recordData, previousKeys);
+	ensureGitattributes(targetDir, extensionId);
 	const installed = toInstalledExtension(
 		extensionId,
 		manifestResult.manifest,
