@@ -594,9 +594,6 @@ export async function install(source: InstallSource, options: InstallOptions): P
 			};
 		}
 
-		// Use the first selected extension as the primary one
-		const extensionRoot = selectedExtensions[0].path;
-
 		// `readArchiveExtensions` already resolved the repository root, wrapper directory and
 		// all, so take its answer rather than deriving a second one from the extension path.
 		// Splitting on `_extensions` used to fall back to the parent directory for a
@@ -604,22 +601,10 @@ export async function install(source: InstallSource, options: InstallOptions): P
 		// source and made template copying sweep up the parent's contents.
 		repoRoot = archiveRoot;
 
-		const manifestResult = readManifest(extensionRoot);
-
-		if (!manifestResult) {
-			throw new ExtensionError("Failed to read extension manifest");
-		}
-
-		const refusedForQuarto = (): InstallResult => ({
+		const refusedForQuarto = (primary: InstallResult["extension"]): InstallResult => ({
 			success: false,
 			cancelled: true,
-			extension: {
-				id: selectedExtensions[0].id,
-				manifest: manifestResult.manifest,
-				manifestPath: path.join(getExtensionInstallPath(projectDir, selectedExtensions[0].id), manifestResult.filename),
-				directory: getExtensionInstallPath(projectDir, selectedExtensions[0].id),
-				...NO_SOURCE_RECORD,
-			},
+			extension: primary,
 			filesCreated: [],
 			source: recordData.source,
 		});
@@ -633,7 +618,7 @@ export async function install(source: InstallSource, options: InstallOptions): P
 			);
 			const manifests = [primary, ...additionalInstalls].map((result) => result.extension.manifest);
 			if (!(await confirmQuartoRequirements(manifests, options.validateQuartoVersion))) {
-				return refusedForQuarto();
+				return refusedForQuarto(primary.extension);
 			}
 
 			handedOver = keepSourceDir;
@@ -662,7 +647,7 @@ export async function install(source: InstallSource, options: InstallOptions): P
 				options.validateQuartoVersion,
 			))
 		) {
-			return refusedForQuarto();
+			return refusedForQuarto(plannedExtension(plans[0].extension.id, plans[0].manifestResult, plans[0].targetDir));
 		}
 
 		// The signal is read again after each question, so a cancel never lets the copy start.
@@ -1152,6 +1137,21 @@ async function writeExtensionToDisk(
 	}
 }
 
+/** An extension that is not written yet, so it has no install record. */
+function plannedExtension(
+	id: ExtensionId,
+	manifestResult: ManifestReadResult,
+	directory: string,
+): InstallResult["extension"] {
+	return {
+		id,
+		manifest: manifestResult.manifest,
+		manifestPath: path.join(directory, manifestResult.filename),
+		directory,
+		...NO_SOURCE_RECORD,
+	};
+}
+
 /**
  * What installing one extension would do, with nothing written.
  *
@@ -1169,13 +1169,7 @@ async function dryRunInstall(
 	const directory = getExtensionInstallPath(projectDir, extension.id);
 	return {
 		success: true,
-		extension: {
-			id: extension.id,
-			manifest: manifestResult.manifest,
-			manifestPath: path.join(directory, manifestResult.filename),
-			directory,
-			...NO_SOURCE_RECORD,
-		},
+		extension: plannedExtension(extension.id, manifestResult, directory),
 		filesCreated: [],
 		source,
 		dryRun: true,
@@ -1378,13 +1372,7 @@ export async function installPlannedExtension(
 				return {
 					success: false,
 					cancelled: true,
-					extension: {
-						id: extensionId,
-						manifest: manifestResult.manifest,
-						manifestPath: path.join(targetDir, manifestResult.filename),
-						directory: targetDir,
-						...NO_SOURCE_RECORD,
-					},
+					extension: plannedExtension(extensionId, manifestResult, targetDir),
 					filesCreated: [],
 					source: recordData.source,
 					alreadyExists: true,
