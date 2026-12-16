@@ -1082,11 +1082,18 @@ const GITATTRIBUTES_CONTENT = [
  * @param extensionsDir - The `_extensions` folder of the project
  */
 async function ensureGitattributes(extensionsDir: string): Promise<void> {
+	const file = path.join(extensionsDir, ".gitattributes");
 	try {
-		await fs.promises.writeFile(path.join(extensionsDir, ".gitattributes"), GITATTRIBUTES_CONTENT, { flag: "wx" });
+		await fs.promises.writeFile(file, GITATTRIBUTES_CONTENT, { flag: "wx" });
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
-			throw error;
+			throw new ExtensionError(
+				`The extension is installed, but Quarto Wizard could not create ${file}: ${getErrorMessage(error)}.`,
+				{
+					cause: error,
+					suggestion: `Make ${extensionsDir} writable, or create ${file} with the line "* -text".`,
+				},
+			);
 		}
 	}
 }

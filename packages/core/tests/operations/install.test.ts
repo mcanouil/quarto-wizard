@@ -1101,6 +1101,24 @@ describe("install record", () => {
 		expect(fs.readdirSync(path.join(projectDir, "_extensions"))).toEqual([".gitattributes"]);
 	});
 
+	it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+		"names the file and a fix when _extensions/.gitattributes cannot be created",
+		async () => {
+			mockGitHubDownload({ tagName: "v1.2.0" });
+			const extensionsDir = path.join(projectDir, "_extensions");
+			fs.mkdirSync(path.join(extensionsDir, "owner"), { recursive: true });
+			fs.chmodSync(extensionsDir, 0o555);
+			try {
+				const attempt = install(parseInstallSource("owner/repo@v1.2.0"), { projectDir });
+
+				await expect(attempt).rejects.toThrow(/could not create .*\.gitattributes/);
+				await expect(attempt).rejects.toMatchObject({ suggestion: expect.stringContaining("* -text") });
+			} finally {
+				fs.chmodSync(extensionsDir, 0o755);
+			}
+		},
+	);
+
 	it("writes no .gitattributes on a dry run", async () => {
 		const source = extensionSource(path.join(tempDir, "source"));
 
