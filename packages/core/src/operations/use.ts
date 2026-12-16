@@ -777,7 +777,6 @@ export async function use(source: string | InstallSource, options: UseOptions): 
 			}
 		}
 
-		// In dry-run mode, return what would happen without copying
 		if (filesToCopy.length > 0) {
 			const installed = [installResult, ...(installResult.additionalInstalls ?? [])];
 			assertTargetOutsideInstalls(
@@ -787,6 +786,7 @@ export async function use(source: string | InstallSource, options: UseOptions): 
 			);
 		}
 
+		// In dry-run mode, return what would happen without copying
 		if (dryRun) {
 			// Find which files would conflict in the target directory
 			const wouldConflict: string[] = [];

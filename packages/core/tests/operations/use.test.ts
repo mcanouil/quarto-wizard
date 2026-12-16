@@ -280,12 +280,13 @@ describe("use with targetSubdir", () => {
 		expect(fs.existsSync(path.join(projectDir, "_extensions"))).toBe(false);
 	});
 
-	it("should refuse a targetSubdir in the extension it installs, before copying (single-phase)", async () => {
+	it("should install, then refuse a targetSubdir in that extension before copying (single-phase)", async () => {
 		createTemplateSource();
 
 		await expect(
 			use({ type: "local", path: sourceDir }, { projectDir, targetSubdir: "_extensions/owner/my-ext/examples" }),
 		).rejects.toMatchObject({ code: "INSIDE_INSTALLED_EXTENSION" });
+		expect(fs.existsSync(path.join(projectDir, "_extensions", "owner", "my-ext", "_extension.yml"))).toBe(true);
 		expect(fs.existsSync(path.join(projectDir, "_extensions", "owner", "my-ext", "examples"))).toBe(false);
 	});
 
