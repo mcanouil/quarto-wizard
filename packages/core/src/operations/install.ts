@@ -246,7 +246,10 @@ export interface InstallResult {
 	wouldCreate?: string[];
 	/** Whether the extension already exists (only relevant in dry run mode). */
 	alreadyExists?: boolean;
-	/** Additional extensions installed when multiple were selected (only set when using selectExtension callback). */
+	/**
+	 * Additional extensions installed when more than one was selected, by `selectExtension` or by `extensionIds`.
+	 * In a dry run, every selected extension after the first, whether or not its install would succeed.
+	 */
 	additionalInstalls?: InstallResult[];
 	/** Additional extensions that failed to install when multiple were selected. */
 	additionalInstallFailures?: { extensionId: ExtensionId; error: string }[];
@@ -591,9 +594,6 @@ export async function install(source: InstallSource, options: InstallOptions): P
 			};
 		}
 
-		// Use the first selected extension as the primary one
-		const extensionRoot = selectedExtensions[0].path;
-
 		// `readArchiveExtensions` already resolved the repository root, wrapper directory and
 		// all, so take its answer rather than deriving a second one from the extension path.
 		// Splitting on `_extensions` used to fall back to the parent directory for a
@@ -601,62 +601,33 @@ export async function install(source: InstallSource, options: InstallOptions): P
 		// source and made template copying sweep up the parent's contents.
 		repoRoot = archiveRoot;
 
-		const manifestResult = readManifest(extensionRoot);
-
-		if (!manifestResult) {
-			throw new ExtensionError("Failed to read extension manifest");
-		}
-
-		const refusedForQuarto = (): InstallResult => ({
+		const refusedForQuarto = (primary: InstallResult["extension"]): InstallResult => ({
 			success: false,
 			cancelled: true,
-			extension: {
-				id: selectedExtensions[0].id,
-				manifest: manifestResult.manifest,
-				manifestPath: path.join(getExtensionInstallPath(projectDir, selectedExtensions[0].id), manifestResult.filename),
-				directory: getExtensionInstallPath(projectDir, selectedExtensions[0].id),
-				...NO_SOURCE_RECORD,
-			},
+			extension: primary,
 			filesCreated: [],
 			source: recordData.source,
 		});
 
 		onProgress?.({ phase: "installing", message: dryRun ? "Checking installation..." : "Installing extension..." });
 
-		// Use the pre-computed ID from the discovered extension
-		// This ensures consistency with additional extensions and respects the directory structure
-		const extensionId: ExtensionId = selectedExtensions[0].id;
-		const targetDir = getExtensionInstallPath(projectDir, extensionId);
-		const alreadyExists = await pathExists(targetDir);
-
 		// In dry-run mode, return what would happen without making changes
 		if (dryRun) {
-			const manifests = selectedExtensions.flatMap((extension) => readManifest(extension.path)?.manifest ?? []);
+			const [primary, ...additionalInstalls] = await Promise.all(
+				selectedExtensions.map((extension) => dryRunInstall(extension, projectDir, recordData.source)),
+			);
+			const manifests = [primary, ...additionalInstalls].map((result) => result.extension.manifest);
 			if (!(await confirmQuartoRequirements(manifests, options.validateQuartoVersion))) {
-				return refusedForQuarto();
+				return refusedForQuarto(primary.extension);
 			}
-			// Collect files that would be created
-			const wouldCreate = await collectExtensionFiles(extensionRoot);
-			const manifestPath = path.join(targetDir, manifestResult.filename);
 
 			handedOver = keepSourceDir;
 			return {
-				success: true,
-				extension: {
-					id: extensionId,
-					manifest: manifestResult.manifest,
-					manifestPath,
-					directory: targetDir,
-					...NO_SOURCE_RECORD,
-				},
-				filesCreated: [],
-				source: recordData.source,
+				...primary,
 				recordData,
 				sourceRoot: keepSourceDir ? repoRoot : undefined,
 				temporaryDir: handedOver ? temporaryDir : undefined,
-				dryRun: true,
-				wouldCreate,
-				alreadyExists,
+				additionalInstalls: additionalInstalls.length > 0 ? additionalInstalls : undefined,
 			};
 		}
 
@@ -676,7 +647,7 @@ export async function install(source: InstallSource, options: InstallOptions): P
 				options.validateQuartoVersion,
 			))
 		) {
-			return refusedForQuarto();
+			return refusedForQuarto(plannedExtension(plans[0].extension.id, plans[0].manifestResult, plans[0].targetDir));
 		}
 
 		// The signal is read again after each question, so a cancel never lets the copy start.
@@ -1166,6 +1137,47 @@ async function writeExtensionToDisk(
 	}
 }
 
+/** An extension that is not written yet, so it has no install record. */
+function plannedExtension(
+	id: ExtensionId,
+	manifestResult: ManifestReadResult,
+	directory: string,
+): InstallResult["extension"] {
+	return {
+		id,
+		manifest: manifestResult.manifest,
+		manifestPath: path.join(directory, manifestResult.filename),
+		directory,
+		...NO_SOURCE_RECORD,
+	};
+}
+
+/**
+ * What installing one extension would do, with nothing written.
+ *
+ * @throws ExtensionError when the manifest of the extension cannot be read, as `planExtensionInstall` does
+ */
+async function dryRunInstall(
+	extension: DiscoveredExtension,
+	projectDir: string,
+	source: string,
+): Promise<InstallResult> {
+	const manifestResult = readManifest(extension.path);
+	if (!manifestResult) {
+		throw new ExtensionError("Failed to read extension manifest");
+	}
+	const directory = getExtensionInstallPath(projectDir, extension.id);
+	return {
+		success: true,
+		extension: plannedExtension(extension.id, manifestResult, directory),
+		filesCreated: [],
+		source,
+		dryRun: true,
+		wouldCreate: await collectExtensionFiles(extension.path),
+		alreadyExists: await pathExists(directory),
+	};
+}
+
 /**
  * Collect extension files for dry-run preview.
  * Returns relative paths that would be created.
@@ -1360,13 +1372,7 @@ export async function installPlannedExtension(
 				return {
 					success: false,
 					cancelled: true,
-					extension: {
-						id: extensionId,
-						manifest: manifestResult.manifest,
-						manifestPath: path.join(targetDir, manifestResult.filename),
-						directory: targetDir,
-						...NO_SOURCE_RECORD,
-					},
+					extension: plannedExtension(extensionId, manifestResult, targetDir),
 					filesCreated: [],
 					source: recordData.source,
 					alreadyExists: true,

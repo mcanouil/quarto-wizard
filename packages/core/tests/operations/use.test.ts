@@ -396,6 +396,48 @@ describe("use with targetSubdir", () => {
 		expect(result.install.success).toBe(true);
 		expect(fs.existsSync(path.join(projectDir, "template.qmd"))).toBe(true);
 	});
+
+	function createTwoExtensionSource(): void {
+		for (const name of ["first", "second"]) {
+			createSourceFile(
+				`_extensions/owner/${name}/_extension.yml`,
+				`title: ${name}\ncontributes:\n  shortcodes:\n    - ${name}.lua`,
+			);
+			createSourceFile(`_extensions/owner/${name}/${name}.lua`, "-- test");
+		}
+		createSourceFile("template.qmd", "---\ntitle: Template\n---");
+	}
+
+	function dryRunInto(targetSubdir: string, selectExtension: UseOptions["selectExtension"]) {
+		return use({ type: "local", path: sourceDir }, { projectDir, dryRun: true, targetSubdir, selectExtension });
+	}
+
+	it("should refuse a targetSubdir in a secondary extension in a dry run", async () => {
+		createTwoExtensionSource();
+
+		await expect(dryRunInto("_extensions/owner/second/examples", async (found) => found)).rejects.toMatchObject({
+			code: "INSIDE_INSTALLED_EXTENSION",
+		});
+		expect(fs.existsSync(path.join(projectDir, "_extensions"))).toBe(false);
+	});
+
+	it("should preview a targetSubdir in an extension that the selection leaves out", async () => {
+		createTwoExtensionSource();
+
+		const result = await dryRunInto("_extensions/owner/second/examples", async (found) => [found[0]]);
+
+		expect(result.install.extension.id).toEqual({ owner: "owner", name: "first" });
+		expect(result.dryRun).toBe(true);
+		expect(result.wouldCopy).toContain("template.qmd");
+	});
+
+	it("should refuse a targetSubdir in the primary extension in a dry run", async () => {
+		createTwoExtensionSource();
+
+		await expect(dryRunInto("_extensions/owner/first/examples", async (found) => found)).rejects.toMatchObject({
+			code: "INSIDE_INSTALLED_EXTENSION",
+		});
+	});
 });
 
 describe("use honouring .quartoignore", () => {

@@ -554,6 +554,37 @@ describe("install with multiple extensions", () => {
 		expect(confirmedExtensions).toContain("testowner/ext2");
 	});
 
+	it("lists every selected extension in a dry run", async () => {
+		const { install, parseInstallSource } = await import("../../src/operations/install.js");
+		const result = await install(parseInstallSource(sourceDir), {
+			projectDir,
+			dryRun: true,
+			selectExtension: async (extensions) => extensions,
+		});
+
+		expect(result.extension.id).toEqual({ owner: "testowner", name: "ext1" });
+		expect(result.additionalInstalls?.map((r) => r.extension.id)).toEqual([{ owner: "testowner", name: "ext2" }]);
+		const [second] = result.additionalInstalls!;
+		expect(second.dryRun).toBe(true);
+		expect(second.alreadyExists).toBe(false);
+		expect(second.wouldCreate?.map((file) => path.basename(file))).toContain("filter2.lua");
+		expect(second.recordData).toBeUndefined();
+		expect(second.sourceRoot).toBeUndefined();
+		expect(second.temporaryDir).toBeUndefined();
+		expect(fs.existsSync(path.join(projectDir, "_extensions"))).toBe(false);
+	});
+
+	it("leaves additionalInstalls unset in a dry run of one extension", async () => {
+		const { install, parseInstallSource } = await import("../../src/operations/install.js");
+		const result = await install(parseInstallSource(sourceDir), {
+			projectDir,
+			dryRun: true,
+			selectExtension: async (extensions) => [extensions[0]],
+		});
+
+		expect(result.additionalInstalls).toBeUndefined();
+	});
+
 	it("installs a new extension when the first selected one is already at the same version", async () => {
 		const { install, parseInstallSource } = await import("../../src/operations/install.js");
 		const preInstallExt1 = path.join(projectDir, "_extensions", "testowner", "ext1");
