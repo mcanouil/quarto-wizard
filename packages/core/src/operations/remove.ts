@@ -13,6 +13,7 @@ import type { ExtensionId } from "../types/extension.js";
 import { formatExtensionId } from "../types/extension.js";
 import { ExtensionError, getErrorMessage } from "../errors.js";
 import { findInstalledExtension, getExtensionsDir, type InstalledExtension } from "../filesystem/discovery.js";
+import { isEmbeddedInInstalledParent } from "../filesystem/projects.js";
 import { collectFiles } from "../filesystem/walk.js";
 
 /**
@@ -74,12 +75,21 @@ export async function remove(target: ExtensionId | InstalledExtension, options: 
 	return removeFound(extension, projectDir, cleanupEmpty);
 }
 
-/** Delete the folder of an installed extension, and the parent folders it leaves empty when `cleanupEmpty` is set. */
+/**
+ * Delete the folder of an installed extension, and the parent folders it leaves empty when `cleanupEmpty` is set.
+ * An extension embedded in an installed parent ships with that parent, so it is refused.
+ */
 async function removeFound(
 	extension: InstalledExtension,
 	projectDir: string,
 	cleanupEmpty: boolean,
 ): Promise<RemoveResult> {
+	if (isEmbeddedInInstalledParent(extension.directory)) {
+		throw new ExtensionError(
+			`${formatExtensionId(extension.id)} is embedded in an installed extension, so it changes only when that extension is removed or updated.`,
+			{ suggestion: "Remove or update the extension that embeds it" },
+		);
+	}
 	const filesRemoved = await collectFiles(extension.directory);
 	const directoriesRemoved: string[] = [];
 

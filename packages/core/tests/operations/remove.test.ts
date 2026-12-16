@@ -8,6 +8,22 @@ import * as path from "node:path";
 import * as os from "node:os";
 import { remove, removeMultiple } from "../../src/operations/remove.js";
 import { discoverInstalledExtensions } from "../../src/filesystem/discovery.js";
+import { ExtensionError } from "../../src/errors.js";
+
+/** Build an installed `acme/parent` with `acme/child` embedded in it; `withSource` gives the parent a source. */
+function setupEmbedded(
+	rootDir: string,
+	{ withSource }: { withSource: boolean },
+): { parentDir: string; childDir: string } {
+	const parentDir = path.join(rootDir, "_extensions", "acme", "parent");
+	const childDir = path.join(parentDir, "_extensions", "acme", "child");
+	fs.mkdirSync(childDir, { recursive: true });
+	const source = withSource ? "source: acme/parent\n" : "";
+	fs.writeFileSync(path.join(parentDir, "_extension.yml"), `title: parent\nversion: 1.0.0\n${source}`);
+	fs.writeFileSync(path.join(childDir, "_extension.yml"), "title: child\nversion: 1.0.0\n");
+	fs.writeFileSync(path.join(childDir, "filter.lua"), "-- filter");
+	return { parentDir, childDir };
+}
 
 describe("remove", () => {
 	let tempDir: string;
@@ -109,6 +125,28 @@ describe("remove", () => {
 
 		expect(fs.existsSync(extDir)).toBe(true);
 		expect(fs.existsSync(path.join(tempDir, "_extensions", "_extension.yml"))).toBe(true);
+	});
+
+	it("refuses an extension embedded in an installed parent, by id", async () => {
+		const { parentDir, childDir } = setupEmbedded(tempDir, { withSource: true });
+
+		await expect(remove({ owner: "acme", name: "child" }, { projectDir: parentDir })).rejects.toThrow(/embedded/);
+		expect(fs.existsSync(path.join(childDir, "filter.lua"))).toBe(true);
+	});
+
+	it("refuses an embedded extension that a lookup already found", async () => {
+		const { parentDir, childDir } = setupEmbedded(tempDir, { withSource: true });
+		const [found] = await discoverInstalledExtensions(parentDir);
+
+		await expect(remove(found, { projectDir: parentDir })).rejects.toBeInstanceOf(ExtensionError);
+		expect(fs.existsSync(path.join(childDir, "filter.lua"))).toBe(true);
+	});
+
+	it("removes an extension embedded in a parent without a source", async () => {
+		const { parentDir, childDir } = setupEmbedded(tempDir, { withSource: false });
+
+		await remove({ owner: "acme", name: "child" }, { projectDir: parentDir });
+		expect(fs.existsSync(childDir)).toBe(false);
 	});
 
 	it("should clean up empty owner directory", async () => {
@@ -241,6 +279,28 @@ describe("removeMultiple", () => {
 		expect(results).toHaveLength(2);
 		expect("success" in results[0] && results[0].success).toBe(true);
 		expect("error" in results[1]).toBe(true);
+	});
+
+	it("reports an error for each embedded id and deletes nothing", async () => {
+		const { parentDir, childDir } = setupEmbedded(tempDir, { withSource: true });
+		const otherDir = path.join(parentDir, "_extensions", "acme", "other");
+		fs.mkdirSync(otherDir, { recursive: true });
+		fs.writeFileSync(path.join(otherDir, "_extension.yml"), "title: other\nversion: 1.0.0\n");
+
+		const results = await removeMultiple(
+			[
+				{ owner: "acme", name: "child" },
+				{ owner: "acme", name: "other" },
+			],
+			{ projectDir: parentDir },
+		);
+
+		expect(results.map((r) => ("error" in r ? r.error : "removed"))).toEqual([
+			expect.stringMatching(/embedded/),
+			expect.stringMatching(/embedded/),
+		]);
+		expect(fs.existsSync(path.join(childDir, "filter.lua"))).toBe(true);
+		expect(fs.existsSync(path.join(otherDir, "_extension.yml"))).toBe(true);
 	});
 
 	it("should return empty array for empty input", async () => {
