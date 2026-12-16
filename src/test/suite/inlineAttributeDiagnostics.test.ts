@@ -18,12 +18,14 @@ import {
 	replaceText,
 	useProviderProject,
 } from "./providerFixtures";
-import { isRequiredPresent } from "../../utils/fieldLookup";
+import { findFieldDescriptor, isRequiredPresent } from "../../utils/fieldLookup";
 import {
 	InlineAttributeDiagnosticsProvider,
+	findInlineReplacement,
 	validateDeclaredValue,
 	validateInlineValue,
 } from "../../providers/inlineAttributeDiagnosticsProvider";
+import { resolveShortcodeAttribute } from "../../providers/shortcodeCompletionProvider";
 import { type CellOptionSchemas, mergeCellSchemas } from "../../providers/cellOptionSchemas";
 import { type ExtensionDeclarations, combineDeclarations } from "../../providers/attributeDeclarations";
 import { getDocumentFencedBlocks } from "../../utils/documentScan";
@@ -1044,46 +1046,47 @@ suite("Inline Attribute Diagnostics", () => {
 		});
 	});
 
-	suite("replaceWith in an attribute list", () => {
-		const schemas: ExtensionAttributeSchema[] = [
-			{
-				source: "ext",
-				sourceId: "ext",
-				groups: {
-					cls: {
-						old: { type: "number", deprecated: { replaceWith: "new" } },
-						new: { type: "number", aliases: ["n"] },
-					},
-				},
-			},
+	suite("findInlineReplacement", () => {
+		const fields: Record<string, FieldDescriptor> = {
+			old: { type: "number", deprecated: { replaceWith: "new" } },
+			new: { type: "number", aliases: ["n"] },
+			orphan: { type: "number", deprecated: { replaceWith: "missing" } },
+			plain: { type: "number" },
+		};
+		const resolvers: [string, (name: string) => FieldDescriptor | undefined][] = [
+			["attribute list", (name) => findFieldDescriptor(fields, name)],
+			["shortcode", (name) => resolveShortcodeAttribute({ attributes: fields }, name)],
 		];
 
-		async function codesFor(content: string): Promise<(string | number | undefined)[]> {
-			const document = await vscode.workspace.openTextDocument({ language: "markdown", content });
-			const provider = new InlineAttributeDiagnosticsProvider({} as SchemaCache);
-			try {
-				const diagnostics: vscode.Diagnostic[] = [];
-				const [block] = extractBlocks(document.getText());
-				(
-					provider as unknown as {
-						validateElementBlock: (...args: unknown[]) => void;
-					}
-				).validateElementBlock(block, document.getText(), schemas, document, diagnostics, [], false);
-				return diagnostics.map((diagnostic) =>
-					typeof diagnostic.code === "object" ? diagnostic.code.value : diagnostic.code,
-				);
-			} finally {
-				provider.dispose();
-			}
+		for (const [label, resolve] of resolvers) {
+			suite(label, () => {
+				test("a missing replacement takes the value", () => {
+					const replacement = findInlineReplacement(fields.old, { old: "abc" }, resolve);
+					assert.deepStrictEqual(replacement, { key: "new", descriptor: fields.new });
+					const codes = validateInlineValue("old", "abc", fields.old, replacement).map((finding) => finding.code);
+					assert.deepStrictEqual(codes, ["schema-deprecated", "schema-type-mismatch"]);
+				});
+
+				test("a replacement written under its name counts as present", () => {
+					assert.strictEqual(findInlineReplacement(fields.old, { old: "abc", new: "3" }, resolve), undefined);
+				});
+
+				test("a replacement written as an alias counts as present", () => {
+					const replacement = findInlineReplacement(fields.old, { old: "abc", n: "3" }, resolve);
+					assert.strictEqual(replacement, undefined);
+					const codes = validateInlineValue("old", "abc", fields.old, replacement).map((finding) => finding.code);
+					assert.deepStrictEqual(codes, ["schema-deprecated"]);
+				});
+
+				test("an undeclared replacement gives none", () => {
+					assert.strictEqual(findInlineReplacement(fields.orphan, { orphan: "1" }, resolve), undefined);
+				});
+
+				test("a field without replaceWith gives none", () => {
+					assert.strictEqual(findInlineReplacement(fields.plain, { plain: "1" }, resolve), undefined);
+				});
+			});
 		}
-
-		test("a replacement written as an alias counts as present", async () => {
-			assert.deepStrictEqual(await codesFor('[text]{.cls old="abc" n="3"}\n'), ["schema-deprecated"]);
-		});
-
-		test("a missing replacement takes the value", async () => {
-			assert.deepStrictEqual(await codesFor('[text]{.cls old="abc"}\n'), ["schema-deprecated", "schema-type-mismatch"]);
-		});
 	});
 
 	suite("required options", () => {
