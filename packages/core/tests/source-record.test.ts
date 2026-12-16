@@ -90,7 +90,7 @@ describe("sourceRecord.ts", () => {
 	describe("track", () => {
 		const FULL_COMMIT = "3f9c2e1a4b5d6c7e8f90123456789abcdef01234";
 
-		it("writes track and commit after ref and before files", () => {
+		it("writes track and commit in the quarto-wizard block", () => {
 			writeFile("_extension.yml", "title: Demo\n");
 
 			writeSourceRecord(
@@ -99,36 +99,36 @@ describe("sourceRecord.ts", () => {
 					source: "acme/demo@v1.0.0",
 					kind: "github",
 					ref: "v1.0.0",
-					track: "tag",
+					track: "branch",
 					commit: FULL_COMMIT,
 					quartoWizard: { sourceType: "registry" },
 				},
 				{ installed: "2026-11-11" },
 			);
 			const content = fs.readFileSync(path.join(tempDir, SOURCE_RECORD_FILENAME), "utf-8");
+			const block = (yaml.load(content) as Record<string, unknown>)["quarto-wizard"];
 
 			expect(topLevelKeys(content)).toEqual([
 				"version",
 				"source",
 				"kind",
 				"ref",
-				"track",
-				"commit",
 				"files",
 				"installed",
 				"quarto-wizard",
 			]);
-			expect(content).toContain(`track: tag\ncommit: ${FULL_COMMIT}\nfiles:`);
+			expect(block).toEqual({ "source-type": "registry", track: "branch", commit: FULL_COMMIT });
+			expect(
+				content.endsWith(`quarto-wizard:\n  source-type: registry\n  track: branch\n  commit: ${FULL_COMMIT}\n`),
+			).toBe(true);
 		});
 
-		it("writes quarto-wizard with source-type only", () => {
+		it("writes quarto-wizard with source-type only when there is no track or commit", () => {
 			writeFile("_extension.yml", "title: Demo\n");
 
 			writeSourceRecord(tempDir, {
 				source: "acme/demo",
 				kind: "github",
-				track: "branch",
-				commit: FULL_COMMIT,
 				quartoWizard: { sourceType: "registry" },
 			});
 			const content = fs.readFileSync(path.join(tempDir, SOURCE_RECORD_FILENAME), "utf-8");
@@ -136,22 +136,21 @@ describe("sourceRecord.ts", () => {
 			expect(content.endsWith("quarto-wizard:\n  source-type: registry\n")).toBe(true);
 		});
 
-		it("drops track and commit from a kept quarto-wizard block", () => {
+		it("replaces track and commit in a kept quarto-wizard block", () => {
 			writeFile("_extension.yml", "title: Demo\n");
 
 			writeSourceRecord(
 				tempDir,
-				{ source: "acme/demo", kind: "github", track: "tag", quartoWizard: { sourceType: "registry" } },
+				{ source: "acme/demo", kind: "github", quartoWizard: { sourceType: "registry" } },
 				{ "quarto-wizard": { track: "branch", commit: FULL_COMMIT, other: 1 } },
 			);
 			const content = fs.readFileSync(path.join(tempDir, SOURCE_RECORD_FILENAME), "utf-8");
 			const block = (yaml.load(content) as Record<string, unknown>)["quarto-wizard"];
 
 			expect(block).toEqual({ "source-type": "registry", other: 1 });
-			expect(content).not.toContain(FULL_COMMIT);
 		});
 
-		it("reads track and commit from the top level", () => {
+		it("reads track and commit from the quarto-wizard block", () => {
 			writeFile("_extension.yml", "title: Demo\n");
 
 			const written = writeSourceRecord(tempDir, {
@@ -160,16 +159,17 @@ describe("sourceRecord.ts", () => {
 				track: "branch",
 				commit: FULL_COMMIT,
 			});
+			const content = fs.readFileSync(path.join(tempDir, SOURCE_RECORD_FILENAME), "utf-8");
 			const result = readSourceRecord(tempDir);
 
+			expect(topLevelKeys(content)).not.toContain("track");
 			expect(result).toEqual({ status: "ok", record: written });
 			if (result.status !== "ok") return;
 			expect(result.record.track).toBe("branch");
 			expect(result.record.commit).toBe(FULL_COMMIT);
-			expect(result.record).not.toHaveProperty("quartoWizard");
 		});
 
-		it("ignores quarto-wizard.track and quarto-wizard.commit", () => {
+		it("ignores top-level track and commit", () => {
 			writeFile("_extension.yml", "title: Demo\n");
 			writeFile(
 				SOURCE_RECORD_FILENAME,
@@ -177,10 +177,9 @@ describe("sourceRecord.ts", () => {
 					"version: 1",
 					"source: acme/demo",
 					"kind: github",
+					"track: branch",
+					`commit: ${FULL_COMMIT}`,
 					"files: {}",
-					"quarto-wizard:",
-					"  track: branch",
-					`  commit: ${FULL_COMMIT}`,
 					"",
 				].join("\n"),
 			);
@@ -191,9 +190,32 @@ describe("sourceRecord.ts", () => {
 			if (result.status !== "ok") return;
 			expect(result.record).not.toHaveProperty("track");
 			expect(result.record).not.toHaveProperty("commit");
-			expect(result.record).not.toHaveProperty("quartoWizard");
 			expect(recordedTrack(result.record)).toBe("tag");
 			expect(recordedCommit(result.record)).toBeNull();
+		});
+
+		it("keeps top-level track and commit as q2 keys", () => {
+			writeFile("_extension.yml", "title: Demo\n");
+			writeFile(
+				SOURCE_RECORD_FILENAME,
+				[
+					"version: 1",
+					"source: acme/demo",
+					"kind: github",
+					"track: branch",
+					`commit: ${FULL_COMMIT}`,
+					"files: {}",
+					"",
+				].join("\n"),
+			);
+
+			writeSourceRecord(tempDir, { source: "acme/demo", kind: "github", track: "tag" }, readSourceRecordKeys(tempDir));
+			const content = fs.readFileSync(path.join(tempDir, SOURCE_RECORD_FILENAME), "utf-8");
+			const written = yaml.load(content) as Record<string, unknown>;
+
+			expect(written.track).toBe("branch");
+			expect(written.commit).toBe(FULL_COMMIT);
+			expect(written["quarto-wizard"]).toEqual({ track: "tag" });
 		});
 
 		it("reads an unknown track as tag", () => {

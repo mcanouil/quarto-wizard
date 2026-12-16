@@ -1199,15 +1199,17 @@ describe("install record", () => {
 		await install(parseInstallSource("owner/repo"), { projectDir });
 		const recordPath = path.join(installedDir(), SOURCE_RECORD_FILENAME);
 		const content = fs.readFileSync(recordPath, "utf-8");
-		fs.writeFileSync(recordPath, content + "other-tool:\n  pinned: true\nquarto-wizard:\n  future: kept\n");
+		fs.writeFileSync(
+			recordPath,
+			content.replace("quarto-wizard:\n", "other-tool:\n  pinned: true\nquarto-wizard:\n  future: kept\n"),
+		);
 		mockGitHubDownload({ tagName: "abc1234", commitSha: ABC_SHA });
 
 		await install(parseInstallSource("owner/repo"), { projectDir });
 
 		const updated = fs.readFileSync(recordPath, "utf-8");
 		expect(updated).toContain("other-tool:\n  pinned: true\n");
-		expect(updated).toContain(`track: branch\ncommit: ${ABC_SHA}\nfiles:`);
-		expect(updated).toContain("quarto-wizard:\n  future: kept\n");
+		expect(updated).toContain(`quarto-wizard:\n  track: branch\n  commit: ${ABC_SHA}\n  future: kept\n`);
 	});
 
 	it("a forced install keeps the keys of a record it cannot read", async () => {
