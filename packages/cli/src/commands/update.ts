@@ -8,13 +8,12 @@ import {
 	discoverInstalledExtensions,
 	fetchRegistry,
 	formatExtensionId,
-	getEffectiveSourceType,
 	hasExtensionsDir,
+	installedSourceLocator,
 	isCancellationError,
 	pluralise,
 	splitSourceRef,
 	toRelativePosixPath,
-	tryParseGitHubLocator,
 	type InstalledExtension,
 	type LocalEdit,
 	type ProjectConfig,
@@ -134,12 +133,7 @@ function createSourceMatcher(value: string): (extension: InstalledExtension) => 
 		);
 	}
 	return (extension) => {
-		const { manifest } = extension;
-		const sourceType = getEffectiveSourceType(manifest);
-		if (!manifest.source || (sourceType !== "github" && sourceType !== "registry")) {
-			return false;
-		}
-		const locator = tryParseGitHubLocator(splitSourceRef(manifest.source).base.toLowerCase());
+		const locator = installedSourceLocator(extension);
 		if (!locator) {
 			return false;
 		}
