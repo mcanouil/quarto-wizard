@@ -13,6 +13,7 @@ import {
 	readSourceRecordKeys,
 	writeSourceRecord,
 } from "../src/filesystem/sourceRecord.js";
+import { ExtensionError } from "../src/errors.js";
 import { recordedCommit, recordedTrack } from "../src/types/manifest.js";
 
 const FIXTURE_DIR = path.join(__dirname, "fixtures", "q2-record");
@@ -24,6 +25,8 @@ const HEADER = [
 	"# installed file. Before replacing this extension, `q2 add` compares the",
 	"# files against these hashes and refuses (without --force) to overwrite",
 	"# local changes.",
+	"#",
+	"# Format: https://quarto-dev.github.io/q2/guides/extensions/source-record.html",
 	"",
 ].join("\n");
 
@@ -300,6 +303,23 @@ describe("sourceRecord.ts", () => {
 			expect(content).toContain("quarto-wizard:\n  source-type: registry\n");
 		});
 
+		it("throws on an empty source", () => {
+			writeFile("_extension.yml", "title: Demo\n");
+
+			expect(() => writeSourceRecord(tempDir, { source: "", kind: "local-dir" })).toThrow(ExtensionError);
+			expect(fs.existsSync(path.join(tempDir, SOURCE_RECORD_FILENAME))).toBe(false);
+		});
+
+		it("omits an empty ref", () => {
+			writeFile("_extension.yml", "title: Demo\n");
+
+			const written = writeSourceRecord(tempDir, { source: "acme/demo", kind: "github", ref: "" });
+			const content = fs.readFileSync(path.join(tempDir, SOURCE_RECORD_FILENAME), "utf-8");
+
+			expect(topLevelKeys(content)).toEqual(["version", "source", "kind", "files"]);
+			expect(written).not.toHaveProperty("ref");
+		});
+
 		it("omits ref and quarto-wizard when absent", () => {
 			writeFile("_extension.yml", "title: Demo\n");
 
@@ -340,7 +360,7 @@ describe("sourceRecord.ts", () => {
 					"ref: v1.0.0",
 					"installed: 2026-11-11",
 					"files:",
-					"  old.lua: 0000",
+					'  old.lua: "0000"',
 					"other-tool:",
 					"  pinned: true",
 					"quarto-wizard:",
@@ -397,10 +417,27 @@ describe("sourceRecord.ts", () => {
 	});
 
 	describe("readSourceRecordKeys", () => {
-		it("reads the keys of a record that is not readable as a record", () => {
-			writeFile(SOURCE_RECORD_FILENAME, "version: 2\nfuture: kept\n");
+		it("reads no keys from an unreadable or newer record", () => {
+			writeFile(
+				SOURCE_RECORD_FILENAME,
+				"version: 2\nsource: acme/demo\nkind: github\nfiles: {}\nquarto-wizard:\n  future: kept\n",
+			);
+			expect(readSourceRecordKeys(tempDir)).toBeUndefined();
 
-			expect(readSourceRecordKeys(tempDir)).toEqual({ version: 2, future: "kept" });
+			writeFile(SOURCE_RECORD_FILENAME, "version: 1\nsource: acme/demo\nkind: github\nfuture: kept\n");
+			expect(readSourceRecordKeys(tempDir)).toBeUndefined();
+		});
+
+		it("reads the keys of a readable record", () => {
+			writeFile(SOURCE_RECORD_FILENAME, "version: 1\nsource: acme/demo\nkind: github\nfiles: {}\nfuture: kept\n");
+
+			expect(readSourceRecordKeys(tempDir)).toEqual({
+				version: 1,
+				source: "acme/demo",
+				kind: "github",
+				files: {},
+				future: "kept",
+			});
 		});
 
 		it("reads no keys when there is no record, a YAML error, or no mapping", () => {
@@ -431,6 +468,14 @@ describe("sourceRecord.ts", () => {
 			expect(readSourceRecord(tempDir)).toEqual({ status: "unreadable" });
 
 			writeFile(SOURCE_RECORD_FILENAME, "version: 1.5\nsource: acme/demo\nkind: github\nfiles: {}\n");
+			expect(readSourceRecord(tempDir)).toEqual({ status: "unreadable" });
+		});
+
+		it("reports a version that is not a positive integer as unreadable", () => {
+			writeFile(SOURCE_RECORD_FILENAME, `${base.replace("version: 1", "version: 0")}files: {}\n`);
+			expect(readSourceRecord(tempDir)).toEqual({ status: "unreadable" });
+
+			writeFile(SOURCE_RECORD_FILENAME, `${base.replace("version: 1", "version: -1")}files: {}\n`);
 			expect(readSourceRecord(tempDir)).toEqual({ status: "unreadable" });
 		});
 

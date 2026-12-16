@@ -1212,7 +1212,7 @@ describe("install record", () => {
 		expect(updated).toContain(`quarto-wizard:\n  track: branch\n  commit: ${ABC_SHA}\n  future: kept\n`);
 	});
 
-	it("a forced install keeps the keys of a record it cannot read", async () => {
+	it("a forced install writes a clean record over one it cannot read", async () => {
 		mockGitHubDownload({ tagName: "fed9876", commitSha: FED_SHA });
 		await install(parseInstallSource("owner/repo"), { projectDir });
 		const recordPath = path.join(installedDir(), SOURCE_RECORD_FILENAME);
@@ -1221,7 +1221,7 @@ describe("install record", () => {
 
 		await install(parseInstallSource("owner/repo"), { projectDir, force: true });
 
-		expect(fs.readFileSync(recordPath, "utf-8")).toContain("other-tool: kept\n");
+		expect(fs.readFileSync(recordPath, "utf-8")).not.toContain("other-tool");
 		expect(trackAndCommit(recordOf(installedDir()))).toEqual({ track: "branch", commit: ABC_SHA });
 	});
 

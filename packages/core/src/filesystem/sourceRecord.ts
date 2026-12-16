@@ -37,6 +37,8 @@ const SOURCE_RECORD_HEADER = [
 	"# installed file. Before replacing this extension, `q2 add` compares the",
 	"# files against these hashes and refuses (without --force) to overwrite",
 	"# local changes.",
+	"#",
+	"# Format: https://quarto-dev.github.io/q2/guides/extensions/source-record.html",
 	"",
 ].join("\n");
 
@@ -179,7 +181,12 @@ function parseSourceRecord(raw: unknown): SourceRecord | undefined {
 		return undefined;
 	}
 	const { version, source, kind, ref, files } = raw;
-	if (!Number.isInteger(version) || typeof source !== "string" || !isSourceRecordKind(kind)) {
+	if (
+		!Number.isInteger(version) ||
+		(version as number) < 1 ||
+		typeof source !== "string" ||
+		!isSourceRecordKind(kind)
+	) {
 		return undefined;
 	}
 	// A newer schema can give the file hashes another meaning.
@@ -225,8 +232,8 @@ function readRawRecord(dir: string): RawRecordResult {
  * Read the install record of an extension folder.
  *
  * Leading comments and unknown keys are accepted, as Quarto 2 accepts them.
- * A YAML error, a missing field, a field of the wrong type, an unknown `kind`, or a `version` greater than
- * `SOURCE_RECORD_VERSION` makes the record unreadable.
+ * A YAML error, a missing field, a field of the wrong type, an unknown `kind`, a `version` that is not a positive
+ * integer, or a `version` greater than `SOURCE_RECORD_VERSION` makes the record unreadable.
  *
  * @param dir - Extension folder
  * @returns `absent` when there is no record, `unreadable`, or the record
@@ -243,15 +250,16 @@ export function readSourceRecord(dir: string): SourceRecordReadResult {
 /**
  * Read every key of the install record of an extension folder, as YAML values.
  *
- * Give the result to `writeSourceRecord` to keep the keys of other tools and of newer versions.
- * A record with a newer schema version is read too.
+ * Give the result to `writeSourceRecord` to keep the keys of other tools.
+ * Only a readable record gives keys: q2 cannot tell which keys of an unreadable or newer record are its own,
+ * so a replace writes a clean record, as `q2 add --force` does.
  *
  * @param dir - Extension folder
- * @returns The keys, or `undefined` when there is no record, a YAML error, or no mapping
+ * @returns The keys, or `undefined` when there is no record or the record is unreadable
  */
 export function readSourceRecordKeys(dir: string): Record<string, unknown> | undefined {
 	const result = readRawRecord(dir);
-	return result.status === "ok" && isPlainObject(result.raw) ? result.raw : undefined;
+	return result.status === "ok" && parseSourceRecord(result.raw) ? (result.raw as Record<string, unknown>) : undefined;
 }
 
 /**
@@ -263,17 +271,21 @@ export function readSourceRecordKeys(dir: string): Record<string, unknown> | und
  * @param record - Source data of the record
  * @param previousKeys - Keys of the record that the install replaces, from `readSourceRecordKeys`
  * @returns The record that was written
+ * @throws ExtensionError when `record.source` is empty, which the q2 specification does not allow
  */
 export function writeSourceRecord(
 	dir: string,
 	record: SourceRecordData,
 	previousKeys?: Record<string, unknown>,
 ): SourceRecord {
+	if (record.source === "") {
+		throw new ExtensionError(`Cannot write the install record in ${dir}: the source is empty.`);
+	}
 	const written: SourceRecord = {
 		version: SOURCE_RECORD_VERSION,
 		source: record.source,
 		kind: record.kind,
-		...(record.ref !== undefined && { ref: record.ref }),
+		...(record.ref !== undefined && record.ref !== "" && { ref: record.ref }),
 		...(record.track !== undefined && { track: record.track }),
 		...(record.commit !== undefined && { commit: record.commit }),
 		files: hashExtensionFiles(dir),
