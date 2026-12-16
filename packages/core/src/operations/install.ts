@@ -246,7 +246,10 @@ export interface InstallResult {
 	wouldCreate?: string[];
 	/** Whether the extension already exists (only relevant in dry run mode). */
 	alreadyExists?: boolean;
-	/** Additional extensions installed when multiple were selected (only set when using selectExtension callback). */
+	/**
+	 * Additional extensions installed when multiple were selected (only set when using selectExtension callback).
+	 * In a dry run, every selected extension after the first, whether or not its install would succeed.
+	 */
 	additionalInstalls?: InstallResult[];
 	/** Additional extensions that failed to install when multiple were selected. */
 	additionalInstallFailures?: { extensionId: ExtensionId; error: string }[];
@@ -623,40 +626,23 @@ export async function install(source: InstallSource, options: InstallOptions): P
 
 		onProgress?.({ phase: "installing", message: dryRun ? "Checking installation..." : "Installing extension..." });
 
-		// Use the pre-computed ID from the discovered extension
-		// This ensures consistency with additional extensions and respects the directory structure
-		const extensionId: ExtensionId = selectedExtensions[0].id;
-		const targetDir = getExtensionInstallPath(projectDir, extensionId);
-		const alreadyExists = await pathExists(targetDir);
-
 		// In dry-run mode, return what would happen without making changes
 		if (dryRun) {
-			const manifests = selectedExtensions.flatMap((extension) => readManifest(extension.path)?.manifest ?? []);
+			const [primary, ...additionalInstalls] = await Promise.all(
+				selectedExtensions.map((extension) => dryRunInstall(extension, projectDir, recordData.source)),
+			);
+			const manifests = [primary, ...additionalInstalls].map((result) => result.extension.manifest);
 			if (!(await confirmQuartoRequirements(manifests, options.validateQuartoVersion))) {
 				return refusedForQuarto();
 			}
-			// Collect files that would be created
-			const wouldCreate = await collectExtensionFiles(extensionRoot);
-			const manifestPath = path.join(targetDir, manifestResult.filename);
 
 			handedOver = keepSourceDir;
 			return {
-				success: true,
-				extension: {
-					id: extensionId,
-					manifest: manifestResult.manifest,
-					manifestPath,
-					directory: targetDir,
-					...NO_SOURCE_RECORD,
-				},
-				filesCreated: [],
-				source: recordData.source,
+				...primary,
 				recordData,
 				sourceRoot: keepSourceDir ? repoRoot : undefined,
 				temporaryDir: handedOver ? temporaryDir : undefined,
-				dryRun: true,
-				wouldCreate,
-				alreadyExists,
+				additionalInstalls: additionalInstalls.length > 0 ? additionalInstalls : undefined,
 			};
 		}
 
@@ -1164,6 +1150,38 @@ async function writeExtensionToDisk(
 		}
 		throw error;
 	}
+}
+
+/**
+ * What installing one extension would do, with nothing written.
+ *
+ * @throws ExtensionError when the manifest of the extension cannot be read, as `planExtensionInstall` does
+ */
+async function dryRunInstall(
+	extension: DiscoveredExtension,
+	projectDir: string,
+	source: string,
+): Promise<InstallResult> {
+	const manifestResult = readManifest(extension.path);
+	if (!manifestResult) {
+		throw new ExtensionError("Failed to read extension manifest");
+	}
+	const directory = getExtensionInstallPath(projectDir, extension.id);
+	return {
+		success: true,
+		extension: {
+			id: extension.id,
+			manifest: manifestResult.manifest,
+			manifestPath: path.join(directory, manifestResult.filename),
+			directory,
+			...NO_SOURCE_RECORD,
+		},
+		filesCreated: [],
+		source,
+		dryRun: true,
+		wouldCreate: await collectExtensionFiles(extension.path),
+		alreadyExists: await pathExists(directory),
+	};
 }
 
 /**
