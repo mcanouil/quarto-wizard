@@ -568,6 +568,7 @@ describe("install with multiple extensions", () => {
 		expect(second.dryRun).toBe(true);
 		expect(second.alreadyExists).toBe(false);
 		expect(second.wouldCreate?.map((file) => path.basename(file))).toContain("filter2.lua");
+		expect(second.recordData).toBeUndefined();
 		expect(second.sourceRoot).toBeUndefined();
 		expect(second.temporaryDir).toBeUndefined();
 		expect(fs.existsSync(path.join(projectDir, "_extensions"))).toBe(false);
