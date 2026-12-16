@@ -2307,6 +2307,12 @@ test('a key after a quote on a plain continuation line ends the scalar', functio
   assert_false(ok, 'Pandoc refuses the same text')
 end)
 
+test('a quote opens after the colon of a quoted flow key with no space', function()
+  assert_like_pandoc('a: {"k":"v,w"}\n', { k = 'v,w' })
+  assert_like_pandoc("a: {'k':'v # c'}\n", { k = 'v # c' })
+  assert_like_pandoc("a: [x:'b, c']\n", { "x:'b", "c'" })
+end)
+
 test('a quoted flow item that runs across lines keeps its #', function()
   assert_like_pandoc("a: ['p # q',\n  r]\n", { 'p # q', 'r' })
   assert_like_pandoc('a: ["p\n  # q", r]\n', { 'p # q', 'r' })

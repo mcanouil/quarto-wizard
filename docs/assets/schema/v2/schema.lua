@@ -1140,8 +1140,10 @@ end
 
 --- Walk text as YAML, carrying the flow depth and the open quote.
 --- A quote opens only where a scalar starts: at the start of the text, after
---- `: ` or `- `, or after `[`, `{` or `,` inside a flow collection, so the
---- apostrophe of a plain `it's` is a plain character, as YAML 1.2 says.
+--- `: ` or `- `, after `[`, `{` or `,` inside a flow collection, or after
+--- the `:` that follows a quoted key inside a flow collection, as in
+--- `{"k":"v"}`. So the apostrophe of a plain `it's` is a plain character,
+--- as YAML 1.2 says.
 --- Inside single quotes `''` is an escaped quote; inside double quotes `\`
 --- escapes the next character.
 --- @param text string Text to walk
@@ -1152,6 +1154,7 @@ end
 local function _scan(text, state, visit)
   local depth, quote, start = state.depth, state.quote, state.start
   local stop = nil
+  local closed_at = nil
   local index = 1
   while index <= #text do
     local char = text:sub(index, index)
@@ -1163,6 +1166,7 @@ local function _scan(text, state, visit)
           index = index + 1
         else
           quote = nil
+          closed_at = index
         end
       end
     else
@@ -1183,7 +1187,7 @@ local function _scan(text, state, visit)
         start = false
       elseif char == ',' and depth > 0 then
         start = true
-      elseif char == ':' and spaced then
+      elseif char == ':' and (spaced or (depth > 0 and closed_at == index - 1)) then
         start = true
       elseif not char:match('%s') then
         start = start and char == '-' and spaced
