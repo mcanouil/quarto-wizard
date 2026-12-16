@@ -263,6 +263,32 @@ describe("use with targetSubdir", () => {
 		expect(fs.existsSync(path.join(projectDir, "_extensions", "owner"))).toBe(false);
 	});
 
+	it.each([
+		["single-phase", {}],
+		[
+			"two-phase",
+			{
+				selectFilesFirst: true,
+				selectFiles: async (files: string[]) => ({ selectedFiles: files, overwriteExisting: true }),
+			},
+		],
+	] as const)(
+		"should decide on a targetSubdir in the extension it installs before writing anything (%s)",
+		async (_, extra) => {
+			createTemplateSource();
+
+			const result = await use(
+				{ type: "local", path: sourceDir },
+				{ projectDir, targetSubdir: "_extensions/owner/my-ext/examples", ...extra },
+			);
+
+			expect(result.install.success).toBe(true);
+			expect(fs.existsSync(path.join(projectDir, "_extensions", "owner", "my-ext", "examples", "template.qmd"))).toBe(
+				true,
+			);
+		},
+	);
+
 	it("should copy into a targetSubdir in a local extension", async () => {
 		createTemplateSource();
 		const parentDir = installedParent(projectDir, "none");

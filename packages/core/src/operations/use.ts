@@ -587,11 +587,10 @@ async function twoPhaseUse(source: InstallSource, options: UseOptions): Promise<
 		throwIfCancelled(signal);
 		onProgress?.({ phase: "copying", message: "Copying template files..." });
 
-		const { templateFiles, skippedFiles } = await copyTemplateFiles(sourceRoot, projectDir, {
+		const { templateFiles, skippedFiles } = await copyTemplateFiles(sourceRoot, effectiveTargetDir, {
 			signal,
 			filesToCopy: selectionResult.selectedFiles,
 			overwriteAll: selectionResult.overwriteExisting,
-			targetSubdir: effectiveTargetSubdir,
 			onProgress: (file) => {
 				onProgress?.({ phase: "copying", message: `Copying ${file}...`, file });
 			},
@@ -644,7 +643,7 @@ export async function use(source: string | InstallSource, options: UseOptions): 
 		signal,
 	} = options;
 
-	resolveTargetDir(projectDir, targetSubdir);
+	const targetDir = resolveTargetDir(projectDir, targetSubdir);
 	throwIfCancelled(signal);
 
 	const installSource = typeof source === "string" ? parseInstallSource(source) : source;
@@ -702,9 +701,6 @@ export async function use(source: string | InstallSource, options: UseOptions): 
 			});
 		}
 
-		// Compute effective target directory for template files
-		const effectiveTargetDir = resolveTargetDir(projectDir, targetSubdir);
-
 		let filesToCopy: string[];
 		let overwriteAll = false;
 
@@ -721,7 +717,7 @@ export async function use(source: string | InstallSource, options: UseOptions): 
 			// Find which files already exist in the target directory
 			const existingFiles: string[] = [];
 			for (const file of allFiles) {
-				const targetPath = path.join(effectiveTargetDir, file);
+				const targetPath = path.join(targetDir, file);
 				if (await pathExists(targetPath)) {
 					existingFiles.push(file);
 				}
@@ -759,7 +755,7 @@ export async function use(source: string | InstallSource, options: UseOptions): 
 			// Find which files would conflict in the target directory
 			const wouldConflict: string[] = [];
 			for (const file of filesToCopy) {
-				const targetPath = path.join(effectiveTargetDir, file);
+				const targetPath = path.join(targetDir, file);
 				if (await pathExists(targetPath)) {
 					wouldConflict.push(file);
 				}
@@ -778,11 +774,10 @@ export async function use(source: string | InstallSource, options: UseOptions): 
 		throwIfCancelled(signal);
 		onProgress?.({ phase: "copying", message: "Copying template files..." });
 
-		const { templateFiles, skippedFiles } = await copyTemplateFiles(sourceRoot, projectDir, {
+		const { templateFiles, skippedFiles } = await copyTemplateFiles(sourceRoot, targetDir, {
 			signal,
 			filesToCopy,
 			overwriteAll,
-			targetSubdir,
 			confirmOverwrite: selectFiles ? undefined : confirmOverwrite,
 			confirmOverwriteBatch: selectFiles ? undefined : confirmOverwriteBatch,
 			onProgress: (file) => {
@@ -818,29 +813,23 @@ interface CopyTemplateOptions {
 	confirmOverwriteBatch?: OverwriteBatchCallback;
 	/** Progress callback. */
 	onProgress?: (file: string) => void;
-	/** Subdirectory within projectDir where files should be copied. */
-	targetSubdir?: string;
 	/** Checked before each file is written. */
 	signal?: AbortSignal;
 }
 
 /**
- * Copy template files from repo root to project.
+ * Copy template files from repo root to a target folder that `resolveTargetDir` already checked.
  */
 async function copyTemplateFiles(
 	sourceRoot: string,
-	projectDir: string,
+	effectiveTargetDir: string,
 	options: CopyTemplateOptions,
 ): Promise<{ templateFiles: string[]; skippedFiles: string[] }> {
-	const { filesToCopy, overwriteAll, confirmOverwrite, confirmOverwriteBatch, onProgress, targetSubdir, signal } =
-		options;
+	const { filesToCopy, overwriteAll, confirmOverwrite, confirmOverwriteBatch, onProgress, signal } = options;
 
 	if (filesToCopy.length === 0) {
 		return { templateFiles: [], skippedFiles: [] };
 	}
-
-	// Compute effective target directory
-	const effectiveTargetDir = resolveTargetDir(projectDir, targetSubdir);
 
 	const templateFiles: string[] = [];
 	const skippedFiles: string[] = [];
