@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
-import { discoverProjectDirs } from "../src/filesystem/projects.js";
+import { discoverProjectDirs, findEmbeddingParent } from "../src/filesystem/projects.js";
 
 describe("projects.ts", () => {
 	let tempDir: string;
@@ -124,5 +124,33 @@ describe("projects.ts", () => {
 		controller.abort();
 
 		expect(discoverProjectDirs(tempDir, { signal: controller.signal })).toEqual([]);
+	});
+
+	describe("findEmbeddingParent", () => {
+		const child = { owner: "acme", name: "child" };
+
+		it("returns the parent with its source", async () => {
+			manifest("_extensions/acme/parent", "source: acme/parent\n");
+			manifest("_extensions/acme/parent/_extensions/acme/child");
+
+			expect(await findEmbeddingParent(tempDir, child)).toEqual({
+				id: { owner: "acme", name: "parent" },
+				source: "acme/parent",
+			});
+		});
+
+		it("returns null for a parent without a source", async () => {
+			manifest("_extensions/acme/parent");
+			manifest("_extensions/acme/parent/_extensions/acme/child");
+
+			expect(await findEmbeddingParent(tempDir, child)).toBeNull();
+		});
+
+		it("returns null when no parent embeds the id", async () => {
+			manifest("_extensions/acme/parent", "source: acme/parent\n");
+			manifest("_extensions/acme/parent/_extensions/acme/other");
+
+			expect(await findEmbeddingParent(tempDir, child)).toBeNull();
+		});
 	});
 });

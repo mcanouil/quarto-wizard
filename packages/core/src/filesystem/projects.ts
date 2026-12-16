@@ -17,6 +17,7 @@ import {
 	type InstalledExtension,
 	applySourceRecord,
 	discoverInstalledExtensionsSync,
+	findInstalledExtension,
 	readDirectorySorted,
 } from "./discovery.js";
 import { readManifest } from "./manifest.js";
@@ -105,6 +106,25 @@ function findEmbeddingParents(rootDir: string, installed: readonly InstalledExte
 			hasQuartoConfig: false,
 			embeddedIn: { id: extension.id, source: extension.manifest.source },
 		}));
+}
+
+/**
+ * Find the installed extension that embeds an extension.
+ *
+ * Only the extensions installed directly in `projectDir` are candidates, and only those with a `source`.
+ *
+ * @param projectDir - Project folder
+ * @param id - Identifier of the embedded extension
+ * @returns The embedding parent, or null when no installed parent with a source embeds `id`
+ */
+export async function findEmbeddingParent(projectDir: string, id: ExtensionId): Promise<EmbeddingParent | null> {
+	const parents = findEmbeddingParents(projectDir, discoverInstalledExtensionsSync(projectDir));
+	for (const parent of parents) {
+		if (parent.embeddedIn?.source && (await findInstalledExtension(parent.directory, id))) {
+			return parent.embeddedIn;
+		}
+	}
+	return null;
 }
 
 /** Whether a folder is in an `_extensions` folder, as `_extensions/<name>` or `_extensions/<owner>/<name>`. */

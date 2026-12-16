@@ -64,5 +64,6 @@ export {
 	type DiscoveredProject,
 	type ProjectDiscoveryOptions,
 	discoverProjectDirs,
+	findEmbeddingParent,
 	findProjectRoot,
 } from "./projects.js";
