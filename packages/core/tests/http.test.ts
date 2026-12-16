@@ -339,6 +339,17 @@ describe("registry http retry behavior", () => {
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 
+	it("does not retry a 403 rate limit", async () => {
+		fetchMock.mockImplementation(
+			async () => new Response("Forbidden", { status: 403, headers: { "x-ratelimit-remaining": "0" } }),
+		);
+
+		await expect(fetchJson("https://example.com/api", { retries: 3, retryDelay: 1 })).rejects.toBeInstanceOf(
+			RateLimitError,
+		);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+	});
+
 	it("does not retry a bare 429", async () => {
 		fetchMock.mockImplementation(async () => new Response("Too Many Requests", { status: 429 }));
 

@@ -1147,6 +1147,24 @@ suite("Extensions Installed Commands Test Suite", () => {
 		assert.strictEqual(messages[messages.length - 1], "Updated acme/github-demo to 1.3.0; cancelled before 1 more.");
 	});
 
+	test("update all names no skipped update when the cancel comes after the last install", async () => {
+		stubTwoUpdates();
+		const progress = cancellableProgress();
+		quartoModule.installQuartoExtension = async (source, workspaceFolder, options = {}) => {
+			installCalls.push({ source: sourceText(source), workspaceFolder, sourceType: options.sourceType });
+			if (installCalls.length === 2) {
+				progress.cancel();
+			}
+			return installedStatus();
+		};
+
+		await runCommand("updateAll");
+
+		assert.strictEqual(installCalls.length, 2);
+		assert.deepStrictEqual(errors, []);
+		assert.ok(!messages[messages.length - 1].includes("cancelled before"), messages[messages.length - 1]);
+	});
+
 	test("update all reports a failed install when it is cancelled afterwards", async () => {
 		stubTwoUpdates();
 		const progress = cancellableProgress();
