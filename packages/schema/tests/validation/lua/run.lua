@@ -451,8 +451,54 @@ test('a two-byte literal takes an unbounded quantifier', function()
   assert_true(pattern_matches('^xé*$', 'x'))
 end)
 
+test('a class of a shorthand and its opposite matches any one character', function()
+  for _, class in ipairs({ '[\\s\\S]', '[\\S\\s]', '[\\d\\D]', '[\\D\\d]', '[\\w\\W]', '[\\W\\w]' }) do
+    for byte = 0, 127 do
+      assert_true(pattern_matches('^' .. class .. '$', string.char(byte)), class .. ' matches byte ' .. byte)
+    end
+    for _, char in ipairs({ 'é', '€', '😀' }) do
+      assert_true(pattern_matches('^' .. class .. '$', char), class .. ' matches ' .. char)
+      assert_false(pattern_matches('^' .. class .. '{2}$', char), class .. ' counts characters, not bytes')
+      assert_true(pattern_matches('^a' .. class .. '+b$', 'a\n' .. char .. '\r\nb'))
+    end
+    assert_false(pattern_matches('^' .. class .. '$', ''))
+    assert_true(pattern_matches('^a' .. class .. '*?b$', 'ab'))
+  end
+end)
+
+test('a negated class of a shorthand and its opposite matches nothing', function()
+  for _, class in ipairs({ '[^\\s\\S]', '[^\\d\\D]', '[^\\w\\W]' }) do
+    for byte = 0, 127 do
+      assert_false(pattern_matches(class, string.char(byte)), class .. ' refuses byte ' .. byte)
+    end
+    assert_false(pattern_matches(class, 'é€😀'))
+  end
+end)
+
+test('a negated shorthand inside a class takes its exact members', function()
+  local members = {
+    ['\\d'] = '[0-9]', ['\\s'] = '[ \t\n\r\f\v]', ['\\w'] = '[A-Za-z0-9_]',
+  }
+  for shorthand, set in pairs(members) do
+    for byte = 0, 127 do
+      local char = string.char(byte)
+      local member = char:find(set) ~= nil
+      local name = shorthand:upper() .. ' and byte ' .. byte
+      assert_eq(pattern_matches('^[' .. shorthand:upper() .. ']$', char), not member, name)
+      assert_eq(pattern_matches('^[^' .. shorthand:upper() .. ']$', char), member, name .. ', negated')
+    end
+    assert_true(pattern_matches('^[' .. shorthand:upper() .. ']$', 'é'))
+    assert_false(pattern_matches('[^' .. shorthand:upper() .. ']', 'é'))
+  end
+  assert_true(pattern_matches('^[\\D5]+$', 'a5é'))
+  assert_false(pattern_matches('^[\\D5]+$', 'a6'))
+  assert_true(pattern_matches('^[^\\W_]+$', 'aZ9'))
+  assert_false(pattern_matches('[^\\W_]', '_é-'))
+  assert_true(pattern_matches('^[\\S-]{2}$', '-é'), 'a last hyphen is a literal')
+end)
+
 test('a construct that cannot count characters is refused', function()
-  for _, regex in ipairs({ '^€+$', '^€*$', '[é]', '[^é]', '[\\D]', '[a\\S]' }) do
+  for _, regex in ipairs({ '^€+$', '^€*$', '[é]', '[^é]' }) do
     local branches = schema._compile_pattern(regex)
     assert_eq(branches, nil, regex .. ' should not compile')
   end

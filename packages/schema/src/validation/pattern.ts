@@ -30,13 +30,17 @@ const ESCAPE_OUTSIDE: Readonly<Record<string, string>> = { d: "[0-9]", w: "[A-Za
 /** The members that each negated shorthand class excludes, in Lua. */
 const NEGATED_OUTSIDE: Readonly<Record<string, string>> = { D: "0-9", W: "A-Za-z0-9_", S: " \t\n\r\f\v" };
 
-/** Lua forms of the shorthand classes inside a character class. `\W` has none. */
+/**
+ * Lua forms of the shorthand classes inside a character class. A negated one
+ * is written as its ASCII members, and `parseClass` adds the other characters.
+ */
 const ESCAPE_INSIDE: Readonly<Record<string, string>> = {
 	d: "0-9",
-	D: "%D",
+	D: "\0-/:-\x7f",
 	w: "A-Za-z0-9_",
+	W: "\0-/:-@[-^`{-\x7f",
 	s: " \t\n\r\f\v",
-	S: "%S",
+	S: "\0-\x08\x0e-\x1f!-\x7f",
 };
 
 /**
@@ -49,7 +53,7 @@ const SHORTHAND_SOURCE: Readonly<Record<string, string>> = {
 	w: "A-Za-z0-9_",
 	W: "\\W",
 	s: " \\t\\n\\r\\f\\v",
-	S: "\\S",
+	S: "\\0-\\x08\\x0e-\\x1f!-\\uffff",
 };
 
 /** Control escapes with a Lua equivalent. */
@@ -62,6 +66,8 @@ const LUA_MAGIC = "^$()%.[]*+-?";
 const DOT = "[^\n\r]";
 
 const UTF8_CONTINUATION = "\x80-\xbf";
+
+const UTF8_LEAD = "\xc0-\xff";
 
 const LONE_SURROGATE = "\ud800";
 
@@ -84,7 +90,7 @@ interface Branch {
 interface ItemAtom {
 	readonly item: string;
 	readonly source: string;
-	/** The Lua sequence of one whole character, for a negated class. */
+	/** The Lua sequence of one whole character, for a class that matches characters outside ASCII. */
 	readonly sequence?: string;
 }
 
@@ -384,12 +390,12 @@ class PatternParser {
 			afterShorthand = false;
 			if (char === "]") {
 				this.position += 1;
-				if (negatedShorthand && !negated) {
-					refuse('unsupported "\\D" or "\\S" inside a character class');
-				}
 				const sequence =
-					negated && !negatedShorthand ? `${item}${UTF8_CONTINUATION}][${UTF8_CONTINUATION}]*` : undefined;
-				return { item: `${item}]`, source: `${source}]`, sequence };
+					negated === negatedShorthand
+						? undefined
+						: `${item}${negated ? UTF8_CONTINUATION : UTF8_LEAD}][${UTF8_CONTINUATION}]*`;
+				const others = negatedShorthand ? `${UTF8_CONTINUATION}${UTF8_LEAD}` : "";
+				return { item: `${item}${others}]`, source: `${source}]`, sequence };
 			}
 			if (char.charCodeAt(0) >= 0x80 || (char === "\\" && next !== "" && next.charCodeAt(0) >= 0x80)) {
 				refuse("unsupported non-ASCII character inside a character class");
@@ -402,12 +408,9 @@ class PatternParser {
 				if (next === "") {
 					refuse("trailing backslash");
 				}
-				if (next === "W") {
-					refuse('unsupported "\\W" inside a character class');
-				}
 				if (Object.hasOwn(ESCAPE_INSIDE, next)) {
 					afterShorthand = true;
-					negatedShorthand ||= next === "D" || next === "S";
+					negatedShorthand ||= Object.hasOwn(NEGATED_OUTSIDE, next);
 					item += ESCAPE_INSIDE[next];
 					source += SHORTHAND_SOURCE[next];
 					this.position += 2;

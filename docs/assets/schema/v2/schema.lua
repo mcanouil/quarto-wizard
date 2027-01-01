@@ -526,9 +526,11 @@ local NEGATED_OUTSIDE = {
 }
 
 --- Lua replacements for JS shorthand classes, inside a character class.
---- `\W` has no in-class form, because the underscore cannot be excluded there.
+--- A negated one is written as its ASCII members, and `parse_class` adds every
+--- non-ASCII character.
 local ESCAPE_INSIDE = {
-  d = '0-9', D = '%D', w = 'A-Za-z0-9_', s = ' \t\n\r\f\v', S = '%S',
+  d = '0-9', w = 'A-Za-z0-9_', s = ' \t\n\r\f\v',
+  D = '\0-/:-\127', W = '\0-/:-@[-^`{-\127', S = '\0-\8\14-\31!-\127',
 }
 
 --- The bytes that continue a UTF-8 character after its first byte.
@@ -536,6 +538,9 @@ local ESCAPE_INSIDE = {
 --- character, such as `.` or `[^a]`, matches one character as a first byte
 --- that is not a continuation byte, followed by the continuation bytes.
 local UTF8_CONTINUATION = '\128-\191'
+
+--- The bytes that start a UTF-8 character of two or more bytes.
+local UTF8_LEAD = '\192-\255'
 
 --- Length of the UTF-8 sequence that starts with a byte.
 --- @param byte number First byte
@@ -620,9 +625,10 @@ local function _compile_pattern(regex)
   end
 
   --- Parse a bracketed character class starting at the current position.
-  --- Returns the class as one Lua item. A negated class also matches every
-  --- character of two or more bytes, so it also carries the Lua sequence
-  --- that matches one whole character.
+  --- Returns the class as one Lua item. A class that also matches every
+  --- character of two or more bytes, which is a negated class or one with a
+  --- negated shorthand but not both, also carries the Lua sequence that
+  --- matches one whole character.
   local function parse_class()
     local out = { '[' }
     local negated = false
@@ -650,14 +656,15 @@ local function _compile_pattern(regex)
       after_shorthand = false
       if char == ']' then
         position = position + 1
-        if negated_shorthand and not negated then
-          return nil, 'unsupported "\\D" or "\\S" inside a character class'
-        end
         local body = table.concat(out)
-        if negated and not negated_shorthand then
-          return { item = body .. ']', sequence = one_character(body) }
+        local item = body .. (negated_shorthand and UTF8_CONTINUATION .. UTF8_LEAD or '') .. ']'
+        if negated == negated_shorthand then
+          return { item = item }
         end
-        return { item = body .. ']' }
+        if negated then
+          return { item = item, sequence = one_character(body) }
+        end
+        return { item = item, sequence = body .. UTF8_LEAD .. '][' .. UTF8_CONTINUATION .. ']*' }
       elseif char:byte() >= 0x80 or (char == '\\' and next_char ~= '' and next_char:byte() >= 0x80) then
         return nil, 'unsupported non-ASCII character inside a character class'
       elseif literal_hyphen then
@@ -667,13 +674,10 @@ local function _compile_pattern(regex)
         if next_char == '' then
           return nil, 'trailing backslash'
         end
-        if next_char == 'W' then
-          return nil, 'unsupported "\\W" inside a character class'
-        end
         local mapped = ESCAPE_INSIDE[next_char]
         if mapped then
           after_shorthand = true
-          negated_shorthand = negated_shorthand or next_char == 'D' or next_char == 'S'
+          negated_shorthand = negated_shorthand or NEGATED_OUTSIDE[next_char] ~= nil
           out[#out + 1] = mapped
         elseif next_char:match('[1-9]') then
           return nil, 'unsupported backreference "\\' .. next_char .. '"'
