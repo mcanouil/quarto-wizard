@@ -618,10 +618,12 @@ local function _compile_pattern(regex)
     return out
   end
 
-  --- Build the Lua sequence that matches one character of a negated class.
+  --- Build the Lua sequence that matches one character of a class that also
+  --- matches every non-ASCII character.
   --- @param body string The class up to its closing bracket, such as `[^a`
-  local function one_character(body)
-    return body .. UTF8_CONTINUATION .. '][' .. UTF8_CONTINUATION .. ']*'
+  --- @param first string|nil Bytes that complete the class of the first byte: the continuation bytes, which a negated class excludes, by default
+  local function one_character(body, first)
+    return body .. (first or UTF8_CONTINUATION) .. '][' .. UTF8_CONTINUATION .. ']*'
   end
 
   --- Parse a bracketed character class starting at the current position.
@@ -661,10 +663,7 @@ local function _compile_pattern(regex)
         if negated == negated_shorthand then
           return { item = item }
         end
-        if negated then
-          return { item = item, sequence = one_character(body) }
-        end
-        return { item = item, sequence = body .. UTF8_LEAD .. '][' .. UTF8_CONTINUATION .. ']*' }
+        return { item = item, sequence = one_character(body, not negated and UTF8_LEAD or nil) }
       elseif char:byte() >= 0x80 or (char == '\\' and next_char ~= '' and next_char:byte() >= 0x80) then
         return nil, 'unsupported non-ASCII character inside a character class'
       elseif literal_hyphen then
