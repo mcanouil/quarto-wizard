@@ -5,8 +5,9 @@
 ---
 --- Document-level filter for the Iconify extension. Reads one or more
 --- author-supplied JSON files containing Iconify icon-collection payloads
---- and injects them as `window.IconifyPreload`. The Iconify Web Component
---- reads that global at boot and renders the preloaded icons without any
+--- and injects them as `window.IconifyPreload`. The page holds the text of each
+--- file as a string for `JSON.parse`, so a file is data and never code. The
+--- Iconify Web Component reads that global at boot and renders the preloaded icons without any
 --- CDN call, which makes the document work offline (or when the public
 --- Iconify CDN is unreachable) for those icons.
 
@@ -16,6 +17,12 @@ local EXTENSION_NAME = "iconify"
 --- Load modules
 local str = require(quarto.utils.resolve_path('_vendor/quarto-lua-modules/string.lua'):gsub('%.lua$', ''))
 local log = require(quarto.utils.resolve_path('_vendor/quarto-lua-modules/logging.lua'):gsub('%.lua$', ''))
+local schema = require(quarto.utils.resolve_path('_vendor/quarto-wizard/schema.lua'):gsub('%.lua$', ''))
+local check = require(quarto.utils.resolve_path('_vendor/quarto-lua-modules/schema-check.lua'):gsub('%.lua$', ''))
+
+--- The schema check of the filter. The shortcodes build their own, in
+--- `iconify.lua`, so the two entry points stay independent.
+local checker = check.new(schema, EXTENSION_NAME)
 
 --- Tracker so the preload payload is only injected once per document, even
 --- when the filter runs multiple passes.
@@ -60,6 +67,21 @@ local function read_file(path)
   return content
 end
 
+--- Check that a text is one JSON value. `pandoc.json` is strict on each engine,
+--- while `quarto.json` on Quarto 1 accepts text that follows the value.
+--- @param text string
+--- @return boolean
+local function is_json(text)
+  -- A failure raises an error on Quarto 2, and gives nil on Quarto 1.
+  local ok, value = pcall(pandoc.json.decode, text, false)
+  return ok and value ~= nil
+end
+
+--- The component reads `IconifyPreload` once, when it loads, and Quarto puts its
+--- script before this one. So give the data to a component that is already there.
+local ADD_TO_COMPONENT = '(function(c){if(c){window.IconifyPreload.forEach(function(d){' ..
+    'try{c.addCollection(d)}catch(e){console.error(e)}})}})(customElements.get("iconify-icon"));'
+
 --- Inject author-supplied icon data as a global `IconifyPreload` payload.
 --- @param meta table<string, any>
 --- @return nil
@@ -93,8 +115,15 @@ local function inject_preload(meta)
           EXTENSION_NAME,
           'Preload file "' .. path .. '" does not start with "{"; skipping.'
         )
+      elseif not is_json(trimmed) then
+        log.log_warning(
+          EXTENSION_NAME,
+          'Preload file "' .. path .. '" is not valid JSON; skipping.'
+        )
       else
-        table.insert(payloads, trimmed)
+        -- The text, not the decoded value: a decode loses `null`, empty
+        -- objects and the digits of a long number.
+        table.insert(payloads, 'JSON.parse(' .. str.json_for_script(trimmed) .. ')')
       end
     end
   end
@@ -105,7 +134,7 @@ local function inject_preload(meta)
   local joined = table.concat(payloads, ',')
   quarto.doc.include_text(
     'in-header',
-    '<script>window.IconifyPreload=[' .. joined .. '];</script>'
+    '<script>window.IconifyPreload=[' .. joined .. '];' .. ADD_TO_COMPONENT .. '</script>'
   )
   preload_injected = true
 end
@@ -120,3 +149,7 @@ function Meta(meta)
   end
   return meta
 end
+
+--- `check.guard` checks the document options once and leaves the document as it
+--- is when `extensions.iconify.enabled` is false.
+return check.guard(checker, { { Meta = Meta } })
