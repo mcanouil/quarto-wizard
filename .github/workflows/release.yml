@@ -164,7 +164,7 @@ jobs:
     steps:
       - name: Get the token
         id: token
-        uses: mcanouil/release-actions/token@12c5a6d7abf287640000cce2ff8e93f802963e93 # v1.7.2
+        uses: mcanouil/release-actions/token@982cde37b7445f7da369a76ea8c2fba38b1c87ea # v1.8.1
         with:
           app-id: ${{ vars.APP_ID }}
           app-key: ${{ secrets.APP_KEY }}
@@ -241,7 +241,7 @@ jobs:
       - name: Push the bump to main
         id: land
         if: ${{ needs.preflight.outputs.unreleased_found == 'true' }}
-        uses: mcanouil/release-actions/land@12c5a6d7abf287640000cce2ff8e93f802963e93 # v1.7.2
+        uses: mcanouil/release-actions/land@982cde37b7445f7da369a76ea8c2fba38b1c87ea # v1.8.1
         with:
           mode: push
           files: |
@@ -455,7 +455,7 @@ jobs:
     steps:
       - name: Get the token
         id: token
-        uses: mcanouil/release-actions/token@12c5a6d7abf287640000cce2ff8e93f802963e93 # v1.7.2
+        uses: mcanouil/release-actions/token@982cde37b7445f7da369a76ea8c2fba38b1c87ea # v1.8.1
         with:
           app-id: ${{ vars.APP_ID }}
           app-key: ${{ secrets.APP_KEY }}
@@ -983,7 +983,7 @@ jobs:
     steps:
       - name: Get the token
         id: token
-        uses: mcanouil/release-actions/token@12c5a6d7abf287640000cce2ff8e93f802963e93 # v1.7.2
+        uses: mcanouil/release-actions/token@982cde37b7445f7da369a76ea8c2fba38b1c87ea # v1.8.1
         with:
           app-id: ${{ vars.APP_ID }}
           app-key: ${{ secrets.APP_KEY }}
