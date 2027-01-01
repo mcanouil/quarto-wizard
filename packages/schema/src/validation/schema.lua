@@ -1870,7 +1870,7 @@ _parse_sequence = function(lines, start, indent, depth)
         end
         sequence[#sequence + 1] = value
         index = next_index
-      elseif _split_key(rest) == nil then
+      elseif rest ~= '-' and rest:sub(1, 2) ~= '- ' and _split_key(rest) == nil then
         -- A plain or flow scalar item, such as `- password` or `- [a, b]`.
         if rest:sub(1, 1) == '[' or rest:sub(1, 1) == '{' then
           local text, next_index, err = _gather_flow(lines, index, rest, line.number)
