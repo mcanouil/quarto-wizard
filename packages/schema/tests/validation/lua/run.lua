@@ -3144,6 +3144,70 @@ test('a plain sequence item continued on the next line is folded', function()
   assert_eq(value.a[2], 'two')
 end)
 
+--- Render a parsed value as flow text, so that a test compares a whole tree.
+local function flow(value)
+  if type(value) ~= 'table' then
+    return type(value) == 'string' and string.format('%q', value) or tostring(value)
+  end
+  local parts = {}
+  if next(value) == nil or #value > 0 then
+    for index, item in ipairs(value) do
+      parts[index] = flow(item)
+    end
+    return '[' .. table.concat(parts, ', ') .. ']'
+  end
+  for key, item in pairs(value) do
+    parts[#parts + 1] = key .. ': ' .. flow(item)
+  end
+  table.sort(parts)
+  return '{' .. table.concat(parts, ', ') .. '}'
+end
+
+test('a sequence that opens on the dash line of its parent is read', function()
+  for _, case in ipairs({
+    { 'x:\n  - - a\n    - b\n  - - c\n', '{x: [["a", "b"], ["c"]]}' },
+    { 'x:\n  - - - a\n      - b\n    - c\n  - d\n', '{x: [[["a", "b"], "c"], "d"]}' },
+    { 'x:\n- - a\n  - b\n- - c\ny: z\n', '{x: [["a", "b"], ["c"]], y: "z"}' },
+    { 'x:\n  -   - a\n      - b\n', '{x: [["a", "b"]]}' },
+    { "x:\n  - - 'a: b'\n    - ''\n", '{x: [["a: b", ""]]}' },
+    { 'x:\n  - - [a,\n       b]\n    - []\n', '{x: [[["a", "b"], []]]}' },
+    { 'x:\n  - - one\n      more\n    - two\n', '{x: [["one more", "two"]]}' },
+    { 'x:\n  - -\n      - a\n    - b\n', '{x: [[["a"], "b"]]}' },
+  }) do
+    assert_eq(flow(yaml_value(case[1])), case[2], case[1])
+  end
+end)
+
+test('a nested sequence with one item is not read as text', function()
+  assert_eq(flow(yaml_value('x:\n  - - a\n')), '{x: [["a"]]}')
+  assert_eq(flow(yaml_value('x:\n  - - -2\n')), '{x: [[-2]]}')
+end)
+
+test('a mapping is read at any place in a nested sequence', function()
+  for _, case in ipairs({
+    { 'x:\n  - - key: a\n      other: b\n    - plain\n', '{x: [[{key: "a", other: "b"}, "plain"]]}' },
+    { 'x:\n  - - plain\n    - key: a\n      other: b\n', '{x: [["plain", {key: "a", other: "b"}]]}' },
+    { 'x:\n  - - key:\n        - - a\n          - b\n', '{x: [[{key: [["a", "b"]]}]]}' },
+  }) do
+    assert_eq(flow(yaml_value(case[1])), case[2], case[1])
+  end
+end)
+
+test('comments between the items of a nested sequence are skipped', function()
+  assert_eq(flow(yaml_value("x:\n  - - a # note\n    # note\n    - 'b # kept'\n# note\n\n    - c\n")),
+    '{x: [["a", "b # kept", "c"]]}')
+end)
+
+test('a quoted dash and a negative number are not nested sequences', function()
+  assert_eq(flow(yaml_value('x:\n  - \'- a\'\n  - "- b"\n  - -1\n')), '{x: ["- a", "- b", -1]}')
+end)
+
+test('a nested sequence refuses an empty item and a wrong indentation', function()
+  assert_contains(yaml_error('x:\n  - -\n    - b\n'), 'line 2: an empty sequence item')
+  assert_contains(yaml_error('x:\n  - - a\n    -\n'), 'line 3: an empty sequence item')
+  assert_contains(yaml_error('x:\n  - - key: a\n     - b\n'), 'line 3: unexpected indentation')
+end)
+
 test('a blank line inside a folded plain scalar is a line break', function()
   local value = yaml_value('a: one\n\n  two\nb: 3\n')
   assert_eq(value.a, 'one\ntwo')
