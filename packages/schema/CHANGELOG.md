@@ -7,6 +7,8 @@ This is not the changelog of the `@quarto-wizard/schema` npm package, whose vers
 
 ## Unreleased
 
+## 2.7.0
+
 ### Bug Fixes
 
 - fix: Report a malformed schema or document instead of stopping with a Lua error.
