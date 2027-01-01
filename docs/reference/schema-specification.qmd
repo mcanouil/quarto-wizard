@@ -465,7 +465,8 @@ Use only the constructs in this list:
   A character outside ASCII, such as `é`, can take `*` or `+` only when UTF-8 writes it in two bytes, as for most accented Latin letters.
 - `.`, which matches any character except a line break.
 - Character classes such as `[a-z]` and `[^,]`, and the shorthand classes `\d`, `\D`, `\w`, `\W`, `\s` and `\S`.
-  A character class cannot contain a character outside ASCII, or `\W`, and only a negated class can contain `\D` or `\S`.
+  A character class can contain a shorthand class, so `[\s\S]` matches any character, line breaks included.
+  A character class cannot contain a character outside ASCII.
   `\s` matches ASCII white space only.
 - The escapes `\n`, `\t`, `\r`, `\f` and `\v`.
 - The quantifiers `*`, `+`, `?`, `{n}`, `{n,}` and `{n,m}`, with a count of 100 or less.

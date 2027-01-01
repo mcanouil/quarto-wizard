@@ -33,9 +33,6 @@ describe("compileSchemaPattern", () => {
 			"(a)\\1": 'unsupported backreference "\\1"',
 			"a\\Bc": 'unsupported escape "\\B"',
 			"\\u00e9": 'unsupported escape "\\u"',
-			"[\\W]": 'unsupported "\\W" inside a character class',
-			"[\\D]": 'unsupported "\\D" or "\\S" inside a character class',
-			"[a\\S]": 'unsupported "\\D" or "\\S" inside a character class',
 			"[é]": "unsupported non-ASCII character inside a character class",
 			"[^é]": "unsupported non-ASCII character inside a character class",
 			"a^": 'unsupported anchor "^" away from the start of the pattern',
@@ -175,6 +172,34 @@ describe("compileSchemaPattern", () => {
 			["^é+$", "éè", false],
 			["^é*è$", "è", true],
 			["^xé*$", "x", true],
+		]);
+	});
+
+	it("matches a negated shorthand inside a class", () => {
+		for (const [lower, upper] of ["sS", "dD", "wW"]) {
+			for (const body of [`\\${lower}\\${upper}`, `\\${upper}\\${lower}`]) {
+				for (const char of ["\0", "a", "1", "_", " ", "\n", "\r", "\u007f", "\u00a0", "é", "€", "\ufeff", "😀"]) {
+					expect(matches(`^[${body}]$`, char), `[${body}] ${JSON.stringify(char)}`).toBe(true);
+					expect(matches(`^[${body}]{2}$`, char), `[${body}]{2} ${JSON.stringify(char)}`).toBe(false);
+					expect(matches(`[^${body}]`, char), `[^${body}] ${JSON.stringify(char)}`).toBe(false);
+				}
+			}
+			for (let code = 0; code < 128; code++) {
+				const char = String.fromCharCode(code);
+				const member = new RegExp(`[\\${lower}]`).test(char);
+				expect(matches(`^[\\${upper}]$`, char), `[\\${upper}] ${code}`).toBe(!member);
+				expect(matches(`^[^\\${upper}]$`, char), `[^\\${upper}] ${code}`).toBe(member);
+			}
+		}
+		expectMatches([
+			["^a[\\s\\S]*b$", "a\r\né😀\nb", true],
+			["^[\\S]$", "\u00a0", true],
+			["[^\\S]", "\u00a0", false],
+			["^[\\D5]+$", "a5é", true],
+			["^[\\D5]+$", "a6", false],
+			["^[^\\W_]+$", "aZ9", true],
+			["[^\\W_]", "_é-", false],
+			["^[\\S-]{2}$", "-é", true],
 		]);
 	});
 
