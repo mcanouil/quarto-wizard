@@ -31,7 +31,7 @@ This is not the changelog of the `@quarto-wizard/schema` npm package, whose vers
   An item with no colon, such as `{a}`, is a key with no value instead of an error. (#608)
 - fix: Read a sequence that opens on the dash line of its parent, such as `- - a`.
   A longer one was refused, and one with a single item was read as the text `- a`. (#615)
-- fix: Accept `\D`, `\S` and `\W` in a character class, so `[\s\S]` matches any character, line breaks included, and `[^\W_]` matches a letter or a digit.
+- fix: Accept `\D`, `\S` and `\W` in a character class, so `[\s\S]` matches any character, line breaks included, and `[^\W_]` matches a letter or a digit. (#616)
 
 ## 2.6.0
 
