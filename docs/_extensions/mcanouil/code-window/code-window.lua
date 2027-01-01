@@ -17,6 +17,7 @@ local log = require(quarto.utils.resolve_path('_vendor/quarto-lua-modules/loggin
 local meta_mod = require(quarto.utils.resolve_path('_vendor/quarto-lua-modules/metadata.lua'):gsub('%.lua$', ''))
 local pdoc = require(quarto.utils.resolve_path('_vendor/quarto-lua-modules/pandoc-helpers.lua'):gsub('%.lua$', ''))
 local html_mod = require(quarto.utils.resolve_path('_vendor/quarto-lua-modules/html.lua'):gsub('%.lua$', ''))
+local engine = require(quarto.utils.resolve_path('_vendor/quarto-lua-modules/engine.lua'):gsub('%.lua$', ''))
 local cell_output = require(quarto.utils.resolve_path('_modules/cell-output.lua'):gsub('%.lua$', ''))
 local language = require(quarto.utils.resolve_path('_modules/language.lua'):gsub('%.lua$', ''))
 local code_annotations = nil
@@ -27,13 +28,13 @@ local checker = nil
 -- ============================================================================
 
 --- @class CodeWindowConfig
---- @field enabled boolean Whether code-window styling is enabled
 --- @field auto_filename boolean Whether to auto-generate filename from language
 --- @field style string Window decoration style ('macos', 'windows', 'default')
 --- @field cell_output boolean Whether the output of an executed cell is framed
 --- @field typst_wrapper string Typst wrapper function name
 --- @field hotfix_code_annotations boolean Whether to apply the code-annotations hot-fix for Typst
 --- @field hotfix_skylighting boolean Whether to apply the Skylighting hot-fix for Typst
+--- @field inline_code_background boolean Whether the hot-fix boxes Typst inline code in a background colour
 
 local VALID_STYLES = { ['default'] = true, ['macos'] = true, ['windows'] = true }
 
@@ -50,19 +51,18 @@ local ATTRIBUTE_PREFIX = 'code-window-'
 --- All seven stay listed, because the second case has nothing else to read
 --- from, and an option added to the schema needs an entry here as well or it
 --- has no default at all on a format the extension does not act on.
---- Where the two disagree, the schema wins on html and typst, and a format
---- the extension does not act on reads "enabled" alone, which is the one that
---- chooses whether a block's attributes are checked. So keep that one in step
---- with the schema, and treat a difference in the other six as a thing to
---- correct rather than a thing that shows.
+--- Where the two disagree, the schema wins on html and typst, so treat a
+--- difference as a thing to correct rather than a thing that shows.
+--- The `enabled` switch is not listed: the guard in main.lua reads it, and no
+--- pass of this file runs once it is off.
 local FALLBACK_DEFAULTS = {
-  ['enabled'] = 'true',
   ['auto-filename'] = 'true',
   ['style'] = 'macos',
   ['cell-output'] = 'false',
   ['wrapper'] = 'code-window',
   ['collapse'] = 'false',
   ['lines-label'] = 'true',
+  ['inline-code-background'] = 'true',
 }
 
 local VALID_COLLAPSE = {
@@ -84,6 +84,10 @@ local CURRENT_FORMAT = nil
 local CONFIG = nil
 local TYPST_BG_COLOUR = nil
 local ANNOTATION_BLOCK_COUNTER = 0
+--- The annotation numbers of each annotated block whose code line carries a
+--- label, keyed by block ID. Only the Skylighting hot-fix writes those labels.
+--- @type table<integer, table<integer, boolean>>
+local ANNOTATION_TARGETS = {}
 
 -- ============================================================================
 -- CELL OUTPUT
@@ -97,13 +101,14 @@ local function acts_on_format()
   return CURRENT_FORMAT == 'html' or CURRENT_FORMAT == 'typst'
 end
 
---- Check whether this render draws chrome at all: the extension is on, and the
---- format is one it acts on. Every pass that exists only to serve the chrome
---- asks this before it does any work, so none of them has to carry its own
---- copy of the two conditions.
+--- Check whether this render draws chrome at all: the configuration is read,
+--- and the format is one the extension acts on. The guard in main.lua runs no
+--- pass at all when the switch is off. Every pass that exists only to serve the
+--- chrome asks this before it does any work, so none of them has to carry its
+--- own copy of the two conditions.
 --- @return boolean
 local function draws_chrome()
-  return CONFIG ~= nil and CONFIG.enabled and acts_on_format()
+  return CONFIG ~= nil and acts_on_format()
 end
 
 --- Check whether a block holds the output of an executed cell that the engine
@@ -205,7 +210,7 @@ end
 --- Resolve a block's attributes against the schema, then take this
 --- extension's attributes off the block.
 --- The resolved values are copied into a table of their own before anything
---- is removed. checker:attributes hands back the list it was given when it
+--- is removed. checker:element hands back the list it was given when it
 --- has no schema to check against, which is a case this extension carries on
 --- through by design, and the caller would then hold the block's live
 --- attributes. Taking them off would empty the very table every reader below
@@ -215,7 +220,7 @@ end
 --- @return string|nil auto_label Label written by the language module, if any
 local function resolve_and_take(block)
   local resolved = {}
-  for key, value in pairs(checker:attributes(block.attributes, 'CodeBlock')) do
+  for key, value in pairs(checker:element(block)) do
     resolved[key] = value
   end
   return resolved, take_block_attributes(block)
@@ -224,7 +229,7 @@ end
 --- Read the block-level style override from code-window-style attribute.
 --- Returns the validated style value or nil.
 --- An unrecognised value is not warned about here: the schema check this
---- block's caller already ran (checker:attributes, group "CodeBlock") reports
+--- block's caller already ran (checker:element) reports
 --- the same mistake in its own words, and this file's own message added
 --- nothing beyond restating the fallback, which the schema check's
 --- documented policy ("no finding stops a render") already implies for every
@@ -248,7 +253,7 @@ end
 --- Both callers are now covered by a schema check that reports an
 --- unrecognised value in its own words: the "collapse" document option by
 --- checker:options (Meta, below), and the "code-window-collapse" block
---- attribute by checker:attributes on the "CodeBlock" group
+--- attribute by checker:element
 --- (read_block_collapse, below). This function used to warn again for both,
 --- restating the same enum with no remedy, legal alternative, or
 --- format-specific consequence the schema message lacks, so neither call
@@ -339,6 +344,15 @@ end
 --- @field lines_label string|nil Highlighted-lines spec for the title bar
 --- @field no_auto_filename boolean Whether this block refuses a derived name
 
+--- Check whether a block is hidden from sight and left to screen readers.
+--- Quarto hides only the code element, so a window around it would show a
+--- title bar with no code under it. A derived name is refused for such a block.
+--- @param block pandoc.CodeBlock
+--- @return boolean
+local function is_visually_hidden(block)
+  return block.classes:includes('visually-hidden')
+end
+
 --- Read what a block asks of the chrome, in the order and the way both format
 --- paths ask for it. Collapse is left out, because it is the one override that
 --- is HTML only and the Typst path never reads.
@@ -358,7 +372,8 @@ local function read_window_overrides(block, resolved)
     enabled = stringify_bool(resolved['code-window-enabled']) ~= 'false',
     style = read_block_style(resolved),
     lines_label = read_block_lines_label(block, resolved),
-    no_auto_filename = stringify_bool(resolved['code-window-no-auto-filename']) == 'true',
+    no_auto_filename = stringify_bool(resolved['code-window-no-auto-filename']) == 'true'
+      or is_visually_hidden(block),
   }
 end
 
@@ -440,21 +455,40 @@ local TYPST_ANNOTATION_DEF = [==[
   )[#set text(size: 5.5pt, fill: c); #align(center + horizon, str(n))])
 }
 
-#let code-window-annotation-item(block-id, n, content) = {
+// has-target: whether a code line carries the label of this item. The filter
+// knows it from the annotation data; a query on the label made the layout of
+// some documents fail to converge.
+#let code-window-annotation-item(block-id, n, has-target: false, content) = {
   let lbl-prefix = "cw-" + str(block-id) + "-"
-  context {
-    let target = label(lbl-prefix + "line-" + str(n))
-    let has-target = query(target).len() > 0
-    [#block(above: 0.4em, below: 0.4em)[
-      #if has-target {
-        link(target)[#code-window-circled-number(n)]
-      } else {
-        code-window-circled-number(n)
-      }
-      #h(0.4em)
-      #content
-    ] #label(lbl-prefix + "item-" + str(n))]
+  let target = label(lbl-prefix + "line-" + str(n))
+  [#block(above: 0.4em, below: 0.4em)[
+    #if has-target {
+      link(target)[#code-window-circled-number(n)]
+    } else {
+      code-window-circled-number(n)
+    }
+    #h(0.4em)
+    #content
+  ] #label(lbl-prefix + "item-" + str(n))]
+}
+
+// An annotated code line with its marker in a column of its own, so the
+// marker stays on the first row when the line wraps. The marker links to its
+// annotation item. The first line of an annotation carries the label that the
+// item links back to. The window sets an inset on every block, so the cells
+// reset it.
+#let _cw-annotated-line(line, annot-data, n, first: false) = {
+  let lbl-prefix = "cw-" + str(annot-data.block-id) + "-"
+  let marker = link(label(lbl-prefix + "item-" + str(n)))[
+    #code-window-circled-number(n, bg-colour: annot-data.bg-colour)
+  ]
+  if first {
+    marker = [#marker#label(lbl-prefix + "line-" + str(n))]
   }
+  box(width: 100%, {
+    set block(inset: 0pt, above: 0pt, below: 0pt)
+    grid(columns: (1fr, auto), column-gutter: 0.5em, line, marker)
+  })
 }
 
 #let code-window-annotated-content(content, annotations: (:), bg-colour: none, block-id: 0) = {
@@ -679,6 +713,28 @@ local function next_block_id()
   return ANNOTATION_BLOCK_COUNTER
 end
 
+--- Record the annotation numbers of a block that a code line labels.
+--- @param block_id integer
+--- @param annotations table<integer, integer> Line number to annotation number
+local function record_annotation_targets(block_id, annotations)
+  local targets = {}
+  if CONFIG.hotfix_skylighting then
+    for _, annot_num in pairs(annotations) do
+      targets[annot_num] = true
+    end
+  end
+  ANNOTATION_TARGETS[block_id] = targets
+end
+
+--- Turn the annotation list of a block into Typst annotation items.
+--- @param ol pandoc.OrderedList
+--- @param block_id integer
+--- @return pandoc.List
+local function annotation_items(ol, block_id)
+  return code_annotations.ordered_list_to_typst_blocks(
+    ol, CONFIG.typst_wrapper, block_id, ANNOTATION_TARGETS[block_id] or {})
+end
+
 --- Build the Typst bg-colour parameter string.
 --- @return string Empty string or ', bg-colour: rgb("...")'
 local function typst_bg_colour_param()
@@ -820,7 +876,23 @@ local function process_html(block, resolved, auto_label)
   table.insert(block.classes, 'cw-auto')
   mark()
 
-  return quarto.DecoratedCodeBlock({ filename = label, code_block = block })
+  return engine.decorated_code_block(block, label)
+end
+
+--- Names of the HTML dependencies already registered for this document.
+--- @type table<string, boolean>
+local added_dependencies = {}
+
+--- Register an HTML dependency once per document, through the engine route
+--- that keeps the `head` script under both Quarto 1 and Quarto 2.
+--- @param dep table Dependency with a name and optional stylesheets, head
+local function add_html_dependency_once(dep)
+  if added_dependencies[dep.name] then
+    return
+  end
+  dep.version = html_mod.get_extension_version()
+  engine.add_html_dependency(dep)
+  added_dependencies[dep.name] = true
 end
 
 -- ============================================================================
@@ -929,7 +1001,8 @@ function Meta(meta)
   local opts = meta_mod.get_options({
     extension = EXTENSION_NAME,
     keys = {
-      'enabled', 'auto-filename', 'style', 'cell-output', 'wrapper', 'collapse', 'lines-label',
+      'auto-filename', 'style', 'cell-output', 'wrapper', 'collapse', 'lines-label',
+      'inline-code-background',
     },
     meta = meta,
     defaults = defaults,
@@ -979,7 +1052,6 @@ function Meta(meta)
   end
 
   CONFIG = {
-    enabled = opts['enabled'] == 'true',
     auto_filename = opts['auto-filename'] == 'true',
     style = VALID_STYLES[opts['style']] and opts['style'] or 'macos',
     cell_output = opts['cell-output'] == 'true',
@@ -988,6 +1060,7 @@ function Meta(meta)
     lines_label = opts['lines-label'] == 'true',
     hotfix_code_annotations = hotfix['code-annotations'],
     hotfix_skylighting = hotfix['skylighting'],
+    inline_code_background = opts['inline-code-background'] == 'true',
     code_annotations = annotations_enabled,
   }
 
@@ -1002,12 +1075,12 @@ function Meta(meta)
     end
   end
 
-  if CURRENT_FORMAT == 'html' and CONFIG.enabled then
-    html_mod.ensure_html_dependency({
+  if CURRENT_FORMAT == 'html' then
+    add_html_dependency_once({
       name = EXTENSION_NAME,
       stylesheets = { 'style.css' },
     })
-    html_mod.ensure_html_dependency({
+    add_html_dependency_once({
       name = EXTENSION_NAME .. '-style-init',
       head = '<script>' .. make_style_js(CONFIG.style, CONFIG.collapse) .. '</script>',
     })
@@ -1020,13 +1093,11 @@ end
 --- Typst processing is handled by the Blocks filter.
 --- This handler runs on every CodeBlock structurally, for every format,
 --- because a plain `CodeBlock` filter entry is not format-scoped the way
---- CONFIG.enabled or CURRENT_FORMAT are. For a Typst render, the same block
+--- CONFIG or CURRENT_FORMAT are. For a Typst render, the same block
 --- is already checked once by process_typst_block through the Pandoc filter
---- above it in main.lua's filter list, so checker:attributes is called here
---- only in the two branches that do not overlap with that pass: the
---- disabled/unconfigured branch (where the Typst pass never runs at all,
---- because Pandoc() returns before reaching it) and the html branch (where
---- the Typst pass never runs either, because it is typst-only). Calling it
+--- above it in main.lua's filter list, so checker:element is called here
+--- only in the html branch, where the Typst pass never runs, because it is
+--- typst-only. Calling it
 --- unconditionally at the top of this function double-validated every
 --- CodeBlock-group attribute the Typst path leaves unstripped, such as
 --- code-window-collapse, which is HTML-only and never read on that path.
@@ -1047,21 +1118,6 @@ function CodeBlock(block)
   local is_plain_output = is_unnamed_cell_output(block)
   if cell_output.is_marked(block) then
     cell_output.strip(block)
-  end
-
-  -- A filter that draws nothing changes nothing an author wrote. The
-  -- attributes it would read stay on the block and reach the output, which is
-  -- also what a document with this extension not installed produces. Only
-  -- code-window-auto-label goes. The language module no longer writes it in
-  -- either of the two branches that clear it, since it asks the same question
-  -- before it runs, so what is left to clear is a document that wrote the
-  -- extension's own attribute name on a fence by hand. This holds for a filter
-  -- switched off, below, and for a format the extension does not act on, at
-  -- the end of this function.
-  if not CURRENT_FORMAT or not CONFIG or not CONFIG.enabled then
-    checker:attributes(block.attributes, 'CodeBlock')
-    block.attributes['code-window-auto-label'] = nil
-    return block
   end
 
   if CURRENT_FORMAT == 'html' then
@@ -1134,8 +1190,8 @@ local function process_typst_block(block, next_block)
     return { block }, false, nil
   end
 
-  -- Check this block's own attributes against the CodeBlock group of the
-  -- schema before anything below reads or rewrites them, in either branch.
+  -- Check this block's own attributes against the schema before anything
+  -- below reads or rewrites them, in either branch.
   local resolved, auto_label = resolve_and_take(block)
 
   -- The output of an executed cell keeps the shape Quarto gave it, annotations
@@ -1171,6 +1227,9 @@ local function process_typst_block(block, next_block)
   local consumed_next = false
   local result = {}
   local block_id = has_annotations and next_block_id() or 0
+  if has_annotations then
+    record_annotation_targets(block_id, annotations)
+  end
 
   if has_window and has_annotations then
     table.insert(result, typst_code_window_open(
@@ -1195,9 +1254,7 @@ local function process_typst_block(block, next_block)
   if has_annotations
       and next_block
       and code_annotations.is_annotation_ordered_list(next_block) then
-    local wrapper_prefix = CONFIG.typst_wrapper
-    local annot_blocks = code_annotations.ordered_list_to_typst_blocks(
-      next_block, wrapper_prefix, block_id)
+    local annot_blocks = annotation_items(next_block, block_id)
     for _, ab in ipairs(annot_blocks) do
       table.insert(result, ab)
     end
@@ -1323,8 +1380,7 @@ local function process_typst_blocks(blocks, wrap_codeblocks)
       if inner_pending then
         local next_blk = blocks[i + 1]
         if next_blk and code_annotations.is_annotation_ordered_list(next_blk) then
-          local annot_blocks = code_annotations.ordered_list_to_typst_blocks(
-            next_blk, CONFIG.typst_wrapper, inner_pending)
+          local annot_blocks = annotation_items(next_blk, inner_pending)
           for _, ab in ipairs(annot_blocks) do
             table.insert(new_blocks, ab)
           end
@@ -1393,7 +1449,7 @@ end
 --- Also repairs HTML DecoratedCodeBlock filename propagation.
 --- Runs as a Pandoc filter to have full control over the document tree.
 function Pandoc(doc)
-  if not CONFIG or not CONFIG.enabled then
+  if not CONFIG then
     return doc
   end
 
@@ -1467,4 +1523,5 @@ return {
   CONFIG = function() return CONFIG end,
   draws_chrome = draws_chrome,
   is_quarto_block = is_quarto_block,
+  is_visually_hidden = is_visually_hidden,
 }

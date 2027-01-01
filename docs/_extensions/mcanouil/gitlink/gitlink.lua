@@ -45,11 +45,18 @@ local references_ids_set = {}
 --- @type table<string, boolean> Set of citation IDs forced to be treated as mentions
 local force_mentions_set = {}
 
---- @type boolean Whether the filter is enabled for this document
-local is_enabled = true
-
 --- @type boolean Whether to show visible platform badges
 local show_platform_badge = true
+
+--- @type boolean Whether to create a link without a badge or platform label
+local bare_links = false
+
+--- Metadata keys whose references become links.
+--- Writers turn these values into plain text for the `<title>` tag, the
+--- `<meta>` tags and the PDF properties, so a reference in them becomes a link
+--- with no badge and no platform label. Other keys, such as `pagetitle` or a
+--- `url` in an author entry, keep their value as written.
+local LINKED_METADATA_KEYS = { 'title', 'subtitle', 'description', 'abstract' }
 
 --- @type string Badge position: "after" or "before"
 local badge_position = 'after'
@@ -72,6 +79,9 @@ local fetch_titles = false
 --- @type table<string, string> Cache of fetched titles by URL
 local title_cache = {}
 
+--- @type boolean|nil Whether curl starts, nil until a failed fetch asks
+local curl_available = nil
+
 --- @type table<string, table|false> Cached platform configurations by name (per render); false means "looked up and not found"
 local platform_config_cache = {}
 
@@ -86,6 +96,17 @@ local COMMIT_SHA_SHORT_LENGTH = 7
 
 --- @type integer Minimum length for a valid git commit SHA
 local COMMIT_SHA_MIN_LENGTH = 7
+
+--- @type table<integer, string> URL anchors of an issue or pull request comment:
+--- GitHub and Gitea (`issuecomment-`, `discussion_r`, `pullrequestreview-`),
+--- GitLab (`note_`) and Bitbucket (`comment-`)
+local COMMENT_ANCHOR_PATTERNS = {
+  '^issuecomment%-%d+$',
+  '^discussion_r%d+$',
+  '^pullrequestreview%-%d+$',
+  '^note_%d+$',
+  '^comment%-%d+$',
+}
 
 --- @type string Class Quarto puts on the markdown-pipeline envelope elements
 local MARKDOWN_ENVELOPE_CLASS = 'quarto-markdown-envelope-contents'
@@ -236,34 +257,6 @@ local function resolve_badge_text_colour(pages)
   return text
 end
 
---- Reset module-level state to defaults.
---- Quarto can render multiple documents in one process, so module-level state
---- from a previous document must be cleared at the start of each Meta pass.
---- `references_ids_set` is rebuilt by `get_references` in its own pass.
-local function reset_state()
-  platform = 'github'
-  repository_name = nil
-  base_url = 'https://github.com'
-  force_mentions_set = {}
-  is_enabled = true
-  show_platform_badge = true
-  badge_position = 'after'
-  badge_background_colour = '#c3c3c3'
-  badge_text_colour = nil
-  badge_contrast_warned = false
-  normalize_links = true
-  fetch_titles = false
-  title_cache = {}
-  platform_config_cache = {}
-  all_platform_names_cache = nil
-  if platforms.clear_custom_platforms then
-    platforms.clear_custom_platforms()
-  end
-  -- Dependency tracking is per document; without a reset, dependencies added
-  -- for a previous document in the same process would be skipped here.
-  html_mod.reset_dependencies()
-end
-
 --- Get the cached list of all known platform names.
 --- @return table<integer, string> List of platform names
 local function get_all_platform_names()
@@ -319,6 +312,35 @@ local function parse_repo_url(url)
   return nil, nil, nil
 end
 
+--- Remove the sub-path of the base URL from the path of a git remote, as that
+--- path also holds it on a server such as `https://host/gitea`.
+--- A remote over SSH has no sub-path, so the name stays when less than
+--- `owner/repo` would be left.
+--- @param name string|nil The path of the remote, e.g. `gitea/owner/repo`
+--- @param url string The base URL of the platform
+--- @return string|nil The repository name
+local function strip_base_path(name, url)
+  local sub_path = url:gsub('^%a[%w+.-]*://', ''):match('^[^/]+/(.-)/*$')
+  if not name or str.is_empty(sub_path) then
+    return name
+  end
+  local prefix = sub_path .. '/'
+  local rest = name:sub(#prefix + 1)
+  if name:sub(1, #prefix) == prefix and rest:find('/', 1, true) then
+    return rest
+  end
+  return name
+end
+
+--- Replace each `{key}` placeholder in a URL format with its value.
+--- The values are inserted as is, so a `%` in a value stays a literal `%`.
+--- @param url_format string The URL format, e.g. `/{repo}/issues/{number}`
+--- @param values table<string, string> The value for each placeholder name
+--- @return string The URL format with its placeholders replaced
+local function fill_url_format(url_format, values)
+  return (url_format:gsub('{(%w+)}', values))
+end
+
 --- Create a link with platform label
 --- @param text string|nil The link text
 --- @param uri string|nil The URI
@@ -329,9 +351,13 @@ local function create_platform_link(text, uri, platform_name)
     return nil
   end
 
+  local link_content = { pandoc.Str(text --[[@as string]]) }
+  if bare_links then
+    return pandoc.Link(link_content, uri --[[@as string]])
+  end
+
   local platform_label = platforms.get_platform_display_name(platform_name --[[@as string]])
 
-  local link_content = { pandoc.Str(text --[[@as string]]) }
   local link_attr = pandoc.Attr('', {}, {})
 
   if quarto.doc.is_format("html:js") or quarto.doc.is_format("html") then
@@ -406,14 +432,6 @@ end
 --- @param meta table The document metadata table.
 --- @return table The metadata table (unchanged).
 local function get_repository(meta)
-  -- Reset module-level state at the start of every document so a previous
-  -- render in a batch does not bleed into this one.
-  reset_state()
-
-  -- After the reset and before the first option read, so that every option this
-  -- pass goes on to read has already been reported on.
-  checker:options(meta)
-
   -- Allow opt-out at the document level for drafts, templates, or any
   -- document where automatic link rewriting is undesirable. The navbar
   -- widget is gated independently so a site can run widget-only with
@@ -425,7 +443,7 @@ local function get_repository(meta)
   -- The schema decides each of these, so `enabled: no` turns the filter off.
   -- Reading the document itself treated every spelling but `false` as true,
   -- and treated every spelling but `true` as false one flag over.
-  is_enabled = checker:option('enabled') ~= false
+  local is_enabled = checker:enabled()
   if not is_enabled and not widget_enabled then
     return meta
   end
@@ -456,9 +474,10 @@ local function get_repository(meta)
     end
   end
 
-  -- Read the project metadata (website/book) once, for the widget placeholder
-  -- check. Quarto 1 gives it through QUARTO_EXECUTE_INFO only.
-  local project_meta, project_meta_error, project_meta_path = meta_mod.get_project_metadata()
+  -- Report a QUARTO_EXECUTE_INFO file that Quarto 1 set but that cannot be
+  -- read. This call gives the path; engine does not. It stays silent when the
+  -- variable is unset, as on Quarto 2 or a page from the freeze cache.
+  local _, project_meta_error, project_meta_path = meta_mod.get_project_metadata()
   if project_meta_error then
     log.log_warning(
       EXTENSION_NAME,
@@ -517,7 +536,7 @@ local function get_repository(meta)
   elseif parsed_repo_name then
     repository_name = parsed_repo_name
   else
-    repository_name = git.get_repository()
+    repository_name = strip_base_path(git.get_repository(), base_url)
   end
 
   show_platform_badge = checker:option('show-platform-badge') ~= false
@@ -553,6 +572,8 @@ local function get_repository(meta)
   end
 
   if widget_enabled then
+    -- engine reads the website and book maps on Quarto 1 and Quarto 2 alike.
+    local project_meta = engine.project_metadata(meta)
     widget.setup({
       extension_name = EXTENSION_NAME,
       widget_meta = widget_meta,
@@ -591,9 +612,6 @@ end
 --- @return pandoc.Pandoc The document (unchanged)
 local function get_references(doc)
   references_ids_set = {}
-  if not is_enabled then
-    return doc
-  end
   local source = doc
   local bibliography = doc.meta.bibliography
   if bibliography and quarto.doc.is_format('typst') then
@@ -661,7 +679,7 @@ end
 --- @param username string The username
 --- @return pandoc.Inlines The prefix, the mention link, and the suffix
 local function mention_inlines(config, citation, username)
-  local uri = base_url .. config.url_formats.user:gsub('{username}', username)
+  local uri = base_url .. fill_url_format(config.url_formats.user, { username = username })
   local inlines = pandoc.Inlines({})
   if #citation.prefix > 0 then
     inlines:extend(citation.prefix)
@@ -688,9 +706,6 @@ end
 --- @param cite pandoc.Cite The citation element
 --- @return pandoc.Cite|pandoc.Inlines The original citation or the mention inlines
 local function process_mentions(cite)
-  if not is_enabled then
-    return cite
-  end
   local config = get_platform_config(platform)
   if not config then
     return cite
@@ -752,7 +767,7 @@ local function match_commit_reference(config, text)
         return first, sha, first .. '@' .. short_sha
       else
         local user = match_username(config, '@' .. first)
-        local repo_part = repository_name and repository_name:match('/(.+)')
+        local repo_part = repository_name and repository_name:match('/([^/]+)$')
         if user and repo_part then
           return user .. '/' .. repo_part, sha, user .. '@' .. short_sha
         end
@@ -762,7 +777,24 @@ local function match_commit_reference(config, text)
   return nil, nil, nil
 end
 
+--- Split a comment anchor from the end of a URL.
+--- @param text string The token text
+--- @return string The URL without its comment anchor, or the text unchanged
+--- @return boolean True if the text ended with a comment anchor
+local function split_comment_anchor(text)
+  local url, anchor = text:match('^([^#]+)#(.+)$')
+  if url then
+    for _, pattern in ipairs(COMMENT_ANCHOR_PATTERNS) do
+      if anchor:match(pattern) then
+        return url, true
+      end
+    end
+  end
+  return text, false
+end
+
 --- Process issues and merge requests
+--- A comment URL keeps its full target, and its text gets a ` (comment)` suffix.
 --- @param elem pandoc.Str The string element to process
 --- @param current_platform string The current platform name
 --- @param current_base_url string The current base URL
@@ -793,20 +825,26 @@ local function process_issues_and_mrs(elem, current_platform, current_base_url)
     end
   end
 
+  local is_comment = false
   if not number then
+    local url_text
+    url_text, is_comment = split_comment_anchor(text)
     local all_platform_names = get_all_platform_names()
     for _, platform_name in ipairs(all_platform_names) do
       local platform_config = get_platform_config(platform_name)
-      if platform_config then
+      -- Every URL pattern below starts with the base URL, and most words are no URL.
+      if platform_config and url_text:find(platform_config.base_url, 1, true) == 1 then
         local platform_base_url = platform_config.base_url
         local escaped_platform_url = str.escape_pattern(platform_base_url)
-        local url_pattern_issue = '^' .. escaped_platform_url .. '/([^/]+/[^/]+)/%-?/?issues?/(%d+)'
-        local url_pattern_mr = '^' .. escaped_platform_url .. '/([^/]+/[^/]+)/%-?/?merge[_%-]requests/(%d+)'
-        local url_pattern_pull_requests = '^' .. escaped_platform_url .. '/([^/]+/[^/]+)/%-?/?pull%-requests/(%d+)'
-        local url_pattern_pull = '^' .. escaped_platform_url .. '/([^/]+/[^/]+)/%-?/?pulls?/(%d+)'
+        local url_prefix = '^' .. escaped_platform_url .. '/([^/]+/[^/]+)/%-?/?'
+        local url_suffix = '/(%d+)/?$'
+        local url_pattern_issue = url_prefix .. 'issues?' .. url_suffix
+        local url_pattern_mr = url_prefix .. 'merge[_%-]requests' .. url_suffix
+        local url_pattern_pull_requests = url_prefix .. 'pull%-requests' .. url_suffix
+        local url_pattern_pull = url_prefix .. 'pulls?' .. url_suffix
 
-        if text:match(url_pattern_issue) then
-          repo, number = text:match(url_pattern_issue)
+        if url_text:match(url_pattern_issue) then
+          repo, number = url_text:match(url_pattern_issue)
           ref_type = 'issue'
           if repo == repository_name then
             short_link = '#' .. number
@@ -817,8 +855,8 @@ local function process_issues_and_mrs(elem, current_platform, current_base_url)
           matched_base_url = platform_base_url
           config = platform_config
           break
-        elseif text:match(url_pattern_mr) then
-          repo, number = text:match(url_pattern_mr)
+        elseif url_text:match(url_pattern_mr) then
+          repo, number = url_text:match(url_pattern_mr)
           ref_type = 'merge_request'
           if repo == repository_name then
             short_link = '!' .. number
@@ -829,8 +867,8 @@ local function process_issues_and_mrs(elem, current_platform, current_base_url)
           matched_base_url = platform_base_url
           config = platform_config
           break
-        elseif text:match(url_pattern_pull_requests) then
-          repo, number = text:match(url_pattern_pull_requests)
+        elseif url_text:match(url_pattern_pull_requests) then
+          repo, number = url_text:match(url_pattern_pull_requests)
           ref_type = 'pull'
           if repo == repository_name then
             short_link = '#' .. number
@@ -841,8 +879,8 @@ local function process_issues_and_mrs(elem, current_platform, current_base_url)
           matched_base_url = platform_base_url
           config = platform_config
           break
-        elseif text:match(url_pattern_pull) then
-          repo, number = text:match(url_pattern_pull)
+        elseif url_text:match(url_pattern_pull) then
+          repo, number = url_text:match(url_pattern_pull)
           ref_type = 'pull'
           if repo == repository_name then
             short_link = '#' .. number
@@ -869,7 +907,11 @@ local function process_issues_and_mrs(elem, current_platform, current_base_url)
     end
 
     if url_format then
-      local uri = matched_base_url .. url_format:gsub("{repo}", repo):gsub("{number}", number)
+      local uri = is_comment and text
+          or (matched_base_url .. fill_url_format(url_format, { repo = repo, number = number }))
+      if is_comment then
+        short_link = short_link .. ' (comment)'
+      end
       return create_platform_link(short_link, uri, matched_platform), matched_platform, matched_base_url
     end
   end
@@ -894,14 +936,15 @@ local function process_users(elem, current_platform)
   local all_platform_names = get_all_platform_names()
   for _, platform_name in ipairs(all_platform_names) do
     local platform_config = get_platform_config(platform_name)
-    if platform_config then
+    -- The URL pattern below starts with the base URL, and most words are no URL.
+    if platform_config and text:find(platform_config.base_url, 1, true) == 1 then
       local platform_base_url = platform_config.base_url
       local escaped_platform_url = str.escape_pattern(platform_base_url)
       local path = text:match('^' .. escaped_platform_url .. '/([^/]+)$')
       local username = path and match_username(platform_config, '@' .. path)
       if username then
         local url_format = platform_config.url_formats.user
-        local uri = platform_base_url .. url_format:gsub('{username}', username)
+        local uri = platform_base_url .. fill_url_format(url_format, { username = username })
         return create_platform_link('@' .. username, uri, platform_name), platform_name, platform_base_url
       end
     end
@@ -936,7 +979,8 @@ local function process_commits(elem, current_platform, current_base_url)
     local all_platform_names = get_all_platform_names()
     for _, platform_name in ipairs(all_platform_names) do
       local platform_config = get_platform_config(platform_name)
-      if platform_config then
+      -- Every URL pattern below starts with the base URL, and most words are no URL.
+      if platform_config and text:find(platform_config.base_url, 1, true) == 1 then
         local platform_base_url = platform_config.base_url
         local escaped_platform_url = str.escape_pattern(platform_base_url)
         local url_pattern = '^' .. escaped_platform_url .. '/([^/]+/[^/]+)/%-?/?commits?/(%x+)$'
@@ -964,7 +1008,7 @@ local function process_commits(elem, current_platform, current_base_url)
       and commit_sha:len() >= COMMIT_SHA_MIN_LENGTH
       and commit_sha:len() <= COMMIT_SHA_FULL_LENGTH then
     local url_format = config.url_formats.commit
-    local uri = matched_base_url .. url_format:gsub("{repo}", repo):gsub("{sha}", commit_sha)
+    local uri = matched_base_url .. fill_url_format(url_format, { repo = repo, sha = commit_sha })
     return create_platform_link(short_link, uri, matched_platform), matched_platform, matched_base_url
   end
 
@@ -1032,20 +1076,15 @@ end
 --- @param elem pandoc.Str The string element to process
 --- @return pandoc.Str|pandoc.Link|pandoc.List The original element, a link, or a list of inlines
 local function process_gitlink(elem)
-  if not is_enabled then
-    return elem
-  end
   if not platform or not base_url or str.is_empty(platform) then
     return elem
   end
-  -- When link normalisation is disabled, leave bare URL tokens alone.
+  -- When link normalisation is disabled, leave every token that holds a URL
+  -- alone, wherever the URL starts, e.g. `(https://...)`.
   -- Pandoc represents the visible text of an autolink as a Str inside the
-  -- Link element, so skipping URL-shaped tokens preserves the URL text.
-  if not normalize_links then
-    local t = elem.text
-    if t and (t:sub(1, 7) == 'http://' or t:sub(1, 8) == 'https://') then
-      return elem
-    end
+  -- Link element, so skipping these tokens preserves the URL text.
+  if not normalize_links and elem.text:find('https?://') then
+    return elem
   end
 
   -- Fast path: match the raw text directly, including bare comma-separated
@@ -1119,42 +1158,64 @@ end
 --- @param elem table Block element containing inline content
 --- @return table The modified element
 local function process_inlines(elem)
-  if not is_enabled then
-    return elem
-  end
   if elem.content and platform == "bitbucket" then
     elem.content = bitbucket.process_inlines(elem.content, base_url, repository_name, create_platform_link)
   end
   return elem
 end
 
---- Fetch the HTML <title> of a URL via curl (best-effort, cached per render).
---- Returns nil when fetching is disabled, the URL cannot be reached, or curl
---- is not available. Failures log a warning but never abort the render.
+--- Tell whether a URL is on a platform: the configured base URL or the base
+--- URL of a known platform.
+--- @param uri string The URL to check
+--- @return boolean True if the URL is on a platform
+local function is_platform_url(uri)
+  if not uri:match('^https?://') then
+    return false
+  end
+  local function is_under(base)
+    local prefix = base:gsub('/+$', '') .. '/'
+    return uri:sub(1, #prefix) == prefix
+  end
+  if is_under(base_url) then
+    return true
+  end
+  for _, name in ipairs(get_all_platform_names()) do
+    local config = get_platform_config(name)
+    if config and config.base_url and is_under(config.base_url) then
+      return true
+    end
+  end
+  return false
+end
+
+--- Fetch the HTML <title> of a platform URL via curl (best-effort, cached per render).
+--- Returns nil when the URL is not on a platform, cannot be reached, or curl
+--- is not available. Failures never abort the render.
 --- @param uri string The URL to fetch
 --- @return string|nil The page title, or nil if unavailable
 local function fetch_title_for(uri)
-  if not fetch_titles then
+  if not fetch_titles or curl_available == false or not is_platform_url(uri) then
     return nil
   end
   local cached = title_cache[uri]
   if cached ~= nil then
     return cached or nil
   end
-  if uri:find('"', 1, true) or uri:find("'", 1, true) then
+  local ok, body = pcall(pandoc.pipe, 'curl', {
+    '-fsL', '--globoff', '--max-time', '5', '-A', 'quarto-gitlink', '--', uri
+  }, '')
+  if not ok then
     title_cache[uri] = false
+    -- The error of `pandoc.pipe` differs between engines, so ask curl for its
+    -- version to tell a failed fetch from an absent curl.
+    if curl_available == nil then
+      curl_available = pcall(pandoc.pipe, 'curl', { '--version' }, '')
+      if not curl_available then
+        log.log_warning(EXTENSION_NAME, "Title fetch unavailable (could not start curl).")
+      end
+    end
     return nil
   end
-  local handle = io.popen(
-    'curl -fsSL --max-time 5 -A "quarto-gitlink" "' .. uri .. '" 2>/dev/null', 'r'
-  )
-  if not handle then
-    log.log_warning(EXTENSION_NAME, "Title fetch unavailable (could not start curl).")
-    title_cache[uri] = false
-    return nil
-  end
-  local body = handle:read('*a') or ''
-  handle:close()
   local raw_title = body:match('<title[^>]*>(.-)</title>')
   if not raw_title or raw_title == '' then
     title_cache[uri] = false
@@ -1183,12 +1244,12 @@ end
 --- avoids a doubly nested link, because the `Str` pass also descends into link
 --- content and would re-process the shortened text.
 --- When `gitlink.fetch-titles` is true, an autolink whose target points at a
---- known platform URL is given a title-derived link text (issue/PR/commit
---- title) instead of the URL when the fetch succeeds.
+--- platform URL is given the page title as link text instead of the URL when
+--- the fetch succeeds.
 --- @param elem pandoc.Link The link element to process
 --- @return pandoc.Link|pandoc.Str The original link, a retitled link, or the unwrapped URL
 local function process_link(elem)
-  if not is_enabled or not normalize_links then
+  if not normalize_links then
     return elem
   end
 
@@ -1263,6 +1324,31 @@ local function envelope_safe_pass(handlers)
   return handlers
 end
 
+--- Turn element handlers into a pass over the body and `LINKED_METADATA_KEYS`.
+--- An `Inlines` value is walked inside a `Plain` block, so that the Bitbucket
+--- multi-word pass, which handles `Plain` and `Para`, reaches it.
+--- @param handlers table The element handlers for the pass
+--- @return table The filter table for the pass
+local function document_pass(handlers)
+  return {
+    Pandoc = function(doc)
+      doc.blocks = doc.blocks:walk(handlers)
+      bare_links = true
+      for _, key in ipairs(LINKED_METADATA_KEYS) do
+        local value = doc.meta[key]
+        local kind = pandoc.utils.type(value)
+        if kind == 'Inlines' then
+          doc.meta[key] = pandoc.Blocks({ pandoc.Plain(value) }):walk(handlers)[1].content
+        elseif kind == 'Blocks' then
+          doc.meta[key] = value:walk(handlers)
+        end
+      end
+      bare_links = false
+      return doc
+    end
+  }
+end
+
 --- Pandoc filter configuration
 --- Defines the order of filter execution:
 --- 1. Get repository information from metadata
@@ -1271,11 +1357,14 @@ end
 --- 4. Process link elements to shorten URLs used as link text
 --- 5. Process string elements for Git hosting patterns
 --- 6. Process citations for Git hosting mentions
-return {
+--- Passes 3 to 6 walk the body and `LINKED_METADATA_KEYS` only.
+--- `Meta` stays ungated, so the navbar widget is set up with `enabled: false`
+--- and `widget.enabled: true`. Every other pass runs only when `enabled` is on.
+return check.guard(checker, {
   { Meta = get_repository },
   { Pandoc = get_references },
-  { Plain = process_inlines, Para = process_inlines },
-  envelope_safe_pass({ Link = process_link }),
-  envelope_safe_pass({ Str = process_gitlink_topdown }),
-  envelope_safe_pass({ Cite = process_mentions })
-}
+  document_pass({ Plain = process_inlines, Para = process_inlines }),
+  document_pass(envelope_safe_pass({ Link = process_link })),
+  document_pass(envelope_safe_pass({ Str = process_gitlink_topdown })),
+  document_pass(envelope_safe_pass({ Cite = process_mentions }))
+}, { ungated = { 'Meta' } })

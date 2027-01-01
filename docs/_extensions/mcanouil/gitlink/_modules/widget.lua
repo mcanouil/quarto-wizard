@@ -90,7 +90,7 @@ end
 
 --- Tell whether the website or book metadata has a widget placeholder
 --- anywhere, as widget.js replaces every link to it on the page.
---- @param format_meta table|nil The project format.metadata table
+--- @param format_meta table|nil The project maps, `{ website = table|nil, book = table|nil }`
 --- @return boolean
 local function has_placeholder(format_meta)
   if type(format_meta) ~= 'table' then
@@ -472,12 +472,10 @@ function widget_module.setup(spec)
   })
 
   local config = build_config(spec)
-  -- `</` must not appear verbatim inside a script element, so escape it in
-  -- the serialised JSON (JSON treats `\/` as `/`).
-  local json = quarto.json.encode(config):gsub('</', '<\\/')
   quarto.doc.include_text(
     'in-header',
-    '<script type="application/json" id="gitlink-widget-config">' .. json .. '</script>'
+    '<script type="application/json" id="gitlink-widget-config">' ..
+    str.json_for_script(config) .. '</script>'
   )
 end
 

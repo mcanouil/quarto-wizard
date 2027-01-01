@@ -98,7 +98,8 @@
       target.appendChild(document.createTextNode(label));
       return;
     }
-    (label || []).forEach((part) => {
+    // Quarto 2 writes an empty list of parts as {}.
+    (Array.isArray(label) ? label : []).forEach((part) => {
       if (typeof part.text === "string") {
         target.appendChild(document.createTextNode(part.text));
         return;
